@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import boto3
@@ -45,12 +45,12 @@ class AWSDeploymentService:
             )
         except NoCredentialsError:
             self.logger.error("AWS credentials not found")
-            raise DeploymentException("AWS credentials not configured")
+            raise DeploymentException("AWS credentials not configured") from None
         except Exception as e:
             self.logger.error(f"Failed to initialize AWS S3/CloudFront clients: {e}")
             raise DeploymentException(
                 f"Failed to initialize AWS S3/CloudFront clients: {e}"
-            )
+            ) from e
 
     async def deploy_website(
         self,
@@ -147,7 +147,7 @@ class AWSDeploymentService:
 
         except Exception as e:
             self.logger.error(f"Deployment for {subdomain} failed: {e}")
-            raise DeploymentException(f"Deployment failed for {subdomain}: {e}")
+            raise DeploymentException(f"Deployment failed for {subdomain}: {e}") from e
 
     async def delete_website(self, subdomain: str) -> bool:
         """Delete S3 objects for a portfolio and invalidate CloudFront cache.
@@ -278,7 +278,9 @@ class AWSDeploymentService:
                 )
             except ClientError as e:
                 self.logger.error(f"S3 upload failed for {file_path}: {e}")
-                raise DeploymentException(f"S3 upload failed for {file_path}: {e}")
+                raise DeploymentException(
+                    f"S3 upload failed for {file_path}: {e}"
+                ) from e
 
     def _get_content_type(self, file_path: str) -> str:
         """Get appropriate content type for file."""
@@ -352,7 +354,7 @@ class AWSDeploymentService:
             )
             raise DeploymentException(
                 f"S3 object deletion failed for prefix '{normalized_prefix}': {e}"
-            )
+            ) from e
 
     async def _create_cloudfront_invalidation(
         self, distribution_id: str, items: list[str]
@@ -369,7 +371,7 @@ class AWSDeploymentService:
             self.logger.warning("No items for CloudFront invalidation. Skipping.")
             return
 
-        caller_reference = f"invalidation-{distribution_id}-{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
+        caller_reference = f"invalidation-{distribution_id}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
 
         formatted_items = [
             item if item.startswith("/") else f"/{item}" for item in items
@@ -394,4 +396,6 @@ class AWSDeploymentService:
             self.logger.error(
                 f"CloudFront invalidation failed for {distribution_id}: {e}"
             )
-            raise DeploymentException(f"CloudFront invalidation creation failed: {e}")
+            raise DeploymentException(
+                f"CloudFront invalidation creation failed: {e}"
+            ) from e

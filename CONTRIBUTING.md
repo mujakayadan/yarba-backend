@@ -2,15 +2,16 @@
 
 ## Prerequisites
 
-- Python 3.12 ([uv](https://docs.astral.sh/uv/) recommended)
-- MongoDB for full integration tests
+- Python 3.13 ([uv](https://docs.astral.sh/uv/) recommended)
+- Docker (for isolated local MongoDB 7 + Mailpit via `docker-compose.yml`)
 
 ## Setup
 
 ```bash
-uv python pin 3.12
-uv sync
+uv python pin 3.13
+uv sync --locked
 uv run playwright install chromium
+docker compose up -d
 cp .env.example .env
 # edit .env
 ```
@@ -21,7 +22,7 @@ cp .env.example .env
 uv run pre-commit install
 ```
 
-On `git commit`: Ruff, mypy, and generic file checks (same quality bar as CI).
+On `git commit`: Ruff, ty, and generic file checks (same quality bar as CI).
 
 If you previously installed a pre-push hook, remove it:
 
@@ -36,7 +37,8 @@ Manual run: `uv run pre-commit run --all-files`
 ```bash
 uv run ruff check .
 uv run ruff format .
-uv run mypy
+uv run ty check
+uv run python scripts/export_openapi.py --check
 uv run pytest
 uv run pre-commit run --all-files
 ```

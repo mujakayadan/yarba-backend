@@ -460,7 +460,7 @@ class AWSS3StorageProvider(StorageProvider):
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload file: {str(e)}",
-            )
+            ) from e
 
     async def save_signature(self, signature_data: bytes, user_id: str) -> str:
         """Upload a signature to AWS S3."""
@@ -487,7 +487,7 @@ class AWSS3StorageProvider(StorageProvider):
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload signature: {str(e)}",
-            )
+            ) from e
 
     async def save_resume_pdf(self, pdf_data: bytes, resume_id: str) -> str:
         """Upload a resume PDF to AWS S3."""
@@ -521,7 +521,7 @@ class AWSS3StorageProvider(StorageProvider):
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload PDF: {str(e)}",
-            )
+            ) from e
 
     async def save_cover_letter_pdf(self, pdf_data: bytes, cover_letter_id: str) -> str:
         """Upload a cover letter PDF to AWS S3."""
@@ -555,7 +555,7 @@ class AWSS3StorageProvider(StorageProvider):
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to upload PDF: {str(e)}",
-            )
+            ) from e
 
     async def save_account_export(self, archive: bytes, request_id: str) -> str:
         """Upload a private account export archive to S3."""

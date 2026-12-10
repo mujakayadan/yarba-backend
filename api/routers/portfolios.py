@@ -186,7 +186,7 @@ async def create_portfolio(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error creating portfolio data.",
-        )
+        ) from e
 
     await portfolio.create()
     return portfolio
@@ -815,7 +815,7 @@ async def parse_portfolio_document(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Failed to process document: {ve}",
-        )
+        ) from ve
     except Exception as e:
         logger.error(
             f"Unexpected error in parse_portfolio_document for user {current_user.id}: {e}",
@@ -824,7 +824,7 @@ async def parse_portfolio_document(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An unexpected error occurred processing the document: {str(e)}",
-        )
+        ) from e
     finally:
         if file:  # Ensure file is closed if it was opened
             await file.close()

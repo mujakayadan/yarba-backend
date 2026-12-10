@@ -1,15 +1,10 @@
 """Base repository interfaces for the application."""
 
 from abc import ABC, abstractmethod
-from typing import TypeVar
 
 from beanie import Document, PydanticObjectId
-from pydantic import BaseModel
 
 from ..utils.object_id import ObjectIdLike, coerce_object_id
-
-T = TypeVar("T", bound=Document)
-M = TypeVar("M", bound=BaseModel)
 
 
 class BaseRepository[T: Document](ABC):
@@ -69,7 +64,7 @@ class BaseRepository[T: Document](ABC):
         """
 
 
-class BeanieRepository(BaseRepository[T]):
+class BeanieRepository[T: Document](BaseRepository[T]):
     """Base repository implementation using Beanie ODM."""
 
     def __init__(self, model_class: type[T]):

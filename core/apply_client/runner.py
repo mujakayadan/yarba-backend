@@ -43,7 +43,6 @@ async def run_apply(
     client = YarbaApplyClient(api_base_url, token)
     posting_url = job_posting_url_for_extraction(job_url)
     headless_extractor = JobExtractor(headless=True, fast_mode=False)
-    headless_extractor.manager.use_crawl4ai_fallback = True
 
     pdf_path: Path | None = None
     with tempfile.TemporaryDirectory(prefix="yarba-apply-") as tmp_dir:

@@ -210,7 +210,9 @@ class NativeAuthService:
             await self.users.delete(user_id)
             winner = await self._reload_provider_user(verified)
             if winner is None:
-                raise ConflictException("Provider sign-in could not be completed")
+                raise ConflictException(
+                    "Provider sign-in could not be completed"
+                ) from None
             return await self._issue_auth_result(winner)
         except Exception:
             await self.users.delete(user_id)

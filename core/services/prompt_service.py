@@ -134,7 +134,7 @@ class PromptService:
             return self.prompt_loader.get_prompt_template(prompt_name.lower())
         except KeyError:
             self.logger.error(f"Prompt not found: {prompt_name}")
-            raise NotFoundException(f"Prompt not found: {prompt_name}")
+            raise NotFoundException(f"Prompt not found: {prompt_name}") from None
 
     async def get_prompt_text(self, prompt_name: str) -> str:
         """Get the unformatted prompt text.
@@ -152,7 +152,7 @@ class PromptService:
             return self.prompt_loader.get_prompt_text(prompt_name.lower())
         except KeyError:
             self.logger.error(f"Prompt not found: {prompt_name}")
-            raise NotFoundException(f"Prompt not found: {prompt_name}")
+            raise NotFoundException(f"Prompt not found: {prompt_name}") from None
 
     async def get_prompt(self, prompt_name: str) -> str:
         """Get a formatted prompt with user preferences.

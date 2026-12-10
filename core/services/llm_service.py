@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, cast
 
 import litellm
 from beanie.odm.fields import PydanticObjectId
@@ -562,10 +562,12 @@ class LLMService:
             for attempt in range(max_retries + 1):
                 try:
                     # Get completion from LiteLLM
-                    response = await acompletion(**completion_kwargs)
+                    response = cast(
+                        "litellm.ModelResponse", await acompletion(**completion_kwargs)
+                    )
 
                     # Extract and return the completion text
-                    completion_text = response.choices[0].message.content
+                    completion_text = response.choices[0].message.content or ""
 
                     # Log cost if available in response
                     if hasattr(response, "usage") and hasattr(
@@ -722,7 +724,9 @@ class LLMService:
 
             for attempt in range(max_retries + 1):
                 try:
-                    response = await acompletion(**completion_kwargs)
+                    response = cast(
+                        "litellm.ModelResponse", await acompletion(**completion_kwargs)
+                    )
                     completion_text = response.choices[0].message.content or ""
 
                     if hasattr(response, "usage") and hasattr(
@@ -905,7 +909,7 @@ class LLMService:
             }
             if api_key is not None:
                 call_kwargs["api_key"] = api_key
-            response = await acompletion(**call_kwargs)
+            response = cast("litellm.ModelResponse", await acompletion(**call_kwargs))
 
             # Log cost if available in response
             if hasattr(response, "usage") and hasattr(
@@ -987,7 +991,10 @@ class LLMService:
                 )
                 tool_call_args_str = ""  # Initialize for logging in case of error
                 try:
-                    tool_call_args_str = tool_calls[0].function.arguments
+                    function = getattr(tool_calls[0], "function", None)
+                    if function is None:
+                        raise AttributeError("Tool call has no 'function' attribute")
+                    tool_call_args_str = function.arguments
                     json_content_from_tool = json.loads(tool_call_args_str)
                     parsed_model = schema_model.model_validate(json_content_from_tool)
                     self.logger.info(
@@ -1034,7 +1041,7 @@ class LLMService:
                     else:
                         raise ValueError(
                             f"Model {model} returned dict that failed schema validation and fallback is disabled. Error: {e_val}"
-                        )
+                        ) from e_val
 
             # If content is a string (most common case if not a direct dict or tool_call)
             if isinstance(content, str):
@@ -1068,7 +1075,7 @@ class LLMService:
                         )
                         raise ValueError(
                             f"Model {model} returned non-JSON string and fallback is disabled. Parse error: {e_str_parse}"
-                        )
+                        ) from e_str_parse
                 except (
                     Exception
                 ) as e_val:  # Pydantic validation error from string parse
@@ -1092,7 +1099,7 @@ class LLMService:
                         )
                         raise ValueError(
                             f"Model {model} returned JSON string that failed schema validation and fallback is disabled. Validation error: {e_val}"
-                        )
+                        ) from e_val
 
             # If content is neither dict nor string, or some other unexpected case (e.g. None and not caught by tool_calls)
             # This case implies that response.choices[0].message.content was None or some other type,

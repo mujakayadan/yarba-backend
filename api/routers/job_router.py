@@ -62,4 +62,4 @@ async def extract_job_details(
         raise HTTPException(
             status_code=500,
             detail=f"An unexpected error occurred while processing the job extraction for URL {url}. {e}",
-        )
+        ) from e

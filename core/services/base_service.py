@@ -1,13 +1,11 @@
 """Base service for application services."""
 
-from typing import TypeVar, cast
+from typing import cast
 
 from config.logging_config import get_logger
 
 from ..repositories.base_repository import BaseRepository
 from ..utils.object_id import coerce_object_id
-
-T = TypeVar("T")
 
 
 class BaseService[T]:

@@ -65,11 +65,11 @@ class ProfileRepository(BeanieRepository[Profile]):
             self.logger.error(f"Error converting to ObjectId: {e}")
             return None
 
-    async def create(self, profile: Profile) -> Profile:
+    async def create(self, entity: Profile) -> Profile:
         """Create a new profile.
 
         Args:
-            profile: Profile object to create
+            entity: Profile object to create
 
         Returns:
             Profile: Created profile
@@ -78,6 +78,7 @@ class ProfileRepository(BeanieRepository[Profile]):
             ValueError: If required fields are missing
             Exception: If creation fails
         """
+        profile = entity
         try:
             # Ensure timestamps are set
             if not profile.created_at:
@@ -100,14 +101,17 @@ class ProfileRepository(BeanieRepository[Profile]):
 
     async def update(
         self,
-        profile_id: ObjectIdLike,
+        id: ObjectIdLike,
+        entity: Profile | dict[str, Any] | None = None,
+        *,
         updates: dict[str, Any] | None = None,
         profile: Profile | None = None,
     ) -> Profile | None:
         """Update an existing profile.
 
         Args:
-            profile_id: ID of the profile to update
+            id: ID of the profile to update
+            entity: Full Profile object or dictionary of fields to update (optional)
             updates: Dictionary of fields to update (optional)
             profile: Full Profile object with updates (optional)
 
@@ -118,6 +122,12 @@ class ProfileRepository(BeanieRepository[Profile]):
             ValueError: If neither updates nor profile is provided
             Exception: If update fails
         """
+        profile_id = id
+        if entity is not None:
+            if isinstance(entity, Profile) and profile is None:
+                profile = entity
+            elif isinstance(entity, dict) and updates is None:
+                updates = entity
         try:
             # Convert ID to ObjectId
             object_id = self._ensure_object_id(profile_id)
@@ -184,7 +194,7 @@ class ProfileRepository(BeanieRepository[Profile]):
             self.logger.warning("Profile object missing or has no ID")
             return None
 
-        return await self.update(profile_id=profile.id, profile=profile)
+        return await self.update(profile.id, profile)
 
     async def get_by_user(self, user: User) -> Profile | None:
         """Get profile for a user.
@@ -222,16 +232,16 @@ class ProfileRepository(BeanieRepository[Profile]):
         self.logger.debug(f"Getting profile by user_id: {object_id}")
         return await Profile.find_one({"user_id": object_id})
 
-    async def get_by_id(self, profile_id: ObjectIdLike) -> Profile | None:
+    async def get_by_id(self, id: ObjectIdLike) -> Profile | None:
         """Get profile by its ID.
 
         Args:
-            profile_id: Profile ID (ObjectId, PydanticObjectId, or str)
+            id: Profile ID (ObjectId, PydanticObjectId, or str)
 
         Returns:
             Optional[Profile]: Profile if found, None otherwise
         """
-        object_id = self._ensure_object_id(profile_id)
+        object_id = self._ensure_object_id(id)
         if not object_id:
             return None
 

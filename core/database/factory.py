@@ -58,7 +58,7 @@ def _build_resend_client() -> ResendClient | None:
     return ResendClient(api_key=api_key, from_address=settings.resend.from_address)
 
 
-async def get_database() -> AsyncGenerator[AsyncMongoDatabase, None]:
+async def get_database() -> AsyncGenerator[AsyncMongoDatabase]:
     """Get a database connection.
 
     Yields:
@@ -72,7 +72,7 @@ async def get_database() -> AsyncGenerator[AsyncMongoDatabase, None]:
         pass
 
 
-async def get_user_repository() -> AsyncGenerator[UserRepository, None]:
+async def get_user_repository() -> AsyncGenerator[UserRepository]:
     """Get a user repository.
 
     Yields:
@@ -81,7 +81,7 @@ async def get_user_repository() -> AsyncGenerator[UserRepository, None]:
     yield UserRepository()
 
 
-async def get_profile_repository() -> AsyncGenerator[ProfileRepository, None]:
+async def get_profile_repository() -> AsyncGenerator[ProfileRepository]:
     """Get a profile repository.
 
     Yields:
@@ -90,7 +90,7 @@ async def get_profile_repository() -> AsyncGenerator[ProfileRepository, None]:
     yield ProfileRepository()
 
 
-async def get_portfolio_repository() -> AsyncGenerator[PortfolioRepository, None]:
+async def get_portfolio_repository() -> AsyncGenerator[PortfolioRepository]:
     """Get a portfolio repository.
 
     Yields:
@@ -100,27 +100,25 @@ async def get_portfolio_repository() -> AsyncGenerator[PortfolioRepository, None
 
 
 async def get_portfolio_site_token_repository() -> AsyncGenerator[
-    PortfolioSiteTokenRepository, None
+    PortfolioSiteTokenRepository
 ]:
     """Get a portfolio site token repository."""
     yield PortfolioSiteTokenRepository()
 
 
 async def get_agent_access_token_repository() -> AsyncGenerator[
-    AgentAccessTokenRepository, None
+    AgentAccessTokenRepository
 ]:
     """Get an agent access token repository."""
     yield AgentAccessTokenRepository()
 
 
-async def get_job_application_repository() -> AsyncGenerator[
-    JobApplicationRepository, None
-]:
+async def get_job_application_repository() -> AsyncGenerator[JobApplicationRepository]:
     """Get a job application repository."""
     yield JobApplicationRepository()
 
 
-async def get_resume_repository() -> AsyncGenerator[ResumeRepository, None]:
+async def get_resume_repository() -> AsyncGenerator[ResumeRepository]:
     """Get a resume repository.
 
     Yields:
@@ -129,7 +127,7 @@ async def get_resume_repository() -> AsyncGenerator[ResumeRepository, None]:
     yield ResumeRepository()
 
 
-async def get_cover_letter_repository() -> AsyncGenerator[CoverLetterRepository, None]:
+async def get_cover_letter_repository() -> AsyncGenerator[CoverLetterRepository]:
     """Get a cover letter repository.
 
     Yields:
@@ -138,7 +136,7 @@ async def get_cover_letter_repository() -> AsyncGenerator[CoverLetterRepository,
     yield CoverLetterRepository()
 
 
-async def get_unit_of_work() -> AsyncGenerator[AsyncMongoUnitOfWork, None]:
+async def get_unit_of_work() -> AsyncGenerator[AsyncMongoUnitOfWork]:
     """Get a Unit of Work.
 
     Yields:
@@ -148,7 +146,7 @@ async def get_unit_of_work() -> AsyncGenerator[AsyncMongoUnitOfWork, None]:
         yield uow
 
 
-async def get_auth_service() -> AsyncGenerator[AuthService, None]:
+async def get_auth_service() -> AsyncGenerator[AuthService]:
     """Yield user lookup and Yarba JWT helpers.
 
     Yields:
@@ -157,7 +155,7 @@ async def get_auth_service() -> AsyncGenerator[AuthService, None]:
     yield AuthService()
 
 
-async def get_native_auth_service() -> AsyncGenerator[NativeAuthService, None]:
+async def get_native_auth_service() -> AsyncGenerator[NativeAuthService]:
     """Yield the password and OAuth authentication service."""
     resend_client = _build_resend_client()
     auth_service = AuthService()

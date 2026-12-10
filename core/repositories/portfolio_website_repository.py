@@ -36,7 +36,9 @@ class PortfolioWebsiteRepository:
             return website
         except DuplicateKeyError:
             self.logger.warning(f"Subdomain already exists: {website.subdomain}")
-            raise ConflictException(f"Subdomain '{website.subdomain}' is already taken")
+            raise ConflictException(
+                f"Subdomain '{website.subdomain}' is already taken"
+            ) from None
 
     async def get_by_id(self, website_id: PydanticObjectId) -> PortfolioWebsite | None:
         """Get portfolio website by ID.

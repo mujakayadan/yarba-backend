@@ -321,7 +321,7 @@ Candidate Name: {candidate_name}
 
         except Exception as e:
             self.logger.error(f"Error generating cover letter: {e}")
-            raise ValueError(f"Error generating cover letter: {e}")
+            raise ValueError(f"Error generating cover letter: {e}") from e
 
     async def generate_latex(
         self,
@@ -392,7 +392,7 @@ Candidate Name: {candidate_name}
 
         except Exception as e:
             self.logger.error(f"Error generating LaTeX: {e}")
-            raise ValueError(f"Failed to generate LaTeX: {str(e)}")
+            raise ValueError(f"Failed to generate LaTeX: {str(e)}") from e
 
     async def generate_pdf(
         self,
@@ -490,4 +490,4 @@ Candidate Name: {candidate_name}
 
         except Exception as e:
             self.logger.error(f"Error generating PDF: {e}")
-            raise ValueError(f"Failed to generate PDF: {str(e)}")
+            raise ValueError(f"Failed to generate PDF: {str(e)}") from e

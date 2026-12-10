@@ -576,7 +576,7 @@ class PortfolioWebsiteService:
                 error_message=str(e),
                 completed_at=datetime.now(UTC),
             )
-            raise DeploymentException(f"Deployment failed: {str(e)}")
+            raise DeploymentException(f"Deployment failed: {str(e)}") from e
 
     async def check_subdomain_availability(self, subdomain: str) -> dict[str, Any]:
         """Check if a subdomain is available and suggest alternatives.

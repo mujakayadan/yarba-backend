@@ -99,7 +99,7 @@ async def get_my_profile(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to auto-create profile",
-            )
+            ) from None
 
         return new_profile
 
@@ -167,7 +167,7 @@ async def create_profile(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create profile: {str(e)}",
-        )
+        ) from e
 
 
 @router.put("/me", response_model=ProfileResponse)
@@ -214,12 +214,12 @@ async def update_my_profile(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update profile: {str(e)}",
-        )
+        ) from e
 
 
 @router.patch("/me", response_model=ProfileResponse)
@@ -270,7 +270,7 @@ async def patch_my_profile(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         # Add more details to the error for debugging
         logger.error(f"Failed to patch profile: {e}", exc_info=True)
@@ -278,7 +278,7 @@ async def patch_my_profile(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=error_msg,
-        )
+        ) from e
 
 
 @router.patch("/me/personal-information", response_model=ProfileResponse)
@@ -320,12 +320,12 @@ async def patch_my_personal_info(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to patch personal information: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/me/personal-information", response_model=PersonalInformation)
@@ -362,13 +362,13 @@ async def get_my_personal_info(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Failed to get personal information: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get personal information: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/{profile_id}", response_model=ProfileResponse)
@@ -418,12 +418,12 @@ async def get_profile(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve profile: {str(e)}",
-        )
+        ) from e
 
 
 @router.patch("/me/life-story", response_model=ProfileResponse)
@@ -469,13 +469,13 @@ async def patch_my_life_story(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Failed to update life story: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update life story: {str(e)}",
-        )
+        ) from e
 
 
 # Return just the life story string
@@ -509,13 +509,13 @@ async def get_my_life_story(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Failed to get life story: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get life story: {str(e)}",
-        )
+        ) from e
 
 
 class ProfilePictureResponse(BaseModel):
@@ -577,13 +577,13 @@ async def upload_profile_picture(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error uploading profile picture: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload profile picture: {str(e)}",
-        )
+        ) from e
 
 
 @router.delete("/me/profile-picture", response_model=ProfilePictureResponse)
@@ -625,13 +625,13 @@ async def delete_my_profile_picture(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error deleting profile picture: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to delete profile picture: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/me/profile-picture", response_model=ProfilePictureResponse)
@@ -658,13 +658,13 @@ async def get_my_profile_picture(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error getting profile picture: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get profile picture: {str(e)}",
-        )
+        ) from e
 
 
 @router.post("/me/signature", response_model=SignatureResponse)
@@ -723,13 +723,13 @@ async def upload_signature(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error uploading signature: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload signature: {str(e)}",
-        )
+        ) from e
 
 
 @router.delete("/me/signature", response_model=SignatureResponse)
@@ -771,13 +771,13 @@ async def delete_my_signature(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error deleting signature: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to delete signature: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/me/signature", response_model=SignatureResponse)
@@ -807,13 +807,13 @@ async def get_my_signature(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error getting signature: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get signature: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/me/llm-usage", response_model=LLMUsageResponse)
@@ -841,13 +841,13 @@ async def get_my_llm_usage(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error getting LLM usage statistics: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get LLM usage statistics: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/me/llm-usage/summary", response_model=LLMUsageSummary)
@@ -915,13 +915,13 @@ async def get_my_llm_usage_summary(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Profile not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error getting LLM usage summary: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get LLM usage summary: {str(e)}",
-        )
+        ) from e
 
 
 @router.put("/me/preferences/prompt", response_model=ProfileResponse)
@@ -967,13 +967,13 @@ async def update_my_prompt_preferences(
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error updating prompt preferences: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update prompt preferences: {str(e)}",
-        )
+        ) from e
 
 
 @router.put("/me/preferences/system", response_model=ProfileResponse)
@@ -1019,13 +1019,13 @@ async def update_my_system_preferences(
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error updating system preferences: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update system preferences: {str(e)}",
-        )
+        ) from e
 
 
 class ApplicationPreferencesUpdate(BaseModel):

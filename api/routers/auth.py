@@ -56,7 +56,7 @@ async def update_setup_progress(
     )
     try:
         updated_user = await auth_service.update_user_setup_progress(
-            user_id=current_user.id,  # type: ignore
+            user_id=current_user.id,
             current_setup_step=request.current_setup_step,
             setup_completed=request.setup_completed,
         )
@@ -73,7 +73,7 @@ async def update_setup_progress(
         )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)
-        )
+        ) from e
     except Exception as e:
         logger.error(
             f"Unexpected error updating setup progress for {current_user.email}: {str(e)}",
@@ -82,4 +82,4 @@ async def update_setup_progress(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred while updating setup progress.",
-        )
+        ) from e

@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from fastapi import FastAPI, Request, Response, status
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
 
 from config.logging_config import get_logger
 
@@ -55,7 +56,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app: FastAPI,
+        app: ASGIApp,
         rate_limit: int = DEFAULT_RATE_LIMIT,
         window: int = DEFAULT_RATE_LIMIT_WINDOW,
         exclude_paths: list | None = None,
@@ -248,7 +249,7 @@ def add_rate_limit_middleware(
         route_specific_limits: Dictionary of route patterns to (rate_limit, window) tuples
     """
     app.add_middleware(
-        RateLimitMiddleware,  # type: ignore[arg-type]
+        RateLimitMiddleware,
         rate_limit=rate_limit,
         window=window,
         exclude_paths=exclude_paths,
