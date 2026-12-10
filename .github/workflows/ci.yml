@@ -44,7 +44,7 @@ jobs:
           MONGODB_DATABASE: test_db
           JWT_SECRET_KEY: test_secret_key_for_jwt_signing_32chars
           STORAGE_PROVIDER: local
-        run: uv run pytest
+        run: uv run pytest -o log_cli=false --tb=short
 
   migrations:
     runs-on: ubuntu-latest
