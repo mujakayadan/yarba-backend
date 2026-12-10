@@ -2,7 +2,6 @@
 
 from beanie import PydanticObjectId
 
-from api.schemas.resume import ResumeUpdate
 from config.logging_config import get_logger
 from core.exceptions.base import InternalServerException
 from core.models.profile import Profile
@@ -57,11 +56,10 @@ async def create_resume_with_pdf(
 
     storage_provider = get_storage_provider()
     pdf_key = await storage_provider.save_resume_pdf(pdf_bytes, str(resume.id))
-    update_data = ResumeUpdate(resume_pdf_key=pdf_key)
-    updated = await resume_service.update_resume(
+    updated = await resume_service.set_resume_pdf_key(
         resume_id=require_object_id(resume.id),
         user_id=user_id,
-        update_data=update_data.model_dump(exclude_unset=True),
+        pdf_key=pdf_key,
     )
     if not updated:
         raise InternalServerException(

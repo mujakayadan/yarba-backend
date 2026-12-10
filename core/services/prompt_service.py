@@ -9,7 +9,7 @@ from typing import Any, cast
 from beanie import PydanticObjectId
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 from core.exceptions.base import NotFoundException
 from core.loaders.prompt_loader import PromptLoader
 from core.repositories.profile_repository import ProfileRepository
@@ -41,7 +41,7 @@ class PromptService:
         self.user_id = user_id
         self.logger = get_logger(self.__class__.__name__)
         self.prompt_loader = PromptLoader()
-        self.settings = Settings()
+        self.settings = settings
         self._profile = None
         self.logger.debug(f"Initialized PromptService with user_id: {user_id}")
 

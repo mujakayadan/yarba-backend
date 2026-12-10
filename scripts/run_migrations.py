@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from config.logging_config import configure_logging
+from config.settings import assert_safe_environment
 from core.database.migrations.migration_manager import MigrationManager
 
 
@@ -83,6 +84,7 @@ def main() -> None:
 
     args = parser.parse_args()
     configure_logging()
+    assert_safe_environment()
     manager = _build_manager(migrations_dir=args.dir)
 
     if args.command == "create":

@@ -137,20 +137,26 @@ class CoverLetterService:
             raise NotFoundException("Resume repository not available")
 
         resume = await self.resume_repository.get_by_id(resume_id)
-        if not resume:
-            self.logger.warning(f"Resume not found: {resume_id}")
+        if not resume or resume.user_id != user_id:
+            self.logger.warning(f"Resume not found or not owned by user: {resume_id}")
             raise NotFoundException("Resume not found")
 
-        # Verify profile exists if provided
+        # Verify profile exists and belongs to user if provided
         if profile_id and self.profile_repository:
-            if not await self.profile_repository.exists(profile_id):
-                self.logger.warning(f"Profile not found: {profile_id}")
+            profile = await self.profile_repository.get_by_id(profile_id)
+            if not profile or profile.user_id != user_id:
+                self.logger.warning(
+                    f"Profile not found or not owned by user: {profile_id}"
+                )
                 raise NotFoundException("Profile not found")
 
-        # Verify portfolio exists if provided
+        # Verify portfolio exists and belongs to user if provided
         if portfolio_id and self.portfolio_repository:
-            if not await self.portfolio_repository.exists(portfolio_id):
-                self.logger.warning(f"Portfolio not found: {portfolio_id}")
+            portfolio = await self.portfolio_repository.get_by_id(portfolio_id)
+            if not portfolio or portfolio.user_id != user_id:
+                self.logger.warning(
+                    f"Portfolio not found or not owned by user: {portfolio_id}"
+                )
                 raise NotFoundException("Portfolio not found")
 
         # Create new cover letter with reference to resume
@@ -177,13 +183,17 @@ class CoverLetterService:
 
         return created_cover_letter
 
+    MUTABLE_COVER_LETTER_FIELDS: frozenset[str] = frozenset(
+        {"template_id", "content", "cover_letter_pdf_key"}
+    )
+
     async def update_cover_letter(
         self,
         cover_letter_id: PydanticObjectId,
         user_id: PydanticObjectId,
         **kwargs,
     ) -> CoverLetter:
-        """Update a cover letter.
+        """Update a cover letter using an explicit mutable-field allowlist.
 
         Args:
             cover_letter_id: Cover letter ID
@@ -199,9 +209,15 @@ class CoverLetterService:
         # Verify cover letter exists and belongs to user
         await self.get_cover_letter_by_id(cover_letter_id, user_id)
 
+        filtered_kwargs = {
+            key: value
+            for key, value in kwargs.items()
+            if key in self.MUTABLE_COVER_LETTER_FIELDS
+        }
+
         # Update fields
         updated_cover_letter = await self.cover_letter_repository.update_metadata(
-            cover_letter_id=cover_letter_id, **kwargs
+            cover_letter_id=cover_letter_id, **filtered_kwargs
         )
 
         if not updated_cover_letter:

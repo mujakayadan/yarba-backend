@@ -1,10 +1,12 @@
 """Storage utilities for YARBA."""
 
+import asyncio
 import os
 import time
 import uuid
 from io import BytesIO
-from typing import cast
+from pathlib import Path
+from typing import Any, cast
 
 import boto3
 from botocore.exceptions import ClientError
@@ -170,6 +172,19 @@ class StorageProvider:
 class LocalStorageProvider(StorageProvider):
     """Provider for local filesystem storage."""
 
+    def _resolve_safe_path(self, object_key: str) -> Path:
+        """Resolve an object key inside the local storage root or raise HTTP 400."""
+        base_dir = (
+            settings.paths.base_dir / settings.storage.local_storage_path
+        ).resolve()
+        target = (base_dir / object_key).resolve()
+        if not target.is_relative_to(base_dir) or target == base_dir:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid storage object key",
+            )
+        return target
+
     async def save_profile_picture(self, file: UploadFile, user_id: str) -> str:
         """Save a profile picture to local disk."""
         # Ensure directory exists
@@ -311,21 +326,15 @@ class LocalStorageProvider(StorageProvider):
             return False
 
         try:
-            # Parse the object key to get the path relative to local storage
-            path_parts = object_key.split("/")
-            if not path_parts:
-                return False
-
-            # Reconstruct the full path
-            storage_path = settings.paths.base_dir / settings.storage.local_storage_path
-            file_path = storage_path / object_key
-
-            if os.path.exists(file_path):
-                os.remove(file_path)
+            file_path = self._resolve_safe_path(object_key)
+            if file_path.is_file():
+                file_path.unlink()
                 logger.info(f"Deleted file: {object_key}")
                 return True
 
             logger.warning(f"File not found for deletion: {object_key}")
+            return False
+        except HTTPException:
             return False
         except Exception as e:
             logger.error(f"Error deleting file {object_key}: {str(e)}")
@@ -348,8 +357,7 @@ class LocalStorageProvider(StorageProvider):
 
     async def get_file(self, object_key: str) -> bytes:
         """Read a file from local disk."""
-        storage_path = settings.paths.base_dir / settings.storage.local_storage_path
-        file_path = storage_path / object_key
+        file_path = self._resolve_safe_path(object_key)
 
         if not file_path.is_file():
             raise HTTPException(
@@ -403,19 +411,6 @@ class AWSS3StorageProvider(StorageProvider):
                 except Exception as e:
                     logger.error(f"Failed to initialize CloudFront signer: {str(e)}")
 
-        # Check S3 connection
-        try:
-            self.s3_client.head_bucket(Bucket=self.bucket)
-            logger.info(f"Successfully connected to AWS S3 bucket: {self.bucket}")
-        except ClientError as e:
-            error_code = e.response.get("Error", {}).get("Code")
-            if error_code == "404":
-                logger.error(f"AWS S3 bucket does not exist: {self.bucket}")
-            elif error_code == "403":
-                logger.error(f"Access forbidden to AWS S3 bucket: {self.bucket}")
-            else:
-                logger.error(f"Error connecting to AWS S3: {str(e)}")
-
     def _rsa_signer(self, private_key):
         """Create a RSA signer for CloudFront signed URLs."""
 
@@ -447,8 +442,9 @@ class AWSS3StorageProvider(StorageProvider):
         try:
             content = await file.read()
 
-            # Upload with appropriate content type
-            self.s3_client.put_object(
+            # Upload with appropriate content type off the event loop
+            await asyncio.to_thread(
+                self.s3_client.put_object,
                 Bucket=self.bucket,
                 Key=object_key,
                 Body=content,
@@ -473,8 +469,9 @@ class AWSS3StorageProvider(StorageProvider):
 
         # Upload to S3
         try:
-            # Upload with appropriate content type
-            self.s3_client.put_object(
+            # Upload with appropriate content type off the event loop
+            await asyncio.to_thread(
+                self.s3_client.put_object,
                 Bucket=self.bucket,
                 Key=object_key,
                 Body=signature_data,
@@ -506,8 +503,9 @@ class AWSS3StorageProvider(StorageProvider):
 
         # Upload to S3
         try:
-            # Upload with appropriate content type
-            self.s3_client.put_object(
+            # Upload with appropriate content type off the event loop
+            await asyncio.to_thread(
+                self.s3_client.put_object,
                 Bucket=self.bucket,
                 Key=object_key,
                 Body=pdf_data,
@@ -539,8 +537,9 @@ class AWSS3StorageProvider(StorageProvider):
 
         # Upload to S3
         try:
-            # Upload with appropriate content type
-            self.s3_client.put_object(
+            # Upload with appropriate content type off the event loop
+            await asyncio.to_thread(
+                self.s3_client.put_object,
                 Bucket=self.bucket,
                 Key=object_key,
                 Body=pdf_data,
@@ -562,7 +561,8 @@ class AWSS3StorageProvider(StorageProvider):
         """Upload a private account export archive to S3."""
         object_key = f"account-exports/{request_id}-{uuid.uuid4()}.zip"
         try:
-            self.s3_client.put_object(
+            await asyncio.to_thread(
+                self.s3_client.put_object,
                 Bucket=self.bucket,
                 Key=object_key,
                 Body=archive,
@@ -583,7 +583,9 @@ class AWSS3StorageProvider(StorageProvider):
             return False
 
         try:
-            self.s3_client.delete_object(Bucket=self.bucket, Key=object_key)
+            await asyncio.to_thread(
+                self.s3_client.delete_object, Bucket=self.bucket, Key=object_key
+            )
             logger.info(f"Deleted file from AWS S3: {object_key}")
             return True
         except Exception as e:
@@ -632,8 +634,12 @@ class AWSS3StorageProvider(StorageProvider):
     async def get_file(self, object_key: str) -> bytes:
         """Read a file from AWS S3."""
         try:
-            response = self.s3_client.get_object(Bucket=self.bucket, Key=object_key)
-            return cast(bytes, response["Body"].read())
+
+            def _read_object() -> bytes:
+                response = self.s3_client.get_object(Bucket=self.bucket, Key=object_key)
+                return cast(bytes, response["Body"].read())
+
+            return await asyncio.to_thread(_read_object)
         except ClientError as e:
             error_code = e.response.get("Error", {}).get("Code")
             if error_code in {"404", "NoSuchKey"}:
@@ -648,22 +654,42 @@ class AWSS3StorageProvider(StorageProvider):
             ) from e
 
 
+_cached_storage_provider: tuple[tuple[Any, ...], StorageProvider] | None = None
+
+
 def get_storage_provider() -> StorageProvider:
-    """Get the appropriate storage provider based on settings.
+    """Get a cached storage provider matching the current storage settings."""
+    global _cached_storage_provider
 
-    Returns:
-        StorageProvider: Storage provider instance
-    """
     provider_type = settings.storage.provider.lower()
+    cache_key = (
+        provider_type,
+        settings.storage.aws_access_key,
+        settings.storage.aws_secret_key,
+        settings.storage.aws_bucket,
+        settings.storage.aws_region,
+        settings.storage.cloudfront_enabled,
+        settings.storage.cloudfront_domain,
+        str(settings.storage.local_storage_path),
+    )
 
+    if (
+        _cached_storage_provider is not None
+        and _cached_storage_provider[0] == cache_key
+    ):
+        return _cached_storage_provider[1]
+
+    provider: StorageProvider
     if provider_type == "aws_s3":
-        # Check if AWS S3 settings are configured
         if not settings.storage.aws_access_key or not settings.storage.aws_secret_key:
             logger.warning(
                 "AWS S3 credentials not configured. Falling back to local storage."
             )
-            return LocalStorageProvider()
-        return AWSS3StorageProvider()
+            provider = LocalStorageProvider()
+        else:
+            provider = AWSS3StorageProvider()
+    else:
+        provider = LocalStorageProvider()
 
-    # Default to local storage
-    return LocalStorageProvider()
+    _cached_storage_provider = (cache_key, provider)
+    return provider

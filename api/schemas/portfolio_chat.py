@@ -21,7 +21,9 @@ class PortfolioChatRequest(BaseModel):
     subdomain: str = Field(..., min_length=3, max_length=63)
     message: str = Field(..., min_length=1, max_length=MAX_CHAT_MESSAGE_LENGTH)
     conversation_id: str | None = None
-    history: list[ChatMessage] = Field(default_factory=list)
+    history: list[ChatMessage] = Field(
+        default_factory=list, max_length=MAX_CHAT_HISTORY
+    )
 
     model_config = ConfigDict(extra="forbid")
 

@@ -212,10 +212,22 @@ class ResumeService:
 
         return created_resume
 
+    MUTABLE_RESUME_FIELDS: frozenset[str] = frozenset(
+        {
+            "title",
+            "company_name",
+            "job_title",
+            "job_description",
+            "job_description_url",
+            "template_id",
+            "content",
+        }
+    )
+
     async def update_resume(
         self, resume_id: PydanticObjectId, user_id: PydanticObjectId, update_data: dict
     ) -> Resume:
-        """Update an existing resume.
+        """Update an existing resume using an explicit mutable-field allowlist.
 
         Args:
             resume_id: Resume ID
@@ -231,56 +243,39 @@ class ResumeService:
         resume = await self.get_resume_by_id(resume_id, user_id)
 
         updated_fields = False
-        handled_fields = {
-            "title",
-            "company_name",
-            "job_title",
-            "id",
-            "user_id",
-            "profile_id",
-            "portfolio_id",
-            "created_at",
-            "updated_at",
-        }
-
-        if "title" in update_data:
-            new_title = update_data.pop("title")
-            if new_title is not None and resume.title != new_title:
-                resume.title = new_title
-                updated_fields = True
-                self.logger.info(f"Updated title to: {new_title}")
-
-        for field in ("company_name", "job_title"):
-            if field not in update_data:
-                continue
-            new_value = update_data.pop(field)
-            if new_value is not None and getattr(resume, field) != new_value:
-                setattr(resume, field, new_value)
-                updated_fields = True
-
-        # Update other resume fields from update_data
         for key, value in update_data.items():
-            if key in handled_fields:
-                continue
-            if hasattr(resume, key):
-                if getattr(resume, key) != value:
-                    setattr(resume, key, value)
-                    updated_fields = True
-            else:
+            if key not in self.MUTABLE_RESUME_FIELDS:
                 self.logger.warning(
-                    f"Attempted to update non-existent field '{key}' on resume {resume_id}"
+                    f"Rejected non-mutable field '{key}' on resume {resume_id}"
                 )
+                continue
+            if key in {"title", "company_name", "job_title"} and value is None:
+                continue
+            if getattr(resume, key) != value:
+                setattr(resume, key, value)
+                updated_fields = True
 
         if updated_fields:
-            # Explicitly update updated_at timestamp
             resume.updated_at = datetime.now(UTC)
-            await (
-                resume.save_changes()
-            )  # Use Beanie's save_changes for instance updates
+            await resume.save_changes()
             self.logger.info(f"Resume updated and changes saved: {resume_id}")
         else:
             self.logger.info(f"No actual changes to save for resume: {resume_id}")
 
+        return resume
+
+    async def set_resume_pdf_key(
+        self,
+        resume_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        pdf_key: str | None,
+    ) -> Resume:
+        """Persist a server-generated PDF storage key for a resume."""
+        resume = await self.get_resume_by_id(resume_id, user_id)
+        if resume.resume_pdf_key != pdf_key:
+            resume.resume_pdf_key = pdf_key
+            resume.updated_at = datetime.now(UTC)
+            await resume.save_changes()
         return resume
 
     async def delete_resume(

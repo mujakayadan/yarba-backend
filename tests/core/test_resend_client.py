@@ -21,7 +21,32 @@ def test_resend_settings_use_purpose_specific_sender_defaults(
 
 
 @pytest.mark.asyncio
-async def test_send_email_applies_brand_theme_and_footer() -> None:
+async def test_send_email_dry_run_in_test_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ALLOW_PROD_ACCESS", raising=False)
+    session = AsyncMock()
+    client = ResendClient(
+        api_key="re_test",
+        from_address="noreply@yarba.app",
+    )
+
+    with patch(
+        "core.services.email_clients.resend_client.aiohttp.ClientSession",
+        return_value=session,
+    ):
+        await client.send_email(
+            to="user@example.com",
+            subject="Account activity",
+            text="Something happened in your account.",
+        )
+
+    session.post.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_send_email_applies_brand_theme_and_footer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOW_PROD_ACCESS", "1")
     response = AsyncMock()
     response.status = 200
     response.__aenter__.return_value = response

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from api.dependencies.auth import CurrentActiveUser
 from api.dependencies.services import get_profile_service
+from api.dependencies.validation import IMAGE_MAGIC, validate_upload
 from api.schemas.profile import (
     LifeStoryPatch,
     LLMUsageResponse,
@@ -17,12 +18,14 @@ from api.schemas.profile import (
     PersonalInfoUpdate,
     ProfileCreate,
     ProfilePatch,
+    ProfileResponse,
     ProfileUpdate,
     PromptPreferencesUpdate,
     SignatureResponse,
     SystemPreferencesUpdate,
 )
 from config.logging_config import get_logger
+from config.settings import settings
 from core.exceptions.base import NotFoundException
 from core.models.profile import (
     PersonalInformation,
@@ -58,7 +61,7 @@ class ObjectIdPath(BaseModel):
         return v
 
 
-@router.get("/me", response_model=Profile)
+@router.get("/me", response_model=ProfileResponse)
 async def get_my_profile(
     current_user: CurrentActiveUser,
     profile_service: ProfileService = Depends(get_profile_service),
@@ -101,7 +104,7 @@ async def get_my_profile(
         return new_profile
 
 
-@router.post("/", response_model=Profile, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=ProfileResponse, status_code=status.HTTP_201_CREATED)
 async def create_profile(
     profile_data: ProfileCreate,
     current_user: CurrentActiveUser,
@@ -158,6 +161,8 @@ async def create_profile(
         # Save through service
         created_profile = await profile_service.create_profile(profile)
         return created_profile
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -165,7 +170,7 @@ async def create_profile(
         )
 
 
-@router.put("/me", response_model=Profile)
+@router.put("/me", response_model=ProfileResponse)
 async def update_my_profile(
     profile_data: ProfileUpdate,
     current_user: CurrentActiveUser,
@@ -203,6 +208,8 @@ async def update_my_profile(
                 )
 
         return profile
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -215,7 +222,7 @@ async def update_my_profile(
         )
 
 
-@router.patch("/me", response_model=Profile)
+@router.patch("/me", response_model=ProfileResponse)
 async def patch_my_profile(
     profile_data: ProfilePatch,
     current_user: CurrentActiveUser,
@@ -274,7 +281,7 @@ async def patch_my_profile(
         )
 
 
-@router.patch("/me/personal-information", response_model=Profile)
+@router.patch("/me/personal-information", response_model=ProfileResponse)
 async def patch_my_personal_info(
     personal_info_data: PersonalInfoUpdate,
     current_user: CurrentActiveUser,
@@ -349,6 +356,8 @@ async def get_my_personal_info(
                 detail="Personal information not found for this profile.",
             )
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -362,7 +371,7 @@ async def get_my_personal_info(
         )
 
 
-@router.get("/{profile_id}", response_model=Profile)
+@router.get("/{profile_id}", response_model=ProfileResponse)
 async def get_profile(
     profile_id: Annotated[str, Path(..., description="Profile ID")],
     current_user: CurrentActiveUser,
@@ -393,18 +402,18 @@ async def get_profile(
         # Check if the profile belongs to the current user
         if profile.user_id != current_user.id:
             # Check if the profile is public
-            if (
-                not profile.preferences
-                or not profile.preferences.privacy_preferences
-                or not profile.preferences.privacy_preferences.get("profile_visibility")
-                == "public"
-            ):
+            privacy_prefs = (
+                profile.system_preferences.privacy if profile.system_preferences else {}
+            )
+            if privacy_prefs.get("profile_visibility") != "public":
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="You don't have permission to access this profile",
                 )
 
         return profile
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -417,7 +426,7 @@ async def get_profile(
         )
 
 
-@router.patch("/me/life-story", response_model=Profile)
+@router.patch("/me/life-story", response_model=ProfileResponse)
 async def patch_my_life_story(
     life_story_data: LifeStoryPatch,
     current_user: CurrentActiveUser,
@@ -531,6 +540,14 @@ async def upload_profile_picture(
     Returns:
         Profile picture storage key
     """
+    await validate_upload(
+        file,
+        max_bytes=settings.storage.max_image_size,
+        allowed_magic=IMAGE_MAGIC,
+        allowed_content_types=set(settings.storage.allowed_image_types),
+        verify_image=True,
+    )
+
     try:
         # Get current profile
         profile = await profile_service.get_profile_by_user_id(current_user.id)
@@ -554,6 +571,8 @@ async def upload_profile_picture(
         # Return the storage key
         return {"profile_picture_key": filename}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -664,6 +683,14 @@ async def upload_signature(
     Returns:
         Signature storage key and URL
     """
+    content = await validate_upload(
+        file,
+        max_bytes=settings.storage.max_image_size,
+        allowed_magic=IMAGE_MAGIC,
+        allowed_content_types=set(settings.storage.allowed_image_types),
+        verify_image=True,
+    )
+
     try:
         # Get current profile
         profile = await profile_service.get_profile_by_user_id(current_user.id)
@@ -674,9 +701,6 @@ async def upload_signature(
         # If user already has a signature, delete it
         if profile.signature_key:
             await storage_provider.delete_file(profile.signature_key)
-
-        # Read the file content
-        content = await file.read()
 
         # Save the new signature
         signature_key = await storage_provider.save_signature(
@@ -693,6 +717,8 @@ async def upload_signature(
         # Return the storage key and URL
         return {"signature_key": signature_key, "signature_url": signature_url}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -898,7 +924,7 @@ async def get_my_llm_usage_summary(
         )
 
 
-@router.put("/me/preferences/prompt", response_model=Profile)
+@router.put("/me/preferences/prompt", response_model=ProfileResponse)
 async def update_my_prompt_preferences(
     preferences_data: PromptPreferencesUpdate,
     current_user: CurrentActiveUser,
@@ -936,6 +962,8 @@ async def update_my_prompt_preferences(
             )  # Should not happen
         return updated_profile
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
@@ -948,7 +976,7 @@ async def update_my_prompt_preferences(
         )
 
 
-@router.put("/me/preferences/system", response_model=Profile)
+@router.put("/me/preferences/system", response_model=ProfileResponse)
 async def update_my_system_preferences(
     preferences_data: SystemPreferencesUpdate,
     current_user: CurrentActiveUser,
@@ -986,6 +1014,8 @@ async def update_my_system_preferences(
             )  # Should not happen
         return updated_profile
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found"
@@ -1105,7 +1135,7 @@ async def get_demographics(
     current_user: CurrentActiveUser,
     profile_service: ProfileService = Depends(get_profile_service),
 ) -> Demographics:
-    from core.utils.field_encryption import decrypt_json
+    from core.utils.field_encryption import FieldEncryptionError, decrypt_json
 
     profile = await profile_service.get_profile_by_user_id(current_user.id)
     if not profile:
@@ -1114,7 +1144,13 @@ async def get_demographics(
         )
     if not profile.demographics_encrypted:
         return Demographics()
-    data = decrypt_json(profile.demographics_encrypted)
+    try:
+        data = decrypt_json(profile.demographics_encrypted)
+    except FieldEncryptionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     return Demographics.model_validate(data)
 
 

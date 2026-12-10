@@ -4,13 +4,21 @@ import os
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _is_test_env() -> bool:
+    """Return True when running under a test environment."""
+    return (
+        os.environ.get("ENVIRONMENT", "").lower() == "test"
+        or os.environ.get("APP_ENV", "").lower() == "test"
+    )
 
 
 def _should_skip_runtime_directory_creation() -> bool:
     """Skip mkdir during import in CI/pytest where the process cwd may be read-only."""
-    return os.environ.get("ENVIRONMENT", "").lower() == "test"
+    return _is_test_env()
 
 
 def _ensure_directory(path: Path) -> Path:
@@ -28,7 +36,9 @@ def _comma_separated_values(*values: str) -> frozenset[str]:
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-ENV_FILES = (PROJECT_ROOT / ".env.local", PROJECT_ROOT / ".env")
+ENV_FILES: tuple[Path, ...] = (
+    () if _is_test_env() else (PROJECT_ROOT / ".env.local", PROJECT_ROOT / ".env")
+)
 
 
 class DatabaseSettings(BaseSettings):
@@ -39,16 +49,19 @@ class DatabaseSettings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         env_prefix="MONGODB_",
+        populate_by_name=True,
         extra="ignore",
     )
 
     url: str = Field(
         default="mongodb://localhost:27017",
         description="MongoDB connection URL",
-        validation_alias="URI",
+        validation_alias=AliasChoices("MONGODB_URI", "URI"),
     )
     name: str = Field(
-        default="rbt", description="Database name", validation_alias="DATABASE"
+        default="rbt",
+        description="Database name",
+        validation_alias=AliasChoices("MONGODB_DATABASE", "DATABASE"),
     )
     min_pool_size: int = Field(
         default=10,
@@ -79,14 +92,6 @@ class DatabaseSettings(BaseSettings):
         description="Enable retry for read operations",
     )
 
-    @field_validator("url")
-    def validate_url(cls, v: str) -> str:
-        """Check if direct MONGODB_URI is set and use it instead."""
-        direct_uri = os.environ.get("MONGODB_URI")
-        if direct_uri:
-            return direct_uri
-        return v
-
 
 class AuthSettings(BaseSettings):
     """Authentication settings."""
@@ -96,6 +101,7 @@ class AuthSettings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         env_prefix="",  # No prefix for auth settings to maintain backward compatibility
+        populate_by_name=True,
         extra="ignore",
     )
 
@@ -411,7 +417,7 @@ class LatexSettings(BaseSettings):
         description="Extensions of temporary files to clean up",
     )
     compiler_options: list[str] = Field(
-        default_factory=lambda: ["-interaction=nonstopmode"],
+        default_factory=lambda: ["-interaction=nonstopmode", "-no-shell-escape"],
         description="Command line options for the compiler",
     )
     cleanup_temp_files: bool = Field(
@@ -490,7 +496,7 @@ class LoggingSettings(BaseSettings):
     def create_log_directory_if_not_exists(cls, v: Path | None) -> Path | None:
         """Create log directory if it doesn't exist."""
         if v:
-            v.parent.mkdir(parents=True, exist_ok=True)
+            _ensure_directory(v.parent)
         return v
 
 
@@ -1077,24 +1083,72 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         env_nested_delimiter="__",
         case_sensitive=False,
+        populate_by_name=True,
         extra="ignore",
     )
 
     # Environment
+    app_env: Literal["local", "staging", "production", "test"] = Field(
+        default="local",
+        description="Normalized application environment (local, staging, production, test)",
+    )
     env: str = Field(
         default="development",
         description="Environment (development, staging, production)",
     )
-    debug: bool = Field(default=True, description="Debug mode")
+    debug: bool = Field(default=False, description="Debug mode")
 
     # Application
     app_name: str = Field(default="YARBA", description="Application name")
     version: str = Field(default="0.1.0", description="Application version")
     frontend_url: str = Field(
-        default="https://www.yarba.app",
+        default="http://localhost:3000",
         description="Public web app URL for links in emails and user-facing messages",
         validation_alias="FRONTEND_URL",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_app_env(cls, data: Any) -> Any:
+        """Populate ``app_env`` from ``APP_ENV`` or ``ENVIRONMENT``."""
+        if not isinstance(data, dict):
+            return data
+
+        raw_env = (
+            data.get("app_env")
+            or os.environ.get("APP_ENV")
+            or os.environ.get("ENVIRONMENT")
+            or data.get("env")
+        )
+        if raw_env is not None:
+            normalized = str(raw_env).strip().lower()
+            aliases = {
+                "dev": "local",
+                "development": "local",
+                "local": "local",
+                "stage": "staging",
+                "staging": "staging",
+                "prod": "production",
+                "production": "production",
+                "test": "test",
+                "testing": "test",
+            }
+            if normalized in aliases:
+                data["app_env"] = aliases[normalized]
+            else:
+                data["app_env"] = normalized
+        return data
+
+    @model_validator(mode="after")
+    def _sync_legacy_env(self) -> Self:
+        """Keep ``env`` aligned with ``app_env`` for legacy callers."""
+        if self.app_env == "production":
+            self.env = "production"
+        elif self.app_env == "staging":
+            self.env = "staging"
+        elif self.app_env == "test":
+            self.env = "test"
+        return self
 
     # Components
     database: DatabaseSettings = Field(
@@ -1163,6 +1217,11 @@ class Settings(BaseSettings):
         return self.api.cors_origins
 
     @property
+    def environment(self) -> str:
+        """Return normalized application environment."""
+        return self.app_env
+
+    @property
     def public_api_base_url(self) -> str:
         """Public API origin (emails, links, embedded portfolio chatbot).
 
@@ -1170,9 +1229,43 @@ class Settings(BaseSettings):
         """
         return self.auth.api_base_url.rstrip("/")
 
+    def assert_safe_environment(self) -> None:
+        """Fail closed if non-production targets production or production uses unsafe defaults."""
+        allow_prod = os.getenv("ALLOW_PROD_ACCESS") == "1"
+        if self.app_env != "production" and not allow_prod:
+            reasons: list[str] = []
+            if self.database.name.strip().lower() == "rbt":
+                reasons.append("database.name is 'rbt'")
+            db_url = self.database.url.strip().lower()
+            if db_url.startswith("mongodb+srv://") or ".mongodb.net" in db_url:
+                reasons.append("database.url targets Atlas")
+            if "yarba.app" in self.public_api_base_url.lower():
+                reasons.append("public_api_base_url targets yarba.app")
+            if "yarba.app" in self.frontend_url.lower():
+                reasons.append("frontend_url targets yarba.app")
+            if reasons:
+                raise RuntimeError(
+                    f"Refusing prod access in app_env={self.app_env!r}: "
+                    + ", ".join(reasons)
+                    + ". Set ALLOW_PROD_ACCESS=1 to override."
+                )
+
+        if self.app_env == "production":
+            if self.auth.jwt_secret_key.get_secret_value() == "your-secret-key":
+                raise RuntimeError(
+                    "Refusing to start in production with default jwt_secret_key"
+                )
+            if self.debug or self.api.debug:
+                raise RuntimeError("Refusing to start in production with debug=True")
+
 
 # Create settings instance
 settings = Settings()
+
+
+def assert_safe_environment() -> None:
+    """Validate the global settings against environment safety rules."""
+    settings.assert_safe_environment()
 
 
 def get_settings() -> Settings:

@@ -247,32 +247,6 @@ async def check_subdomain_availability(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get(
-    "/public/{subdomain}",
-    response_model=PortfolioWebsiteResponse,
-    summary="Get public portfolio website",
-    description="Get a public portfolio website by subdomain (for public viewing).",
-)
-async def get_public_website(
-    subdomain: str,
-    website_service: PortfolioWebsiteService = Depends(get_portfolio_website_service),
-):
-    """Get public portfolio website by subdomain."""
-    website = await website_service.get_website_by_subdomain(subdomain)
-
-    if (
-        not website
-        or not website.is_published
-        or website.moderation_status.value != "active"
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Portfolio website not found or not published",
-        )
-
-    return _build_portfolio_website_response(website)
-
-
 @router.delete(
     "/",
     status_code=status.HTTP_204_NO_CONTENT,

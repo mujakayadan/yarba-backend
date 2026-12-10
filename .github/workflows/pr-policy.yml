@@ -1,0 +1,72 @@
+name: pr-policy
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce GitOps PR policy
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          base_ref = os.environ["BASE_REF"]
+          head_ref = os.environ["HEAD_REF"]
+          pr_author = os.environ["PR_AUTHOR"]
+          pr_title = os.environ["PR_TITLE"].strip()
+
+          errors: list[str] = []
+          allowed_types = (
+              "feat|fix|chore|docs|refactor|test|ci|build|perf|style|revert"
+          )
+
+          is_dependabot = pr_author == "dependabot[bot]" or head_ref.startswith("dependabot/")
+          is_promotion = base_ref == "main" and head_ref in {"dev", "qa", "staging"}
+
+          if base_ref == "main" and not (is_promotion or is_dependabot):
+              errors.append(
+                  f"PRs to 'main' only accept 'dev', 'qa', 'staging', or 'dependabot/*' branches (got '{head_ref}')."
+              )
+
+          if not is_dependabot and not is_promotion:
+              branch_match = re.match(
+                  rf"^([A-Za-z0-9-]+)/(?:{allowed_types})/([a-z0-9]+(?:-[a-z0-9]+)*)$",
+                  head_ref,
+              )
+              if not branch_match:
+                  errors.append(
+                      f"Branch '{head_ref}' must match '<github-user>/<type>/<kebab-name>'."
+                  )
+              else:
+                  branch_user = branch_match.group(1)
+                  if branch_user.lower() != pr_author.lower():
+                      errors.append(
+                          f"Branch user prefix '{branch_user}' must match PR author '{pr_author}'."
+                      )
+
+          title_pattern = rf"^(?:{allowed_types})(?:\([a-z0-9._/-]+\))?!?: .+$"
+          if not re.match(title_pattern, pr_title):
+              errors.append(
+                  f"PR title '{pr_title}' must follow Conventional Commits (e.g. 'fix(api): guard prod env')."
+              )
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}", file=sys.stderr)
+              sys.exit(1)
+
+          print("PR policy checks passed.")
+          EOF

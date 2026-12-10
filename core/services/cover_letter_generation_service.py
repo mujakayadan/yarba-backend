@@ -151,15 +151,16 @@ class CoverLetterGenerationService:
         Returns:
             dict: Basic resume content
         """
+        personal_info = getattr(profile, "personal_information", None)
         return {
             "personal_information": {
-                "name": getattr(profile, "full_name", ""),
-                "email": getattr(profile, "email", ""),
-                "phone": getattr(profile, "phone", ""),
-                "address": getattr(profile, "address", ""),
-                "linkedin": getattr(profile, "linkedin", ""),
-                "github": getattr(profile, "github", ""),
-                "website": getattr(profile, "website", ""),
+                "name": getattr(personal_info, "full_name", "") or "",
+                "email": getattr(personal_info, "email", "") or "",
+                "phone": getattr(personal_info, "phone", "") or "",
+                "address": getattr(personal_info, "address", "") or "",
+                "linkedin": getattr(personal_info, "linkedin", "") or "",
+                "github": getattr(personal_info, "github", "") or "",
+                "website": getattr(personal_info, "website", "") or "",
             },
             "career_summary": getattr(portfolio, "career_summary", {}),
             "skills": getattr(portfolio, "skills", []),
@@ -195,9 +196,6 @@ class CoverLetterGenerationService:
 
         # Configure LLM for user
         await self.configure_for_user(cover_letter.user_id)
-
-        # Set cover_letter_id for cost tracking in LLM service
-        self.llm_service.current_cover_letter_id = cover_letter_id
 
         # Get resume content
         resume_data = None
@@ -260,6 +258,12 @@ Candidate Name: {candidate_name}
             llm_response_dict = await self.llm_service.get_completion(
                 prompt=full_prompt,
                 system_prompt=system_prompt,
+                user_id=str(cover_letter.user_id),
+                cover_letter_id=cover_letter_id,
+                tags=[
+                    "operation:generate_cover_letter",
+                    f"cover_letter_id:{cover_letter_id}",
+                ],
             )
             self.logger.info(
                 f"LLM service response dictionary for cover letter {cover_letter_id}: {str(llm_response_dict)[:1000]}"

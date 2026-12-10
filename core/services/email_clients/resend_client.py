@@ -1,6 +1,7 @@
 """Resend API client for inbound fetch and outbound send."""
 
 import base64
+import os
 from typing import Any
 
 import aiohttp
@@ -64,6 +65,19 @@ class ResendClient:
         }
         if attachments:
             payload["attachments"] = attachments
+
+        if (
+            settings.app_env in {"local", "test"}
+            and os.getenv("ALLOW_PROD_ACCESS") != "1"
+        ):
+            logger.info(
+                "[DRY-RUN] Suppressed outbound email to=%s subject=%r from=%s (app_env=%s)",
+                to,
+                subject,
+                self.from_address,
+                settings.app_env,
+            )
+            return
 
         async with aiohttp.ClientSession() as session:
             async with session.post(

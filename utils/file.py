@@ -3,10 +3,9 @@
 import pathlib
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 
 logger = get_logger(__name__)
-settings = Settings()
 
 
 def ensure_directory_exists(directory_path: str | pathlib.Path) -> pathlib.Path:

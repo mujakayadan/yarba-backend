@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from urllib.parse import urlparse
 
@@ -7,7 +8,7 @@ from core.utils.url import url_has_domain
 from .extractors.crawl4ai_extractor import Crawl4AIExtractor
 from .extractors.generic_extractor import GenericExtractor
 from .extractors.linkedin_extractor import LinkedInExtractor
-from .url_utils import job_posting_url_for_extraction
+from .url_utils import job_posting_url_for_extraction, validate_safe_external_url
 
 # Configure basic logging
 logging.basicConfig(
@@ -65,10 +66,12 @@ class ExtractorManager:
         Returns:
             JobDetails object with extracted content, or None if extraction fails.
         """
+        await asyncio.to_thread(validate_safe_external_url, job_url)
         parsed_url = urlparse(job_url)
         domain = (parsed_url.hostname or "").lower()
         extraction_url = job_posting_url_for_extraction(job_url)
         if extraction_url != job_url:
+            await asyncio.to_thread(validate_safe_external_url, extraction_url)
             logger.info("Normalized extraction URL: %s -> %s", job_url, extraction_url)
 
         logger.info(f"Received job URL: {job_url} (Domain: {domain})")

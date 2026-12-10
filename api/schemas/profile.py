@@ -4,6 +4,8 @@ from typing import Any, Literal
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from core.schemas.application_preferences import ApplicationPreferences
+
 AppearanceMode = Literal["default", "light", "dark"]
 
 
@@ -124,17 +126,18 @@ class LifeStoryPatch(BaseModel):
 
 
 class ProfileResponse(BaseModel):
-    """Response schema for a Profile."""
+    """Response schema for a Profile (strips encrypted secrets and API keys)."""
 
     id: PydanticObjectId
     user_id: PydanticObjectId
-    personal_information: PersonalInfoCreate
+    personal_information: PersonalInfoUpdate
     signature_key: str | None = None
     life_story: str | None = None
     profile_picture_key: str | None = None
-    prompt_preferences: dict | None
-    system_preferences: dict | None
-    llm_usage: LLMUsageResponse | None
+    prompt_preferences: dict[str, Any] | None = None
+    system_preferences: dict[str, Any] | None = None
+    application_preferences: ApplicationPreferences | None = None
+    llm_usage: LLMUsageResponse | None = None
     created_at: datetime
     updated_at: datetime
 

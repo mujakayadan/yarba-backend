@@ -45,34 +45,23 @@ class LLMService:
         self.enable_json_validation = enable_json_validation
         self.logger = logger
 
-        # Store API keys from environment config as fallbacks
-        self.api_keys = {
+        # Default API keys from environment config (never mutated per-request)
+        self._default_api_keys: dict[str, str | None] = {
             "openai": settings.llm.openai_api_key,
             "anthropic": settings.llm.anthropic_api_key,
             "google": settings.llm.gemini_api_key,
             "cohere": None,
             "mistral": None,
+            "meta": None,
         }
-
-        # For tracking costs against specific documents
-        self.current_resume_id: PydanticObjectId | None = None
-        self.current_cover_letter_id: PydanticObjectId | None = None
 
         self._setup_litellm()
         self.logger = get_logger(self.__class__.__name__)
         self.logger.info(f"LLM service initialized with model: {self.model}")
 
     def _setup_litellm(self):
-        """Set up litellm with API keys and custom pricing."""
-        # Configure litellm with API keys
+        """Set up litellm global validation and custom pricing."""
         try:
-            litellm.api_key_dict = {
-                "openai": self.api_keys["openai"],
-                "anthropic": self.api_keys["anthropic"],
-                "google": self.api_keys["google"],
-            }
-
-            # Enable JSON schema validation if needed
             if self.enable_json_validation:
                 litellm.enable_json_schema_validation = True
 
@@ -200,94 +189,75 @@ class LLMService:
             self.logger.error(f"Error fetching API keys: {e}")
             return {}
 
-    async def configure_for_user(self, user_id: PydanticObjectId) -> None:
-        """Configure the LLM service for a specific user.
+    async def _resolve_user_runtime_config(
+        self, user_id: str | PydanticObjectId | None
+    ) -> tuple[str, float, dict[str, str | None]]:
+        """Resolve per-call model, temperature, and API keys without mutating instance state."""
+        model = self.model
+        temperature = self.temperature
+        keys = dict(self._default_api_keys)
 
-        Args:
-            user_id: User ID to configure for
-        """
+        if not user_id or not self.profile_repository:
+            return model, temperature, keys
+
         try:
-            # Get user profile
-            profile = await self.profile_repository.get_by_user_id(user_id)
+            lookup_id = (
+                user_id
+                if isinstance(user_id, PydanticObjectId)
+                else PydanticObjectId(user_id)
+            )
+        except Exception:
+            return model, temperature, keys
 
+        try:
+            profile = await self.profile_repository.get_by_user_id(lookup_id)
             if (
                 profile
-                and profile.system_preferences
-                and profile.system_preferences.llm
+                and getattr(profile, "system_preferences", None)
+                and getattr(profile.system_preferences, "llm", None)
             ):
                 llm_prefs = profile.system_preferences.llm
+                if isinstance(llm_prefs, dict):
+                    if llm_prefs.get("model_name"):
+                        model = llm_prefs["model_name"]
+                    if llm_prefs.get("temperature") is not None:
+                        temperature = llm_prefs["temperature"]
 
-                # Update model and temperature if specified
-                if "model_name" in llm_prefs:
-                    self.model = llm_prefs["model_name"]
-                    logger.debug(f"Using model from user preferences: {self.model}")
-
-                if "temperature" in llm_prefs:
-                    self.temperature = llm_prefs["temperature"]
-                    logger.debug(
-                        f"Using temperature from user preferences: {self.temperature}"
-                    )
-            else:
-                logger.debug("No user preferences found, using defaults")
-
-            # Get all user API keys
-            user_api_keys = await self._get_api_keys_for_user(user_id)
-
-            # Update the service's API keys with user-specific keys if available
-            if "OPENAI_API_KEY" in user_api_keys:
-                self.api_keys["openai"] = user_api_keys["OPENAI_API_KEY"]
-            if "ANTHROPIC_API_KEY" in user_api_keys:
-                self.api_keys["anthropic"] = user_api_keys["ANTHROPIC_API_KEY"]
-            if "GEMINI_API_KEY" in user_api_keys:
-                self.api_keys["google"] = user_api_keys["GEMINI_API_KEY"]
-            if "MISTRAL_API_KEY" in user_api_keys:
-                self.api_keys["mistral"] = user_api_keys["MISTRAL_API_KEY"]
-            if "COHERE_API_KEY" in user_api_keys:
-                self.api_keys["cohere"] = user_api_keys["COHERE_API_KEY"]
-
-            # Reconfigure litellm with updated keys
-            self._setup_litellm()
-
-            self.logger.debug(f"LLM service configured for user {user_id}")
-
+            user_api_keys = await self._get_api_keys_for_user(lookup_id)
+            if isinstance(user_api_keys, dict):
+                key_map = {
+                    "OPENAI_API_KEY": "openai",
+                    "ANTHROPIC_API_KEY": "anthropic",
+                    "GEMINI_API_KEY": "google",
+                    "MISTRAL_API_KEY": "mistral",
+                    "COHERE_API_KEY": "cohere",
+                }
+                for env_name, provider_name in key_map.items():
+                    if user_api_keys.get(env_name):
+                        keys[provider_name] = user_api_keys[env_name]
         except Exception as e:
-            self.logger.error(f"Error configuring for user {user_id}: {e}")
-            # Continue with defaults
+            self.logger.error(f"Error resolving LLM config for user {user_id}: {e}")
+
+        return model, temperature, keys
+
+    async def configure_for_user(self, user_id: PydanticObjectId) -> dict[str, Any]:
+        """Resolve LLM configuration for a user without mutating shared instance state."""
+        model, temperature, keys = await self._resolve_user_runtime_config(user_id)
+        self.logger.debug(f"Resolved LLM config for user {user_id}: model={model}")
+        return {"model": model, "temperature": temperature, "api_keys": keys}
 
     async def set_model_parameters(self, parameters: dict[str, Any]) -> None:
-        """Set model parameters for the LLM service temporarily.
-
-        Args:
-            parameters: Dictionary of parameters to set
-                - model_name: Model name
-                - temperature: Temperature for sampling
-                - max_tokens: Maximum tokens in response
-                - model_type: Model provider type
-        """
-        try:
-            # Update model if specified
-            if "model_name" in parameters:
-                self.model = parameters["model_name"]
-                self.logger.debug(f"Set model to: {self.model}")
-
-            # Update temperature if specified
-            if "temperature" in parameters:
-                self.temperature = parameters["temperature"]
-                self.logger.debug(f"Set temperature to: {self.temperature}")
-
-            # Update max_tokens if specified
-            if "max_tokens" in parameters:
-                self.max_tokens = parameters["max_tokens"]
-                self.logger.debug(f"Set max_tokens to: {self.max_tokens}")
-
-            # Reconfigure litellm if needed
-            if "provider" in parameters:
-                self._setup_litellm()
-
-            self.logger.info("LLM parameters updated")
-        except Exception as e:
-            self.logger.error(f"Error setting model parameters: {e}")
-            raise
+        """Validate parameter overrides (prefer passing overrides per completion call)."""
+        if "model_name" in parameters:
+            self.logger.debug(f"Requested model override: {parameters['model_name']}")
+        if "temperature" in parameters:
+            self.logger.debug(
+                f"Requested temperature override: {parameters['temperature']}"
+            )
+        if "max_tokens" in parameters:
+            self.logger.debug(
+                f"Requested max_tokens override: {parameters['max_tokens']}"
+            )
 
     def model_supports_json_mode(self, model: str | None = None) -> bool:
         """Check if the model supports JSON output mode.
@@ -386,14 +356,13 @@ class LLMService:
                 operation_type=operation_type,
             )
 
-            # If resume_id is provided directly or as a class property, track usage against the resume
-            resume_id_to_use = resume_id or self.current_resume_id
-            if resume_id_to_use:
+            # If resume_id is provided, track usage against the resume
+            if resume_id:
                 from core.repositories.resume_repository import ResumeRepository
 
                 resume_repo = ResumeRepository()
                 await resume_repo.update_llm_usage(
-                    resume_id=resume_id_to_use,
+                    resume_id=resume_id,
                     tokens_used=total_tokens,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
@@ -402,16 +371,15 @@ class LLMService:
                     operation_type=operation_type,
                 )
 
-            # If cover_letter_id is provided directly or as a class property, track usage against the cover letter
-            cover_letter_id_to_use = cover_letter_id or self.current_cover_letter_id
-            if cover_letter_id_to_use:
+            # If cover_letter_id is provided, track usage against the cover letter
+            if cover_letter_id:
                 from core.repositories.cover_letter_repository import (
                     CoverLetterRepository,
                 )
 
                 cover_letter_repo = CoverLetterRepository()
                 await cover_letter_repo.update_llm_usage(
-                    cover_letter_id=cover_letter_id_to_use,
+                    cover_letter_id=cover_letter_id,
                     tokens_used=total_tokens,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
@@ -457,6 +425,8 @@ class LLMService:
         tags: list[str] | None = None,
         variables: dict[str, Any] | None = None,
         json_response: bool = False,
+        resume_id: PydanticObjectId | None = None,
+        cover_letter_id: PydanticObjectId | None = None,
     ) -> dict[str, str]:
         """Get a completion from the LLM.
 
@@ -531,10 +501,15 @@ class LLMService:
                     self.logger.warning(error_msg)
                     raise ValueError(error_msg)
 
-            # Use provided parameters or class defaults
-            model = model or self.model
-            temperature = temperature if temperature is not None else self.temperature
-            max_tokens = max_tokens or self.max_tokens
+            # Resolve per-call model, temperature, and API keys
+            (
+                user_model,
+                user_temperature,
+                call_api_keys,
+            ) = await self._resolve_user_runtime_config(user_id)
+            model = model or user_model
+            temperature = temperature if temperature is not None else user_temperature
+            max_tokens = max_tokens if max_tokens is not None else self.max_tokens
 
             # Get provider from model name
             provider = self._get_provider_from_model(model)
@@ -546,11 +521,12 @@ class LLMService:
             messages.append({"role": "user", "content": substituted_prompt})
 
             # Set up the completion parameters
-            completion_kwargs = {
+            completion_kwargs: dict[str, Any] = {
                 "model": model,
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
+                "timeout": 60,
             }
 
             # Add response_format for JSON output if requested and supported
@@ -558,10 +534,9 @@ class LLMService:
                 completion_kwargs["response_format"] = {"type": "json_object"}
                 self.logger.debug("Setting response_format to JSON")
 
-            # Add provider if available
-            if provider:
-                completion_kwargs["api_base"] = None  # Let LiteLLM handle API base
-                completion_kwargs["api_key"] = self.api_keys.get(provider)
+            # Add provider key if available
+            if provider and call_api_keys.get(provider):
+                completion_kwargs["api_key"] = call_api_keys.get(provider)
 
             # Add cost tracking parameters
             if user_id:
@@ -632,6 +607,8 @@ class LLMService:
                                     total_tokens=total_tokens,
                                     cost=float(cost),
                                     operation_type=tags if tags else "completion",
+                                    resume_id=resume_id,
+                                    cover_letter_id=cover_letter_id,
                                 )
                         else:
                             self.logger.info(
@@ -711,9 +688,14 @@ class LLMService:
                         f"LLM usage limit exceeded for user {user_id}: {reason}"
                     )
 
-            model = model or self.model
-            temperature = temperature if temperature is not None else self.temperature
-            max_tokens = max_tokens or self.max_tokens
+            (
+                user_model,
+                user_temperature,
+                call_api_keys,
+            ) = await self._resolve_user_runtime_config(user_id)
+            model = model or user_model
+            temperature = temperature if temperature is not None else user_temperature
+            max_tokens = max_tokens if max_tokens is not None else self.max_tokens
             provider = self._get_provider_from_model(model)
 
             completion_kwargs: dict[str, Any] = {
@@ -721,11 +703,11 @@ class LLMService:
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
+                "timeout": 60,
             }
 
-            if provider:
-                completion_kwargs["api_base"] = None
-                completion_kwargs["api_key"] = self.api_keys.get(provider)
+            if provider and call_api_keys.get(provider):
+                completion_kwargs["api_key"] = call_api_keys.get(provider)
 
             if user_id:
                 completion_kwargs["user"] = user_id
@@ -843,10 +825,15 @@ class LLMService:
                     self.logger.warning(error_msg)
                     raise ValueError(error_msg)
 
-            # Use provided values or fall back to instance defaults
-            model = model or self.model
-            temperature = temperature or self.temperature
-            max_tokens = max_tokens or self.max_tokens
+            # Resolve per-call model, temperature, and API keys
+            (
+                user_model,
+                user_temperature,
+                call_api_keys,
+            ) = await self._resolve_user_runtime_config(user_id)
+            model = model or user_model
+            temperature = temperature if temperature is not None else user_temperature
+            max_tokens = max_tokens if max_tokens is not None else self.max_tokens
 
             # Prepare messages
             messages = []
@@ -865,7 +852,7 @@ class LLMService:
 
             # Get the provider for this model
             provider = self._get_provider_from_model(model)
-            api_key = self.api_keys.get(provider) if provider else None
+            api_key = call_api_keys.get(provider) if provider else None
 
             # Check if model supports JSON mode
             supports_json = self.model_supports_json_mode(model)
@@ -908,14 +895,17 @@ class LLMService:
             )
 
             # Call the LLM
-            response = await acompletion(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                api_key=api_key,
+            call_kwargs: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "timeout": 60,
                 **kwargs,
-            )
+            }
+            if api_key is not None:
+                call_kwargs["api_key"] = api_key
+            response = await acompletion(**call_kwargs)
 
             # Log cost if available in response
             if hasattr(response, "usage") and hasattr(
@@ -1148,21 +1138,26 @@ class LLMService:
             Provider name or None if unknown
         """
         model_lower = model.lower()
-        if "gpt" in model_lower or "text-embedding" in model_lower:
+        base_name = model_lower.split("/", 1)[-1]
+        if (
+            "gpt" in model_lower
+            or "text-embedding" in model_lower
+            or base_name.startswith(("o1", "o3", "o4"))
+        ):
             return "openai"
-        elif "claude" in model_lower:
+        if "claude" in model_lower:
             return "anthropic"
-        elif "gemini" in model_lower:
+        if "gemini" in model_lower:
             return "google"
-        elif "command" in model_lower:
+        if "command" in model_lower:
             return "cohere"
-        elif "llama" in model_lower or "mistral" in model_lower:
+        if "llama" in model_lower:
+            return "meta"
+        if "mistral" in model_lower or "mixtral" in model_lower:
             return "mistral"
-        else:
-            # Check for azure prefix
-            if model_lower.startswith("azure/"):
-                return "azure"
-            return None  # Return None if provider cannot be determined
+        if model_lower.startswith("azure/"):
+            return "azure"
+        return None
 
     async def get_usage_statistics(
         self,

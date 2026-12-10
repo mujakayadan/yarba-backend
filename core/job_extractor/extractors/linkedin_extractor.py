@@ -43,7 +43,7 @@ class LinkedInExtractor(BaseExtractor):
                 # Check if it's already in the standard format with a job ID in path
                 path_parts = parsed_url.path.strip("/").split("/")
                 if (
-                    len(path_parts) >= 2
+                    len(path_parts) >= 3
                     and path_parts[0] == "jobs"
                     and path_parts[1] == "view"
                     and path_parts[2] == job_id
@@ -401,7 +401,7 @@ class LinkedInExtractor(BaseExtractor):
                 headless=self.headless, args=browser_launch_args
             )
             context = await browser.new_context(
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                 java_script_enabled=True,
                 viewport={"width": 1366, "height": 768},
             )

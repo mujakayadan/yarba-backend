@@ -2,7 +2,6 @@
 
 from typing import Annotated
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from api.dependencies.auth import require_scopes
@@ -10,6 +9,7 @@ from api.dependencies.services import (
     get_application_profile_service,
     get_job_application_service,
 )
+from api.dependencies.validation import parse_object_id
 from api.schemas.application import (
     ApplicationPrepareRequest,
     ApplicationPrepareResponse,
@@ -84,8 +84,8 @@ async def get_application_profile(
     try:
         return await profile_service.build(
             user_id=require_object_id(current_user.id),
-            resume_id=PydanticObjectId(resume_id),
-            cover_letter_id=PydanticObjectId(cover_letter_id)
+            resume_id=parse_object_id(resume_id, "resume_id"),
+            cover_letter_id=parse_object_id(cover_letter_id, "cover_letter_id")
             if cover_letter_id
             else None,
             job_url=job_url,
@@ -163,8 +163,10 @@ async def create_application(
             job_url=body.job_url,
             company_name=body.company_name,
             job_title=body.job_title,
-            resume_id=PydanticObjectId(body.resume_id) if body.resume_id else None,
-            cover_letter_id=PydanticObjectId(body.cover_letter_id)
+            resume_id=parse_object_id(body.resume_id, "resume_id")
+            if body.resume_id
+            else None,
+            cover_letter_id=parse_object_id(body.cover_letter_id, "cover_letter_id")
             if body.cover_letter_id
             else None,
             status=body.status,
@@ -209,7 +211,8 @@ async def get_application(
 ) -> JobApplicationResponse:
     try:
         record = await application_service.get(
-            PydanticObjectId(application_id), require_object_id(current_user.id)
+            parse_object_id(application_id, "application_id"),
+            require_object_id(current_user.id),
         )
     except NotFoundException as exc:
         raise HTTPException(
@@ -229,7 +232,7 @@ async def update_application(
 ) -> JobApplicationResponse:
     try:
         record = await application_service.update_status(
-            PydanticObjectId(application_id),
+            parse_object_id(application_id, "application_id"),
             require_object_id(current_user.id),
             status=body.status,
             error_message=body.error_message,

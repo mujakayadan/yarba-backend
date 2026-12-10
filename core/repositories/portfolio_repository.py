@@ -211,6 +211,19 @@ class PortfolioRepository(BeanieRepository[Portfolio]):
         await result.save()
         return True
 
+    async def update_certifications(
+        self, portfolio_id: PydanticObjectId, certifications: list
+    ) -> bool:
+        """Update certifications for a portfolio."""
+        result = await Portfolio.find_one({"_id": portfolio_id})
+        if not result:
+            return False
+
+        result.certifications = certifications
+        result.updated_at = datetime.now(UTC)
+        await result.save()
+        return True
+
     async def update_career_summary(
         self, portfolio_id: PydanticObjectId, career_summary: CareerSummary
     ) -> bool:

@@ -20,6 +20,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from config.logging_config import get_logger
+from config.settings import settings
 from core.exceptions.base import NotFoundException
 from core.models.resume import LLMUsageStats
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
@@ -38,6 +39,7 @@ from ..dependencies.services import (
     get_profile_service,
     get_resume_service,
 )
+from ..dependencies.validation import PDF_MAGIC, validate_upload
 from ..schemas.cover_letter import (
     CoverLetterCreate,
     CoverLetterResponse,
@@ -152,6 +154,8 @@ async def get_cover_letters(
             total=total,
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error retrieving cover letters: {str(e)}")
         raise HTTPException(
@@ -187,11 +191,18 @@ async def get_cover_letter(
         )
         return convert_cover_letter_to_response(cover_letter)
 
-    except Exception as e:
-        logger.error(f"Error retrieving cover letter {cover_letter_id}: {str(e)}")
+    except HTTPException:
+        raise
+    except NotFoundException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
+        ) from exc
+    except Exception as e:
+        logger.error(f"Error retrieving cover letter {cover_letter_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve cover letter",
         )
 
 
@@ -240,6 +251,8 @@ async def create_cover_letter(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="No profile found. Please create a profile first.",
                 )
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error retrieving profile: {str(e)}")
             raise HTTPException(
@@ -255,6 +268,8 @@ async def create_cover_letter(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="No portfolio found. Please create a portfolio first.",
                 )
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error retrieving portfolio: {str(e)}")
             raise HTTPException(
@@ -376,11 +391,18 @@ async def update_cover_letter(
         )
         return convert_cover_letter_to_response(updated_cover_letter)
 
-    except Exception as e:
-        logger.error(f"Error updating cover letter {cover_letter_id}: {str(e)}")
+    except HTTPException:
+        raise
+    except NotFoundException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
+        ) from exc
+    except Exception as e:
+        logger.error(f"Error updating cover letter {cover_letter_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update cover letter",
         )
 
 
@@ -407,11 +429,18 @@ async def delete_cover_letter(
             f"Deleted cover letter {cover_letter_id} for user {current_user.username}"
         )
 
-    except Exception as e:
-        logger.error(f"Error deleting cover letter {cover_letter_id}: {str(e)}")
+    except HTTPException:
+        raise
+    except NotFoundException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
+        ) from exc
+    except Exception as e:
+        logger.error(f"Error deleting cover letter {cover_letter_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete cover letter",
         )
 
 
@@ -703,12 +732,12 @@ async def upload_cover_letter_pdf(
     Returns:
         PDF URL
     """
-    # Check file content type
-    if file.content_type != "application/pdf":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File must be a PDF",
-        )
+    content = await validate_upload(
+        file,
+        max_bytes=settings.storage.max_pdf_size,
+        allowed_magic=PDF_MAGIC,
+        allowed_content_types={"application/pdf"},
+    )
 
     try:
         # Get the cover letter
@@ -716,9 +745,6 @@ async def upload_cover_letter_pdf(
             cover_letter_id=cover_letter_id,
             user_id=current_user.id,
         )
-
-        # Read the file content
-        content = await file.read()
 
         # Get storage provider
         storage_provider = get_storage_provider()
@@ -743,13 +769,15 @@ async def upload_cover_letter_pdf(
         await cover_letter_service.update_cover_letter(
             cover_letter_id=cover_letter_id,
             user_id=current_user.id,
-            update_data={"cover_letter_pdf_key": pdf_key},
+            cover_letter_pdf_key=pdf_key,
         )
 
         # Get the URL for the PDF
         pdf_url = storage_provider.get_url(pdf_key)
         return {"pdf_url": pdf_url}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -812,11 +840,13 @@ async def delete_cover_letter_pdf(
             await cover_letter_service.update_cover_letter(
                 cover_letter_id=cover_letter_id,
                 user_id=current_user.id,
-                update_data={"cover_letter_pdf_key": None},
+                cover_letter_pdf_key=None,
             )
 
         return {"pdf_url": None}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 from core.exceptions.base import InternalServerException, NotFoundException
 from core.latex.compilers import CoverLetterCompiler, ResumeCompiler
 from core.latex.template_registry import (
@@ -19,7 +19,6 @@ from core.models.profile import Profile
 from core.models.resume import Resume
 from core.services.portfolio_service import PortfolioService
 
-settings = Settings()
 logger = get_logger(__name__)
 
 
@@ -263,7 +262,7 @@ class LatexService:
         self,
         cover_letter: CoverLetter,
         profile: Profile,
-        _resume: Resume,
+        resume: Resume,
         template_id: str | None = None,
     ) -> str:
         """Generate LaTeX for a cover letter.
@@ -271,7 +270,7 @@ class LatexService:
         Args:
             cover_letter: CoverLetter model
             profile: Profile model
-            _resume: Resume model (reserved; cover letter carries job context)
+            resume: Resume model for job context
             template_id: Optional template ID to override default
 
         Returns:
@@ -281,45 +280,6 @@ class LatexService:
             # Log input data IDs
             self.logger.info(f"Generating LaTeX for cover letter ID: {cover_letter.id}")
             self.logger.info(f"Using profile ID: {profile.id}")
-
-            # --- Get Portfolio Data ---
-            portfolio_data_for_compiler = {}
-            try:
-                # Ensure profile has user_id to fetch portfolio
-                if not hasattr(profile, "user_id") or not profile.user_id:
-                    self.logger.error(
-                        f"Profile object {profile.id} lacks user_id. Cannot fetch portfolio."
-                    )
-                    raise InternalServerException(
-                        "Profile lacks user_id for portfolio lookup."
-                    )
-
-                portfolio = await self.portfolio_service.get_portfolio_by_user_id(
-                    profile.user_id
-                )
-                if portfolio and portfolio.career_summary:
-                    # Pass the specific career_summary dict needed by the compiler
-                    portfolio_data_for_compiler = {
-                        "career_summary": portfolio.career_summary.dict()
-                    }
-                    self.logger.info(
-                        f"Successfully fetched portfolio career summary for user {profile.user_id}"
-                    )
-                else:
-                    self.logger.warning(
-                        f"Portfolio or career_summary not found for user {profile.user_id}. Proceeding without it."
-                    )
-            except NotFoundException:
-                self.logger.warning(
-                    f"Portfolio not found via service for user {profile.user_id}. Proceeding without it."
-                )
-            except Exception as e:
-                self.logger.error(
-                    f"Error fetching portfolio via service for user {profile.user_id}: {e}"
-                )
-                # Decide if this should be fatal or just a warning
-                # raise InternalServerException(f"Failed to fetch portfolio: {str(e)}")
-            # --- End Get Portfolio Data ---
 
             # Get template ID - priority: parameter > cover_letter.template_id > profile preferences
             final_template_id = template_id or cover_letter.template_id
@@ -348,23 +308,36 @@ class LatexService:
                 f"Using template: {template_data.get('template_id', 'standard')}"
             )
 
-            # Generate the LaTeX content using the compiler
-            self.logger.info("Calling cover letter compiler to generate tex content")
-
-            # Ensure cover_letter.content exists and is a dictionary
-            if not cover_letter.content or not isinstance(cover_letter.content, dict):
+            # Ensure cover_letter.content exists and is non-empty text
+            if not cover_letter.content or not isinstance(cover_letter.content, str):
                 self.logger.error(
-                    f"Cover letter content is missing or not a dictionary for cover letter {cover_letter.id}"
+                    f"Cover letter content is missing or invalid for cover letter {cover_letter.id}"
                 )
                 raise InternalServerException(
                     "Cover letter content is invalid or missing for LaTeX generation."
                 )
 
-            # Pass the cover_letter.content and portfolio data to the compiler
+            personal_info = getattr(profile, "personal_information", None)
+            template_data.update(
+                {
+                    "personal_info": {
+                        "name": getattr(personal_info, "full_name", "") or "",
+                        "phone": getattr(personal_info, "phone", "") or "",
+                        "email": getattr(personal_info, "email", "") or "",
+                        "linkedin": getattr(personal_info, "linkedin", None) or "#",
+                        "github": getattr(personal_info, "github", None) or "#",
+                        "website": getattr(personal_info, "website", None) or "#",
+                        "address": getattr(personal_info, "address", "") or "",
+                    },
+                    "company_name": getattr(resume, "company_name", "") or "",
+                    "job_title": getattr(resume, "job_title", "") or "",
+                    "cover_letter_content": cover_letter.content,
+                }
+            )
+
+            self.logger.info("Calling cover letter compiler to generate tex content")
             latex_content = await self.cover_letter_compiler.generate_tex_content(
-                cover_letter_content=cover_letter.content,
-                portfolio_data=portfolio_data_for_compiler,  # Pass fetched portfolio data
-                template=template_data,
+                cover_letter, template_data
             )
 
             self.logger.info(
