@@ -7,8 +7,8 @@
 #
 # DigitalOcean pulls the published base from GHCR (public package, or add GHCR credentials in App settings).
 
-# ghcr.io/mujakayadan/yarba-backend-base:v1
-ARG BASE_IMAGE=ghcr.io/mujakayadan/yarba-backend-base@sha256:86477e1c1e9b7452f1886e72f5085550199430ac14dd5b42acc01eacc6d6d939
+# ghcr.io/mujakayadan/yarba-backend-base:7f6ce55bfcef076b8170ab9bf99c109d6543b7a9
+ARG BASE_IMAGE=ghcr.io/mujakayadan/yarba-backend-base@sha256:422ca6f62885dfd180cf31be1506a53e6bde0a508901def632b24522ac3201af
 FROM ${BASE_IMAGE}
 
 WORKDIR /app
