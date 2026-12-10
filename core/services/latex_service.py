@@ -165,7 +165,7 @@ class LatexService:
                 if portfolio and portfolio.career_summary:
                     # Pass the specific career_summary dict needed by the compiler
                     portfolio_data_for_compiler = {
-                        "career_summary": portfolio.career_summary.dict()
+                        "career_summary": portfolio.career_summary.model_dump()
                     }
                     self.logger.info(
                         f"Successfully fetched portfolio career summary for user {profile.user_id}"
@@ -256,7 +256,7 @@ class LatexService:
             import traceback
 
             self.logger.error(f"Traceback: {traceback.format_exc()}")
-            raise InternalServerException(f"Failed to generate LaTeX: {str(e)}")
+            raise InternalServerException(f"Failed to generate LaTeX: {str(e)}") from e
 
     async def generate_cover_letter_latex(
         self,
@@ -351,7 +351,7 @@ class LatexService:
             import traceback
 
             self.logger.error(f"Traceback:\n{traceback.format_exc()}")
-            raise InternalServerException(f"Failed to generate LaTeX: {str(e)}")
+            raise InternalServerException(f"Failed to generate LaTeX: {str(e)}") from e
 
     async def compile_latex_to_pdf(
         self,
@@ -435,4 +435,6 @@ class LatexService:
             import traceback
 
             self.logger.error(f"Traceback: {traceback.format_exc()}")
-            raise InternalServerException(f"Failed to compile LaTeX to PDF: {str(e)}")
+            raise InternalServerException(
+                f"Failed to compile LaTeX to PDF: {str(e)}"
+            ) from e

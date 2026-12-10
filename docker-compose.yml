@@ -1,0 +1,21 @@
+services:
+  mongodb:
+    image: mongo@sha256:9cd8fe3671ece58fce719a18daf16aab516a971f5f5ba59bed330ae10778c20f # 7
+    ports:
+      - "27017:27017"
+    volumes:
+      - yarba_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit@sha256:3ad9483ac2dea937ae402b95435ab12c3355d2373a1002a49491db0be536d8fa # v1.24
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  yarba_mongo_data:

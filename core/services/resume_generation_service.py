@@ -122,7 +122,7 @@ class ResumeGenerationService:
             self.logger.error(f"Error retrieving portfolio: {e}")
             raise ValueError(
                 f"Portfolio with ID {resume.portfolio_id} not found or could not be retrieved"
-            )
+            ) from e
 
         return resume, profile, portfolio
 
@@ -225,7 +225,7 @@ class ResumeGenerationService:
                 f"Error generating LaTeX via LatexService for resume {resume.id}: {e}"
             )
             # Re-raise as ValueError to be consistent with previous behavior
-            raise ValueError(f"Failed to generate LaTeX: {str(e)}")
+            raise ValueError(f"Failed to generate LaTeX: {str(e)}") from e
 
     async def compile_pdf(
         self,
@@ -290,7 +290,7 @@ class ResumeGenerationService:
         except Exception as e:
             self.logger.error(f"Error compiling PDF for {resume.id}: {e}")
             # Wrap other exceptions in a ValueError for consistency upstream
-            raise ValueError(f"Failed to compile PDF: {str(e)}")
+            raise ValueError(f"Failed to compile PDF: {str(e)}") from e
 
     async def generate_resume_textual_content(
         self,
@@ -535,7 +535,7 @@ class ResumeGenerationService:
             )
             # Log the type of exception
             self.logger.exception("Detailed traceback:")
-            raise ValueError(f"Failed to generate resume content: {str(e)}")
+            raise ValueError(f"Failed to generate resume content: {str(e)}") from e
 
     async def _prepare_portfolio_data(
         self, user_id: PydanticObjectId

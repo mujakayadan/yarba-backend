@@ -49,16 +49,16 @@ class UserRepository(BeanieRepository[User]):
         """
         return await User.find_one({"username": username})
 
-    async def get_by_id(self, user_id: ObjectIdLike) -> User | None:
+    async def get_by_id(self, id: ObjectIdLike) -> User | None:
         """Get a user by ID.
 
         Args:
-            user_id: User ID
+            id: User ID
 
         Returns:
             Optional[User]: User if found, None otherwise
         """
-        return await User.find_one({"_id": coerce_object_id(user_id)})
+        return await User.find_one({"_id": coerce_object_id(id)})
 
     async def get_active_users(self) -> list[User]:
         """Get all active users.

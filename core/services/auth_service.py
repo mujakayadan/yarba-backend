@@ -125,7 +125,7 @@ class AuthService:
             return user
         except Exception as e:
             self.logger.error(f"Failed to update user: {str(e)}")
-            raise NotFoundException("User not found")
+            raise NotFoundException("User not found") from e
 
     async def update_user_setup_progress(
         self,
@@ -203,7 +203,7 @@ class AuthService:
 
         except JWTError as e:
             self.logger.warning(f"Token verification failed: {str(e)}")
-            raise UnauthorizedException("Invalid token")
+            raise UnauthorizedException("Invalid token") from e
 
     async def deactivate_user(self, user_id: PydanticObjectId) -> User:
         """Deactivate a user.

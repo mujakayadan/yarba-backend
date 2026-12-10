@@ -133,7 +133,7 @@ class LinkedInExtractor(BaseExtractor):
                                         const el = document.querySelector(selector);
                                         return el && el.getAttribute("aria-expanded") === "true";
                                     }""",
-                                    button_selector_text,
+                                    arg=button_selector_text,
                                     timeout=settings.li_show_more_post_click_wait_ms,
                                 )
                                 logger.info(

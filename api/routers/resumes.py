@@ -109,7 +109,7 @@ async def list_resumes_for_selection(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list resumes for selection",
-        )
+        ) from e
 
 
 @router.post("", response_model=ResumeResponse, status_code=status.HTTP_201_CREATED)
@@ -195,7 +195,7 @@ async def create_resume(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Resume record created, but failed to populate text content: {content_error}",
-            )
+            ) from content_error
 
         # 3. Compile PDF if requested (and content should now be populated)
         if request.compile_pdf:
@@ -245,7 +245,7 @@ async def create_resume(
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=f"Resume created and content populated, but failed to compile PDF: {pdf_error}",
-                )
+                ) from pdf_error
 
         return convert_resume_to_response(resume)
 
@@ -257,7 +257,7 @@ async def create_resume(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create resume: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("", response_model=PaginatedResumeResponse)
@@ -319,7 +319,7 @@ async def get_resumes(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get resumes: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/templates", response_model=list[dict[str, str]])
@@ -340,7 +340,7 @@ async def get_available_templates(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get available templates",
-        )
+        ) from e
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse)
@@ -382,7 +382,7 @@ async def get_resume(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get resume",
-        )
+        ) from e
 
 
 @router.put("/{resume_id}", response_model=ResumeResponse)
@@ -434,7 +434,7 @@ async def update_resume(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update resume",
-        )
+        ) from e
 
 
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -461,13 +461,13 @@ async def delete_resume(
         await resume_service.delete_resume(resume_id, user_id)
         logger.info(f"Resume {resume_id} deleted successfully for user {user_id}")
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Error deleting resume {resume_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete resume",
-        )
+        ) from e
 
 
 @router.post("/{resume_id}/populate-text-content", response_model=ResumeResponse)
@@ -539,7 +539,7 @@ async def populate_resume_text_content(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to populate textual content: {str(e)}",
-        )
+        ) from e
 
 
 @router.get(
@@ -601,12 +601,12 @@ async def get_resume_pdf(
             if "not found" in str(e).lower():
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND, detail=str(e)
-                )
+                ) from e
             else:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Failed to retrieve resume data.",
-                )
+                ) from e
 
         # Check if resume PDF is already stored in S3
         if resume.resume_pdf_key:
@@ -654,13 +654,13 @@ async def get_resume_pdf(
             raise HTTPException(
                 status_code=status.HTTP_408_REQUEST_TIMEOUT,
                 detail="PDF generation timed out during compilation. Please try again later.",
-            )
+            ) from None
         except ValueError as e:
             logger.error(f"PDF compilation failed for resume {resume_id}: {e}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to compile PDF: {e}",
-            )
+            ) from e
 
         # Check if PDF was generated
         if not pdf_content:
@@ -699,7 +699,7 @@ async def get_resume_pdf(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Failed to save PDF to storage: {str(s3_error)}",
-            )
+            ) from s3_error
 
     except HTTPException:
         # Re-raise HTTP exceptions
@@ -713,7 +713,7 @@ async def get_resume_pdf(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to generate PDF: {str(e)}",
-        )
+        ) from e
 
 
 async def _load_resume_pdf_bytes(
@@ -963,7 +963,7 @@ async def regenerate_resume(
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=f"Failed to regenerate PDF: {str(pdf_error)}",
-                )
+                ) from pdf_error
 
         # Get final updated resume to return the latest state
         final_updated_resume = await resume_service.get_resume_by_id(
@@ -989,7 +989,7 @@ async def regenerate_resume(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to regenerate resume: {str(e)}",
-        )
+        ) from e
 
 
 @router.post("/{resume_id}/upload-pdf", response_model=ResumePDFResponse)
@@ -1058,13 +1058,13 @@ async def upload_resume_pdf(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error uploading resume PDF: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload resume PDF: {str(e)}",
-        )
+        ) from e
 
 
 @router.delete("/{resume_id}/pdf", response_model=ResumePDFResponse)
@@ -1121,13 +1121,13 @@ async def delete_resume_pdf(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error deleting resume PDF: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to delete resume PDF: {str(e)}",
-        )
+        ) from e
 
 
 @router.get(
@@ -1187,13 +1187,13 @@ async def get_resume_cover_letters(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error getting cover letters for resume {resume_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get cover letters",
-        )
+        ) from e
 
 
 @router.get("/{resume_id}/llm-usage", response_model=ResumeLLMUsageResponse)
@@ -1236,10 +1236,10 @@ async def get_resume_llm_usage(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error retrieving resume LLM usage: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve resume LLM usage: {str(e)}",
-        )
+        ) from e

@@ -53,7 +53,9 @@ class DocumentParserService:
             logger.error(
                 f"Error extracting text from file ({content_type}): {e}", exc_info=True
             )
-            raise ValueError(f"Failed to extract text from the document: {str(e)}")
+            raise ValueError(
+                f"Failed to extract text from the document: {str(e)}"
+            ) from e
         return text_content
 
     async def _map_text_to_portfolio_dict_via_llm(
@@ -173,7 +175,7 @@ class DocumentParserService:
             )
             raise ValueError(
                 f"An unexpected error occurred during document processing: {str(e)}"
-            )
+            ) from e
         finally:
             if file:
                 await file.close()

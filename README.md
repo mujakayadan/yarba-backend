@@ -7,12 +7,12 @@
 *Portfolio-first AI for resumes, cover letters, portfolio sites, and job applications — the LLM selects from your real experience, it never invents it.*
 
 [![CI](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.12-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async%20API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Beanie%20ODM-47A248?logo=mongodb&logoColor=white)](https://beanie-odm.dev/)
-[![Tests](https://img.shields.io/badge/tests-187-brightgreen?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-257-brightgreen?logo=pytest&logoColor=white)](tests/)
 [![Ruff](https://img.shields.io/badge/lint-Ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
-[![mypy](https://img.shields.io/badge/types-mypy-2A5DB0)](https://mypy-lang.org/)
+[![ty](https://img.shields.io/badge/types-ty-E67E22)](https://docs.astral.sh/ty/)
 [![License](https://img.shields.io/badge/License-Elastic%202.0-005571)](LICENSE)
 
 <br/>
@@ -60,14 +60,14 @@ You maintain a **portfolio** — your full career dataset: every role, project, 
 | **Layered architecture** | `api` routers → service layer → repositories → Beanie models, wired with FastAPI DI |
 | **Multi-provider LLM** | [LiteLLM](https://github.com/BerriAI/litellm) abstraction — OpenAI, Anthropic, Gemini, user-level API keys |
 | **LaTeX pipeline** | Section processors + compiler pattern → professional PDF resumes and cover letters |
-| **Job scraping** | Playwright + site-specific extractors; Crawl4AI fallback for generic career pages |
+| **Job scraping** | Playwright + site-specific and generic extractors for career pages |
 | **Browser auto-apply** | CLI agent (`scripts/apply.py`) — scrape job → prepare autofill payload → Playwright form fill; human-in-the-loop for CAPTCHA/verification |
 | **One-click portfolio sites** | Jinja2 themes → S3 + CloudFront at `{subdomain}.yarba.app`; theme, subdomain, deploy in one flow |
 | **Portfolio chatbot** | Public chat API grounded in portfolio + life story; embedded widget on static sites (profile picture avatar) |
 | **Application tracking** | Job applications API — prepare autofill payloads, track status, PAT-scoped agent access |
 | **Email automation** | Inbound webhooks → parse job from email → generate PDF → deliver via Resend |
 | **Storage abstraction** | Local filesystem or S3 with CloudFront signed URLs; image/PDF validation |
-| **Production hygiene** | GitHub Actions CI, Ruff, mypy, 187 pytest tests, pre-commit hooks, typed Pydantic v2 settings |
+| **Production hygiene** | GitHub Actions CI, Ruff, ty, OpenAPI schema drift gate, 257 pytest tests, pre-commit hooks, typed Pydantic v2 settings |
 
 ---
 
@@ -117,7 +117,7 @@ flowchart TB
     ResumeGen --> LLM & LaTeX
     ResumeGen --> Mongo
     CoverGen --> LLM & LaTeX
-    JobExt --> Playwright[Playwright / Crawl4AI]
+    JobExt --> Playwright[Playwright]
     ApplySvc --> JobExt
     ApplySvc --> Mongo
     EmailSvc --> ResumeGen
@@ -140,7 +140,7 @@ flowchart TB
 
 ### Job discovery & apply
 
-- **Job URL scraping** — paste a careers URL; Playwright (and Crawl4AI fallback) extracts title and description for tailoring
+- **Job URL scraping** — paste a careers URL; Playwright extractors capture title and description for tailoring
 - **Email job intake** — forward a job email; webhook pipeline extracts requirements and can trigger resume generation
 - **Application autofill** — `prepare` API builds form-ready payloads from portfolio + profile + eligibility answers
 - **Browser auto-apply CLI** — `scripts/apply.py` drives Playwright + LLM to fill application forms (dry-run by default); pauses for CAPTCHA and email/SMS verification. See [AGENTS.md](AGENTS.md)
@@ -160,16 +160,16 @@ flowchart TB
 
 | Layer | Technologies |
 |-------|--------------|
-| **Runtime** | Python 3.12, [uv](https://docs.astral.sh/uv/) |
+| **Runtime** | Python 3.13, [uv](https://docs.astral.sh/uv/) |
 | **API** | FastAPI, Uvicorn, Pydantic v2, python-multipart |
 | **Database** | MongoDB, Beanie ODM, custom migration runner |
 | **Auth** | PyJWT, password sessions, Google and Apple OAuth |
 | **AI** | LiteLLM, structured JSON output, Jinja2 prompts |
 | **Documents** | LaTeX, pdfminer-six, python-docx, Pillow |
-| **Scraping** | Playwright, BeautifulSoup, Crawl4AI (optional fallback) |
+| **Scraping** | Playwright, BeautifulSoup |
 | **Cloud** | boto3 (S3), CloudFront signing, AWS deployment service |
 | **Email** | Resend, Svix webhook verification |
-| **Quality** | pytest, pytest-asyncio, mongomock, Ruff, mypy, pre-commit, vulture |
+| **Quality** | pytest, pytest-asyncio, mongomock, Ruff, ty, OpenAPI drift check, pre-commit, vulture |
 
 ---
 
@@ -189,16 +189,17 @@ templates/    # LaTeX and portfolio website themes
 
 ## Quick start
 
-**Prerequisites:** Python 3.12, [uv](https://docs.astral.sh/uv/), MongoDB, and a
+**Prerequisites:** Python 3.13, [uv](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`), and a
 LaTeX distribution such as
 [TeX Live](https://tug.org/texlive/) or [MiKTeX](https://miktex.org/) for PDF
 generation.
 
 ```bash
-uv python pin 3.12
-uv sync
+uv python pin 3.13
+uv sync --locked
 uv run playwright install chromium   # required for job scraping and auto-apply
-cp .env.example .env   # edit values — see .env.example for JWT, OAuth, LLM keys, storage
+docker compose up -d                 # isolated local MongoDB (27017) + Mailpit (1025 / 8025)
+cp .env.example .env                 # defaults to APP_ENV=local and MONGODB_DATABASE=yarba_local
 uv run uvicorn api.main:app --reload --reload-dir api --reload-dir config --reload-dir core --reload-dir utils
 ```
 
@@ -213,7 +214,8 @@ Open **http://127.0.0.1:8000/docs** for interactive API documentation.
 | Tests | `uv run pytest` |
 | Lint | `uv run ruff check .` |
 | Format | `uv run ruff format .` |
-| Types | `uv run mypy` |
+| Types | `uv run ty check` |
+| OpenAPI | `uv run python scripts/export_openapi.py --check` |
 | Dead code | `uv run vulture` |
 | Migrations | `uv run python scripts/run_migrations.py migrate` |
 | Git hooks | `uv run pre-commit install` |

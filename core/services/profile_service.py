@@ -75,7 +75,7 @@ class ProfileService:
             raise
         except Exception as e:
             self.logger.error(f"Error getting profile: {e}")
-            raise NotFoundException(f"Could not retrieve profile: {str(e)}")
+            raise NotFoundException(f"Could not retrieve profile: {str(e)}") from e
 
     async def get_profile_by_id(self, profile_id: PydanticObjectId) -> Profile:
         """Get a profile by its ID.
@@ -106,7 +106,7 @@ class ProfileService:
             raise
         except Exception as e:
             self.logger.error(f"Error getting profile by ID: {e}")
-            raise NotFoundException(f"Could not retrieve profile: {str(e)}")
+            raise NotFoundException(f"Could not retrieve profile: {str(e)}") from e
 
     async def create_profile(self, profile: Profile) -> Profile:
         """Create a new profile.
@@ -231,7 +231,7 @@ class ProfileService:
                 ):
                     PersonalInformation(**personal_information)
             except Exception as e:
-                raise ValueError(f"Invalid personal information: {e}")
+                raise ValueError(f"Invalid personal information: {e}") from e
 
             # Update just the personal information
             updated_info = await self.profile_repository.update_personal_info(
@@ -416,7 +416,7 @@ class ProfileService:
             raise
         except Exception as e:
             self.logger.error(f"Error updating prompt preferences: {e}")
-            raise Exception(f"Failed to update prompt preferences: {str(e)}")
+            raise Exception(f"Failed to update prompt preferences: {str(e)}") from e
 
     async def update_system_preferences(
         self, user_id: PydanticObjectId, update_data: dict[str, Any]
@@ -458,7 +458,7 @@ class ProfileService:
             raise
         except Exception as e:
             self.logger.error(f"Error updating system preferences: {e}")
-            raise Exception(f"Failed to update system preferences: {str(e)}")
+            raise Exception(f"Failed to update system preferences: {str(e)}") from e
 
     async def get_api_keys(self, user_id: PydanticObjectId) -> dict[str, str]:
         """Get API keys for a user.

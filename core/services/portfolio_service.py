@@ -86,7 +86,7 @@ class PortfolioService:
 
         except Exception as e:
             self.logger.error(f"Error retrieving portfolio with ID {portfolio_id}: {e}")
-            raise NotFoundException(f"Could not retrieve portfolio: {str(e)}")
+            raise NotFoundException(f"Could not retrieve portfolio: {str(e)}") from e
 
     async def create_portfolio(self, user_id: PydanticObjectId) -> Portfolio:
         """Create a new portfolio for a user or return existing one.

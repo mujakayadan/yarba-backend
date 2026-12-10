@@ -494,7 +494,7 @@ def main():
     args = parser.parse_args()
 
     # Configure logging
-    configure_logging(log_level="DEBUG")
+    configure_logging()
 
     manager = MigrationManager(args.uri, args.db, args.dir)
 

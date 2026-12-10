@@ -161,7 +161,7 @@ async def get_cover_letters(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve cover letters",
-        )
+        ) from e
 
 
 @router.get("/{cover_letter_id}", response_model=CoverLetterResponse)
@@ -203,7 +203,7 @@ async def get_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve cover letter",
-        )
+        ) from e
 
 
 @router.post(
@@ -258,7 +258,7 @@ async def create_cover_letter(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to retrieve user profile.",
-            )
+            ) from e
 
         # Get user portfolio
         try:
@@ -275,7 +275,7 @@ async def create_cover_letter(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to retrieve user portfolio.",
-            )
+            ) from e
 
         # Get default template from profile or use default
         template_id = "default"
@@ -352,7 +352,7 @@ async def create_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create cover letter",
-        )
+        ) from e
 
 
 @router.patch("/{cover_letter_id}", response_model=CoverLetterResponse)
@@ -403,7 +403,7 @@ async def update_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update cover letter",
-        )
+        ) from e
 
 
 @router.delete("/{cover_letter_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -441,7 +441,7 @@ async def delete_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete cover letter",
-        )
+        ) from e
 
 
 @router.post("/{cover_letter_id}/generate", response_model=CoverLetterResponse)
@@ -494,7 +494,7 @@ async def generate_cover_letter(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to generate cover letter content",
-        )
+        ) from e
 
 
 @router.post(
@@ -559,7 +559,7 @@ async def generate_cover_letter_pdf(
             raise HTTPException(
                 status_code=status.HTTP_408_REQUEST_TIMEOUT,
                 detail="PDF generation timed out. Please try again later.",
-            )
+            ) from None
 
         logger.info(
             f"Generated PDF for cover letter {cover_letter_id}, size: {len(pdf_content)} bytes"
@@ -597,7 +597,7 @@ async def generate_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to generate PDF",
-        )
+        ) from e
 
 
 @router.get(
@@ -651,7 +651,7 @@ async def get_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
-        )
+        ) from None
     except HTTPException:
         # Re-raise HTTP exceptions
         raise
@@ -660,7 +660,7 @@ async def get_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve PDF URL",
-        )
+        ) from e
 
 
 def _sanitize_download_filename(filename: str) -> str:
@@ -782,13 +782,13 @@ async def upload_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error uploading cover letter PDF: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload cover letter PDF: {str(e)}",
-        )
+        ) from e
 
 
 @router.delete("/{cover_letter_id}/pdf", response_model=CoverLetterPDFResponse)
@@ -851,13 +851,13 @@ async def delete_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error deleting cover letter PDF: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to delete cover letter PDF: {str(e)}",
-        )
+        ) from e
 
 
 @router.get("/{cover_letter_id}/llm-usage", response_model=CoverLetterLLMUsageResponse)
@@ -918,10 +918,10 @@ async def get_cover_letter_llm_usage(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Cover letter not found",
-        )
+        ) from None
     except Exception as e:
         logger.error(f"Error retrieving cover letter LLM usage: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve cover letter LLM usage: {str(e)}",
-        )
+        ) from e
