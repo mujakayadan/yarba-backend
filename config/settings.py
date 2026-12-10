@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,6 +37,37 @@ def _parse_str_list(value: Any) -> Any:
         except json.JSONDecodeError:
             return [item.strip() for item in value.split(",")]
     return value
+
+
+def _url_matches_domain(url: str, domain: str) -> bool:
+    """Return True if any host in ``url`` equals or is a subdomain of ``domain``."""
+    normalized_url = url.strip()
+    normalized_domain = domain.strip().lower().rstrip(".")
+    if not normalized_url or not normalized_domain:
+        return False
+
+    candidate = normalized_url if "://" in normalized_url else f"//{normalized_url}"
+    try:
+        netloc = urlsplit(candidate).netloc
+    except ValueError:
+        return False
+
+    if not netloc:
+        return False
+
+    # Strip optional userinfo (user:pass@) and inspect each comma-separated host.
+    authority = netloc.rsplit("@", 1)[-1]
+    for host_entry in authority.split(","):
+        entry = host_entry.strip()
+        if not entry:
+            continue
+        try:
+            host = (urlsplit(f"//{entry}").hostname or "").rstrip(".").lower()
+        except ValueError:
+            continue
+        if host == normalized_domain or host.endswith(f".{normalized_domain}"):
+            return True
+    return False
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -674,11 +706,13 @@ class Settings(BaseSettings):
             if self.database.name.strip().lower() == "rbt":
                 reasons.append("database.name is 'rbt'")
             db_url = self.database.url.strip().lower()
-            if db_url.startswith("mongodb+srv://") or ".mongodb.net" in db_url:
+            if db_url.startswith("mongodb+srv://") or _url_matches_domain(
+                db_url, "mongodb.net"
+            ):
                 reasons.append("database.url targets Atlas")
-            if "yarba.app" in self.public_api_base_url.lower():
+            if _url_matches_domain(self.public_api_base_url, "yarba.app"):
                 reasons.append("public_api_base_url targets yarba.app")
-            if "yarba.app" in self.frontend_url.lower():
+            if _url_matches_domain(self.frontend_url, "yarba.app"):
                 reasons.append("frontend_url targets yarba.app")
             if reasons:
                 raise RuntimeError(
