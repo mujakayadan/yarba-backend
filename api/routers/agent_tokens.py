@@ -2,10 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from api.dependencies.auth import CurrentActiveUser
+from api.dependencies.validation import parse_object_id
 from api.schemas.agent_token import AgentTokenCreate, AgentTokenCreated, AgentTokenInfo
 from config.logging_config import get_logger
 from core.database.factory import get_agent_access_token_repository
@@ -94,7 +94,7 @@ async def revoke_agent_token(
     """Revoke an agent access token."""
     _reject_pat_caller(request)
 
-    record = await token_repo.get_by_id(PydanticObjectId(token_id))
+    record = await token_repo.get_by_id(parse_object_id(token_id, "token_id"))
     if not record or record.user_id != require_object_id(current_user.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Token not found"

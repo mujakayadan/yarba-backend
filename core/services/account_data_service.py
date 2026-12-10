@@ -401,8 +401,9 @@ class AccountDataService:
         ):
             await model.find({"user_id": user_id}).delete()
         if user is not None:
-            await InboundEmail.find({"sender_email": user.email}).delete()
-            await UnknownEmailSender.find({"sender_email": user.email}).delete()
+            normalized_email = user.email.lower()
+            await InboundEmail.find({"sender_email": normalized_email}).delete()
+            await UnknownEmailSender.find({"sender_email": normalized_email}).delete()
             await user.delete()
         await LegalAcceptance.find({"user_id": user_id}).update_many(
             {"$set": {"ip_address": None, "user_agent": None}}

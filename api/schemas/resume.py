@@ -50,7 +50,6 @@ class ResumeUpdate(BaseModel):
     )
     template_id: str | None = Field(None, description="Template ID")
     content: dict[str, Any] | None = Field(None, description="Resume content")
-    resume_pdf_key: str | None = Field(None, description="S3 key for the resume PDF")
 
 
 class SortOptions(str):
@@ -108,35 +107,6 @@ class ResumeResponse(BaseModel):
     updated_at: datetime = Field(..., description="Last update timestamp")
 
     model_config = ConfigDict(from_attributes=True)
-
-    def model_dump(self, **kwargs):
-        """Custom dump method to add has_pdf field and remove internal fields."""
-        # Get the standard model dump
-        data = super().model_dump(**kwargs)
-
-        # With Pydantic v2, we need a different approach to access the original data
-        getattr(self, "__dict__", {}).get("__pydantic_fields_set__", None)
-
-        # Try different methods to get resume_pdf_key
-        if hasattr(self, "resume_pdf_key"):
-            # Direct attribute access if available
-            data["has_pdf"] = bool(self.resume_pdf_key)
-        elif hasattr(self, "__pydantic_private__"):
-            # Traditional private data approach
-            original_data = self.__pydantic_private__.get("data", {})
-            data["has_pdf"] = bool(original_data.get("resume_pdf_key"))
-        elif hasattr(self, "__dict__") and "_obj" in self.__dict__:
-            # Access via the underlying object if using from_attributes
-            data["has_pdf"] = bool(
-                getattr(self.__dict__["_obj"], "resume_pdf_key", None)
-            )
-
-        # Remove any sensitive or internal fields
-        for field in ["resume_pdf_key"]:
-            if field in data:
-                del data[field]
-
-        return data
 
 
 class PaginatedResumeResponse(BaseModel):

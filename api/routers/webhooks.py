@@ -34,24 +34,31 @@ async def resend_webhook(
     raw_body = await request.body()
     webhook_secret = settings.resend.webhook_secret.get_secret_value()
 
-    if webhook_secret:
-        try:
-            payload = verify_svix_webhook(
-                raw_body,
-                dict(request.headers),
-                webhook_secret,
-            )
-        except WebhookVerificationError as exc:
-            logger.warning("Resend webhook verification failed: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid webhook signature",
-            ) from exc
-    else:
-        logger.warning(
-            "RESEND_WEBHOOK_SECRET not set; accepting webhook without verification"
+    if not webhook_secret:
+        logger.error("RESEND__WEBHOOK_SECRET is not configured; rejecting webhook")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook verification secret is not configured",
         )
-        payload = json.loads(raw_body.decode("utf-8"))
+
+    try:
+        payload = verify_svix_webhook(
+            raw_body,
+            dict(request.headers),
+            webhook_secret,
+        )
+    except WebhookVerificationError as exc:
+        logger.warning("Resend webhook verification failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook signature",
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        logger.warning("Resend webhook invalid JSON payload: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook JSON payload",
+        ) from exc
 
     event_type = payload.get("type")
     if event_type != "email.received":

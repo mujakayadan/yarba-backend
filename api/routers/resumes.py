@@ -27,6 +27,7 @@ from api.dependencies.services import (
     get_resume_generation_service,
     get_resume_service,
 )
+from api.dependencies.validation import PDF_MAGIC, validate_upload
 from api.schemas import (
     CoverLetterFilter,
     CoverLetterResponse,
@@ -38,7 +39,7 @@ from api.schemas import (
     ResumeUpdate,
 )
 from api.schemas.resume import SortOptions
-from config import get_logger
+from config import get_logger, settings
 from core.exceptions.base import InternalServerException, NotFoundException
 from core.models.resume import LLMUsageStats, Resume
 from core.services.cover_letter_service import CoverLetterService
@@ -219,11 +220,10 @@ async def create_resume(
                     pdf_key = await storage_provider.save_resume_pdf(
                         pdf_content, str(resume.id)
                     )
-                    update_data = ResumeUpdate(resume_pdf_key=pdf_key)
-                    resume_with_pdf = await resume_service.update_resume(
+                    resume_with_pdf = await resume_service.set_resume_pdf_key(
                         resume_id=require_object_id(resume.id),
                         user_id=user_id,
-                        update_data=update_data.model_dump(exclude_unset=True),
+                        pdf_key=pdf_key,
                     )
                     if not resume_with_pdf:
                         raise InternalServerException(
@@ -370,11 +370,18 @@ async def get_resume(
 
         return convert_resume_to_response(resume)
 
-    except Exception as e:
-        logger.error(f"Error getting resume {resume_id}: {str(e)}")
+    except HTTPException:
+        raise
+    except NotFoundException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found",
+        ) from exc
+    except Exception as e:
+        logger.error(f"Error getting resume {resume_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get resume",
         )
 
 
@@ -415,11 +422,18 @@ async def update_resume(
         logger.info(f"Resume updated: {resume_id}")
         return convert_resume_to_response(updated_resume)
 
-    except Exception as e:
-        logger.error(f"Error updating resume {resume_id}: {str(e)}")
+    except HTTPException:
+        raise
+    except NotFoundException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume not found or update failed",
+        ) from exc
+    except Exception as e:
+        logger.error(f"Error updating resume {resume_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update resume",
         )
 
 
@@ -668,11 +682,10 @@ async def get_resume_pdf(
             )
 
             # Update resume with the new PDF key using ResumeService
-            update_data = ResumeUpdate(resume_pdf_key=pdf_key)
-            await resume_service.update_resume(
+            await resume_service.set_resume_pdf_key(
                 resume_id=resume_id,
                 user_id=user_object_id,
-                update_data=update_data.model_dump(exclude_unset=True),
+                pdf_key=pdf_key,
             )
 
             logger.info(f"PDF saved to S3: {pdf_key}")
@@ -749,11 +762,10 @@ async def _load_resume_pdf_bytes(
 
     try:
         pdf_key = await storage_provider.save_resume_pdf(pdf_content, str(resume.id))
-        update_data = ResumeUpdate(resume_pdf_key=pdf_key)
-        await resume_service.update_resume(
+        await resume_service.set_resume_pdf_key(
             resume_id=require_object_id(resume.id),
             user_id=user_object_id,
-            update_data=update_data.model_dump(exclude_unset=True),
+            pdf_key=pdf_key,
         )
         logger.info(f"PDF saved to S3: {pdf_key}")
     except Exception as s3_error:
@@ -934,15 +946,16 @@ async def regenerate_resume(
                 )
 
                 # Update resume with the new PDF key
-                update_data = ResumeUpdate(resume_pdf_key=pdf_key)
-                await resume_service.update_resume(  # No need to assign to 'resume' here, final fetch is done later
-                    resume_id=resume_id,  # Use resume_id consistently
+                await resume_service.set_resume_pdf_key(
+                    resume_id=resume_id,
                     user_id=user_object_id,
-                    update_data=update_data.model_dump(exclude_unset=True),
+                    pdf_key=pdf_key,
                 )
 
                 logger.info(f"PDF regenerated and saved for resume: {resume_id}")
 
+            except HTTPException:
+                raise
             except Exception as pdf_error:
                 logger.error(
                     f"Error regenerating PDF for resume {resume_id}: {str(pdf_error)}"
@@ -997,12 +1010,12 @@ async def upload_resume_pdf(
     Returns:
         PDF URL
     """
-    # Check file content type
-    if file.content_type != "application/pdf":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File must be a PDF",
-        )
+    content = await validate_upload(
+        file,
+        max_bytes=settings.storage.max_pdf_size,
+        allowed_magic=PDF_MAGIC,
+        allowed_content_types={"application/pdf"},
+    )
 
     try:
         # Get the resume
@@ -1010,9 +1023,6 @@ async def upload_resume_pdf(
             resume_id=resume_id,
             user_id=PydanticObjectId(current_user.id),
         )
-
-        # Read the file content
-        content = await file.read()
 
         # Get storage provider
         storage_provider = get_storage_provider()
@@ -1030,10 +1040,10 @@ async def upload_resume_pdf(
         logger.info(f"Saved new PDF to S3: {pdf_key}")
 
         # Update resume with the new PDF key
-        await resume_service.update_resume(
+        await resume_service.set_resume_pdf_key(
             resume_id=resume_id,
             user_id=PydanticObjectId(current_user.id),
-            update_data={"resume_pdf_key": pdf_key},  # Only update the key
+            pdf_key=pdf_key,
         )
 
         logger.info(f"PDF saved to S3: {pdf_key}")
@@ -1042,6 +1052,8 @@ async def upload_resume_pdf(
         pdf_url = storage_provider.get_url(pdf_key)
         return {"pdf_url": pdf_url}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1095,16 +1107,16 @@ async def delete_resume_pdf(
                 logger.error(f"Error deleting PDF from S3: {str(e)}")
 
             # Update resume to remove PDF references
-            await resume_service.update_resume(
+            await resume_service.set_resume_pdf_key(
                 resume_id=resume_id,
                 user_id=PydanticObjectId(current_user.id),
-                update_data={
-                    "resume_pdf_key": None,
-                },
+                pdf_key=None,
             )
 
         return {"pdf_url": None}
 
+    except HTTPException:
+        raise
     except NotFoundException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

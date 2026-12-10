@@ -84,6 +84,25 @@ async def verify_token(
             settings.auth.jwt_secret_key.get_secret_value(),
             algorithms=[settings.auth.jwt_algorithm],
         )
+        if "purpose" in payload:
+            logger.warning(
+                f"Rejected purpose-scoped JWT on bearer auth route {request.url.path}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        token_typ = payload.get("typ")
+        if token_typ is not None and token_typ != "access":
+            logger.warning(
+                f"Rejected non-access JWT typ={token_typ!r} on {request.url.path}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         payload["token_type"] = "jwt"
         request.state.auth_token_type = "jwt"
         request.state.auth_scopes = None
@@ -143,11 +162,11 @@ async def get_current_user(
         )
 
     user = await user_repo.get_by_email(email)
-    if user is None:
-        logger.warning(f"User with email {email} not found")
+    if user is None or not user.is_active:
+        logger.warning(f"User with email {email} not found or inactive")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            detail="User not found or inactive",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

@@ -281,14 +281,20 @@ class GenericExtractor(BaseExtractor):
             if cloudflare_detected:
                 logger.warning(f"Cloudflare protection is blocking access to {job_url}")
 
-                # Take screenshot for debugging (if in debug mode)
-                try:
-                    await page.screenshot(
-                        path=f"debug/output/cloudflare_block_{hash(job_url)}.png"
-                    )
-                    logger.info("Saved Cloudflare block screenshot for debugging")
-                except Exception as e:
-                    logger.debug(f"Could not save Cloudflare screenshot: {e}")
+                # Take screenshot for debugging (only in local debug mode)
+                from config.settings import settings as app_settings
+
+                if app_settings.debug and app_settings.app_env == "local":
+                    try:
+                        from pathlib import Path
+
+                        Path("debug/output").mkdir(parents=True, exist_ok=True)
+                        await page.screenshot(
+                            path=f"debug/output/cloudflare_block_{hash(job_url)}.png"
+                        )
+                        logger.info("Saved Cloudflare block screenshot for debugging")
+                    except Exception as e:
+                        logger.debug(f"Could not save Cloudflare screenshot: {e}")
 
                 # Try to reload the page once more
                 logger.info("Attempting to reload page after Cloudflare detection...")

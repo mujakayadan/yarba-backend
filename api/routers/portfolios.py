@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, s
 from pydantic import BaseModel
 
 from config.logging_config import get_logger
+from config.settings import settings
 from core.database import get_portfolio_repository, get_unit_of_work
 from core.database.unit_of_work import AsyncMongoUnitOfWork
 from core.models.portfolio import (
@@ -26,9 +27,15 @@ from core.repositories.portfolio_repository import PortfolioRepository
 from core.repositories.profile_repository import ProfileRepository
 from core.services.document_parser_service import DocumentParserService
 from core.services.llm_service import LLMService
-from core.utils.object_id import coerce_object_id, require_object_id
+from core.utils.object_id import require_object_id
 
 from ..dependencies.auth import CurrentActiveUser
+from ..dependencies.validation import (
+    DOCX_MAGIC,
+    PDF_MAGIC,
+    parse_object_id,
+    validate_upload,
+)
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -75,7 +82,6 @@ class PortfolioCreate(BaseModel):
 class PortfolioUpdate(BaseModel):
     """Portfolio update model."""
 
-    profile_id: str | None = None
     career_summary: CareerSummary | None = None
     skills: list[Skill] | None = None
     work_experience: list[WorkExperience] | None = None
@@ -83,7 +89,7 @@ class PortfolioUpdate(BaseModel):
     projects: list[Project] | None = None
     awards: list[Award] | None = None
     publications: list[Publication] | None = None
-    certifications: list[str] | None = None
+    certifications: list[Any] | None = None
     custom_sections: CustomSections | None = None
     is_active: bool | None = None
     version: str | None = None
@@ -100,11 +106,10 @@ class PortfolioPatchOperation(BaseModel):
     projects: list[Project] | None = None
     awards: list[Award] | None = None
     publications: list[Publication] | None = None
-    certifications: list[str] | None = None
+    certifications: list[Any] | None = None
     custom_sections: CustomSections | None = None
     is_active: bool | None = None
     version: str | None = None
-    profile_id: str | None = None
 
 
 @router.get("/", response_model=Portfolio)
@@ -134,24 +139,26 @@ async def get_portfolios(
 async def create_portfolio(
     portfolio_data: PortfolioCreate,
     current_user: CurrentActiveUser,
+    profile_repository: ProfileRepository = Depends(get_profile_repository),
 ):
     """Create a new portfolio.
 
     Args:
         portfolio_data: Portfolio data
         current_user: Current authenticated user
+        profile_repository: Profile repository
 
     Returns:
         Created portfolio
     """
     db_profile_id: PydanticObjectId | None = None
     if portfolio_data.profile_id:
-        try:
-            db_profile_id = PydanticObjectId(portfolio_data.profile_id)
-        except Exception:
+        db_profile_id = parse_object_id(portfolio_data.profile_id, "profile_id")
+        profile = await profile_repository.get_by_id(db_profile_id)
+        if not profile or profile.user_id != current_user.id:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid profile_id format: {portfolio_data.profile_id}",
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized to link this profile",
             )
 
     # Prepare creation data from portfolio_data, excluding profile_id as it's handled separately
@@ -201,7 +208,9 @@ async def get_portfolio(
     Returns:
         Portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -236,7 +245,9 @@ async def update_portfolio(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -285,7 +296,9 @@ async def patch_portfolio(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -341,7 +354,9 @@ async def patch_career_summary(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -361,7 +376,9 @@ async def patch_career_summary(
     )
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/skills", response_model=Portfolio)
@@ -382,7 +399,9 @@ async def patch_skills(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -400,7 +419,9 @@ async def patch_skills(
     await portfolio_repository.update_skills(require_object_id(portfolio.id), skills)
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/work-experience", response_model=Portfolio)
@@ -421,7 +442,9 @@ async def patch_work_experience(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -441,7 +464,9 @@ async def patch_work_experience(
     )
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/education", response_model=Portfolio)
@@ -462,7 +487,9 @@ async def patch_education(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -482,7 +509,9 @@ async def patch_education(
     )
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/projects", response_model=Portfolio)
@@ -503,7 +532,9 @@ async def patch_projects(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -523,7 +554,9 @@ async def patch_projects(
     )
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/awards", response_model=Portfolio)
@@ -544,7 +577,9 @@ async def patch_awards(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -562,7 +597,9 @@ async def patch_awards(
     await portfolio_repository.update_awards(require_object_id(portfolio.id), awards)
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
 
 
 @router.patch("/{portfolio_id}/publications", response_model=Portfolio)
@@ -583,7 +620,9 @@ async def patch_publications(
     Returns:
         Updated portfolio
     """
-    portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    portfolio = await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -603,7 +642,38 @@ async def patch_publications(
     )
 
     # Return updated portfolio
-    return await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+    return await portfolio_repository.get_by_id(
+        parse_object_id(portfolio_id, "portfolio_id")
+    )
+
+
+@router.patch("/{portfolio_id}/certifications", response_model=Portfolio)
+async def patch_certifications(
+    certifications: list[Any],
+    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
+    current_user: CurrentActiveUser,
+    portfolio_repository: PortfolioRepository = Depends(get_portfolio_repository),
+):
+    """Update only the certifications section of a portfolio."""
+    obj_id = parse_object_id(portfolio_id, "portfolio_id")
+    portfolio = await portfolio_repository.get_by_id(obj_id)
+    if not portfolio:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio not found",
+        )
+
+    if portfolio.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to update this portfolio",
+        )
+
+    await portfolio_repository.update_certifications(
+        require_object_id(portfolio.id), certifications
+    )
+
+    return await portfolio_repository.get_by_id(obj_id)
 
 
 @router.delete("/{portfolio_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -630,7 +700,9 @@ async def delete_portfolio(
                 detail="Portfolio repository unavailable",
             )
 
-        portfolio = await portfolio_repository.get_by_id(coerce_object_id(portfolio_id))
+        portfolio = await portfolio_repository.get_by_id(
+            parse_object_id(portfolio_id, "portfolio_id")
+        )
         if not portfolio:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -664,7 +736,7 @@ async def get_portfolio_by_profile(
         Portfolio
     """
     portfolio = await portfolio_repository.get_by_profile_id(
-        coerce_object_id(profile_id)
+        parse_object_id(profile_id, "profile_id")
     )
     if not portfolio:
         raise HTTPException(
@@ -697,14 +769,14 @@ async def parse_portfolio_document(
     This endpoint DOES NOT save the portfolio to the database.
     The returned data can be used to subsequently create or update a portfolio.
     """
-    if file.content_type not in [
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file type. Only PDF and DOCX files are accepted.",
-        )
+    await validate_upload(
+        file,
+        max_bytes=settings.storage.max_pdf_size,
+        allowed_magic={
+            "application/pdf": PDF_MAGIC,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": DOCX_MAGIC,
+        },
+    )
 
     try:
         parsed_data_dict = await parser_service.parse_to_portfolio_data(

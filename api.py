@@ -30,7 +30,7 @@ logger.info(
     f"MONGODB_URI: {sanitize_mongodb_uri(os.environ.get('MONGODB_URI', 'Not set'))}"
 )
 logger.info(f"MONGODB_DATABASE: {os.environ.get('MONGODB_DATABASE', 'Not set')}")
-logger.info(f"Settings database.url: {settings.database.url}")
+logger.info(f"Settings database.url: {sanitize_mongodb_uri(settings.database.url)}")
 logger.info(f"Settings database.name: {settings.database.name}")
 logger.info("==== End Environment Variables ====")
 

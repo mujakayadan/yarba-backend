@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,14 +11,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 env_local_path = PROJECT_ROOT / ".env.local"
 env_path = PROJECT_ROOT / ".env"
 
-if env_local_path.exists():
-    load_dotenv(dotenv_path=env_local_path, override=True)
-    print(f"Loaded environment variables from {env_local_path}")
-elif env_path.exists():
-    load_dotenv(dotenv_path=env_path, override=True)
-    print(f"Loaded environment variables from {env_path}")
+_runtime_env = (
+    os.environ.get("APP_ENV") or os.environ.get("ENVIRONMENT") or ""
+).lower()
+if _runtime_env != "test":
+    if env_local_path.exists():
+        load_dotenv(dotenv_path=env_local_path, override=False)
+    elif env_path.exists():
+        load_dotenv(dotenv_path=env_path, override=False)
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -26,7 +29,7 @@ from api.middleware import setup_middlewares
 
 # Fix imports - use explicit imports from config modules
 from config.logging_config import configure_logging, get_logger
-from config.settings import settings
+from config.settings import assert_safe_environment, settings
 from core.database.init import init_db
 from core.services.legal_service import LegalService
 
@@ -82,12 +85,15 @@ async def lifespan(_app: FastAPI):
     Args:
         app: FastAPI application
     """
+    assert_safe_environment()
+
     # Startup: Initialize database connection
     logger.info("Initializing database connection")
     client = await init_db()
     if not client:
         logger.error("Failed to initialize database connection")
         raise RuntimeError("Failed to initialize database connection")
+    _app.state.mongo_client = client
     await LegalService().ensure_documents_seeded()
 
     logger.info(
@@ -99,6 +105,7 @@ async def lifespan(_app: FastAPI):
     yield
 
     # Shutdown: Clean up resources
+    _app.state.mongo_client = None
     logger.info("Application shutdown complete")
 
 
@@ -218,3 +225,44 @@ app.include_router(account.router, prefix=API_V1_PREFIX)
 async def health_check():
     """Health check endpoint."""
     return {"status": "ok", "version": app.version}
+
+
+@app.get("/healthz", tags=["health"])
+async def liveness_check():
+    """Liveness probe endpoint."""
+    return {"status": "ok"}
+
+
+@app.get("/readyz", tags=["health"])
+async def readiness_check():
+    """Readiness probe verifying required configuration and MongoDB connectivity."""
+    if not settings.database.url or not settings.database.name:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database configuration is incomplete",
+        )
+    jwt_secret = settings.auth.jwt_secret_key.get_secret_value()
+    if not jwt_secret or (
+        settings.app_env == "production" and jwt_secret == "your-secret-key"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication configuration is incomplete",
+        )
+
+    client = getattr(app.state, "mongo_client", None)
+    try:
+        if client is not None:
+            await client.admin.command("ping")
+        else:
+            from core.models.user import User
+
+            await User.get_pymongo_collection().database.command("ping")
+    except Exception as exc:
+        logger.warning("Readiness ping failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is not ready",
+        ) from exc
+
+    return {"status": "ready"}

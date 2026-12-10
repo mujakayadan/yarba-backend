@@ -17,10 +17,7 @@ def setup_middlewares(app: FastAPI) -> None:
     Args:
         app: FastAPI application
     """
-    # Add error handling middleware (should be first to catch all exceptions)
-    add_error_handler_middleware(app, debug=settings.api.debug)
-
-    # Add request logging middleware
+    # Add request logging middleware (innermost)
     add_logging_middleware(
         app,
         log_request_body=False,  # Set to True to log request bodies (may contain sensitive data)
@@ -37,10 +34,11 @@ def setup_middlewares(app: FastAPI) -> None:
             "/redoc",
             "/openapi.json",
             "/",
-            "/api/v1/webhooks",
+            "/healthz",
+            "/readyz",
         ],
         route_specific_limits={
-            # Pattern to match: (rate_limit, window)
+            # More specific patterns must appear before general prefixes.
             r"/api/v1/auth/password/(login|register)$": (10, 60),
             r"/api/v1/auth/password/(forgot-password|request-verification)$": (
                 5,
@@ -53,14 +51,15 @@ def setup_middlewares(app: FastAPI) -> None:
             r"/api/v1/auth/password/refresh$": (30, 60),
             r"/api/v1/auth/oauth/(google|apple)$": (20, 60),
             r"/api/v1/auth/oauth/nonce/(google|apple)$": (10, 60),
+            "/api/v1/public/portfolio/reports": (5, 3600),
             "/api/v1/public/portfolio/chat": (10, 60),
-            "/api/v1/resumes/": (
-                settings.api.rate_limit,
-                settings.api.rate_limit_window,
-            ),
             "/api/v1/resumes/.*/pdf": (
                 settings.api.pdf_rate_limit,
                 settings.api.pdf_rate_limit_window,
+            ),
+            "/api/v1/resumes/": (
+                settings.api.rate_limit,
+                settings.api.rate_limit_window,
             ),
             "/api/v1/cover-letters/.*/pdf": (
                 settings.api.pdf_rate_limit,
@@ -68,6 +67,9 @@ def setup_middlewares(app: FastAPI) -> None:
             ),
         },
     )
+
+    # Register error handler last so it is outermost among app middlewares (inside CORS)
+    add_error_handler_middleware(app, debug=settings.api.debug)
 
 
 __all__ = [

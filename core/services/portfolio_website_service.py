@@ -9,6 +9,7 @@ from typing import Any
 from beanie import PydanticObjectId
 
 from config.logging_config import get_logger
+from config.settings import settings
 
 from ..exceptions.base import (
     ConflictException,
@@ -384,8 +385,14 @@ class PortfolioWebsiteService:
                 "success",
                 deployment_url=deployment_result.get("website_url"),
                 s3_bucket_name=deployment_result.get("bucket_name"),
-                cloudfront_distribution_id=deployment_result.get("distribution_id"),
-                cloudfront_domain=deployment_result.get("cloudfront_domain"),
+                cloudfront_distribution_id=(
+                    deployment_result.get("distribution_id")
+                    or settings.storage.cloudfront_distribution_id
+                ),
+                cloudfront_domain=(
+                    deployment_result.get("cloudfront_domain")
+                    or settings.storage.cloudfront_domain
+                ),
                 completed_at=completed_time,
                 build_duration=build_duration_val,
                 error_message=None,  # Clear any previous error messages on success
@@ -507,18 +514,24 @@ class PortfolioWebsiteService:
                     - website.deployment.started_at.timestamp()
                 )
 
-            # Update deployment status and get the updated website object
+            # Update deployment status to success and get the updated website object
             updated_website = await self.website_repository.update_deployment_status(
                 website_id,
                 "success",
                 deployment_url=deployment_result.get("website_url"),
                 s3_bucket_name=deployment_result.get("bucket_name"),
-                cloudfront_distribution_id=deployment_result.get("distribution_id"),
-                cloudfront_domain=deployment_result.get("cloudfront_domain"),
+                cloudfront_distribution_id=(
+                    deployment_result.get("distribution_id")
+                    or settings.storage.cloudfront_distribution_id
+                ),
+                cloudfront_domain=(
+                    deployment_result.get("cloudfront_domain")
+                    or settings.storage.cloudfront_domain
+                ),
                 completed_at=completed_time,
                 build_duration=build_duration_val,
-                error_message=None,  # Clear previous error on success
-                error_code=None,  # Clear previous error code on success
+                error_message=None,  # Clear any previous error messages on success
+                error_code=None,  # Clear any previous error code on success
             )
 
             if not updated_website:
@@ -545,8 +558,13 @@ class PortfolioWebsiteService:
                 f"Successfully deployed website {website_id} to {updated_website.subdomain}.yarba.app"
             )
 
-        except DeploymentException:
-            # Re-raise DeploymentException as-is
+        except DeploymentException as e:
+            await self.website_repository.update_deployment_status(
+                website_id,
+                "failed",
+                error_message=str(e),
+                completed_at=datetime.now(UTC),
+            )
             raise
         except Exception as e:
             self.logger.error(f"Failed to deploy website {website_id}: {str(e)}")

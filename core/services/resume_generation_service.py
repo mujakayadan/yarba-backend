@@ -8,6 +8,7 @@ from beanie import PydanticObjectId
 from pydantic import BaseModel
 
 from config.logging_config import get_logger
+from config.settings import settings
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
 from core.models.resume import Resume
@@ -322,12 +323,18 @@ class ResumeGenerationService:
             f"Clearance check passed for resume {resume_id}, proceeding with generation"
         )
 
-        # Make sure the LLM service is configured for the current user
-        await self.llm_service.configure_for_user(resume.user_id)
-
-        # Capture LLM settings used for this generation
-        resume.llm_settings.model_name = self.llm_service.model
-        resume.llm_settings.temperature = self.llm_service.temperature
+        # Resolve LLM settings for the current user without mutating shared LLMService state
+        user_llm_config = await self.llm_service.configure_for_user(resume.user_id)
+        if isinstance(user_llm_config, dict):
+            resume.llm_settings.model_name = user_llm_config.get(
+                "model", self.llm_service.model
+            )
+            resume.llm_settings.temperature = user_llm_config.get(
+                "temperature", self.llm_service.temperature
+            )
+        else:
+            resume.llm_settings.model_name = self.llm_service.model
+            resume.llm_settings.temperature = self.llm_service.temperature
         resume.llm_settings.max_tokens = self.llm_service.max_tokens
 
         # Ensure prompt service is configured for the user
@@ -501,22 +508,20 @@ class ResumeGenerationService:
             await self.resume_repository.update(require_object_id(resume.id), resume)
             self.logger.info(f"Saved resume {resume.id} with generated content")
 
-            # --- 5. Debug Output (Optional) ---
-            from pathlib import Path
+            # --- 5. Debug Output (Local debug only) ---
+            if settings.debug and settings.app_env == "local":
+                from pathlib import Path
 
-            debug_dir = Path("debug/output")
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            folder_name = f"{timestamp}_{resume.id}"
-            test_output_dir = debug_dir / folder_name
-            test_output_dir.mkdir(parents=True, exist_ok=True)
+                debug_dir = Path("debug/output")
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                folder_name = f"{timestamp}_{resume.id}"
+                test_output_dir = debug_dir / folder_name
+                test_output_dir.mkdir(parents=True, exist_ok=True)
 
-            # Save the generated content dict
-            with open(
-                test_output_dir / "generated_content.json", "w", encoding="utf-8"
-            ) as f:
-                json.dump(
-                    generated_content_dict, f, indent=2, default=str
-                )  # Use default=str for potential complex types
+                with open(
+                    test_output_dir / "generated_content.json", "w", encoding="utf-8"
+                ) as f:
+                    json.dump(generated_content_dict, f, indent=2, default=str)
 
             # Return the content dictionary as stored in the resume
             return resume.content

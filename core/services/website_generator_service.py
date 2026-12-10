@@ -10,7 +10,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from PIL import Image, ImageDraw, ImageFont
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 from utils.storage import get_storage_provider
 
 from ..models.portfolio import Portfolio, sort_work_experience
@@ -25,7 +25,7 @@ class WebsiteGeneratorService:
     def __init__(self):
         """Initialize the website generator service."""
         self.logger = get_logger(self.__class__.__name__)
-        self.settings = Settings()
+        self.settings = settings
         self.templates_dir = Path("templates/websites")
         self._ensure_templates_dir()
 

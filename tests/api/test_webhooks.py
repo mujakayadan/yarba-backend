@@ -1,5 +1,8 @@
 """Tests for inbound email webhooks."""
 
+import base64
+import hashlib
+import hmac
 import json
 from unittest.mock import AsyncMock
 
@@ -9,12 +12,37 @@ from httpx import AsyncClient
 
 from core.models.inbound_email import InboundEmail
 
+TEST_WEBHOOK_SECRET = (
+    "whsec_" + base64.b64encode(b"test-webhook-secret-32bytes-ok!!").decode()
+)
+
+
+def _sign_webhook(payload_bytes: bytes, secret: str) -> dict[str, str]:
+    raw_secret = secret[6:] if secret.startswith("whsec_") else secret
+    secret_bytes = base64.b64decode(raw_secret)
+    msg_id = "msg_test_webhook_1"
+    timestamp = "1700000000"
+    signed = f"{msg_id}.{timestamp}.{payload_bytes.decode('utf-8')}"
+    sig = base64.b64encode(
+        hmac.new(secret_bytes, signed.encode("utf-8"), hashlib.sha256).digest()
+    ).decode("utf-8")
+    return {
+        "Content-Type": "application/json",
+        "svix-id": msg_id,
+        "svix-timestamp": timestamp,
+        "svix-signature": f"v1,{sig}",
+    }
+
 
 @pytest.fixture
-def disable_webhook_signature(monkeypatch: pytest.MonkeyPatch) -> None:
+def configure_webhook_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     from config.settings import settings
 
-    monkeypatch.setattr(settings.resend.webhook_secret, "get_secret_value", lambda: "")
+    monkeypatch.setattr(
+        settings.resend.webhook_secret,
+        "get_secret_value",
+        lambda: TEST_WEBHOOK_SECRET,
+    )
 
 
 @pytest.fixture
@@ -27,7 +55,7 @@ def enable_email_webhook(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.asyncio
 async def test_resend_webhook_disabled_returns_404(
     async_client: AsyncClient,
-    disable_webhook_signature: None,
+    configure_webhook_secret: None,
     monkeypatch: pytest.MonkeyPatch,
 ):
     from config.settings import settings
@@ -42,19 +70,55 @@ async def test_resend_webhook_disabled_returns_404(
             "subject": "Job posting",
         },
     }
+    raw = json.dumps(payload).encode("utf-8")
     response = await async_client.post(
         "/api/v1/webhooks/resend",
-        content=json.dumps(payload),
-        headers={"Content-Type": "application/json"},
+        content=raw,
+        headers=_sign_webhook(raw, TEST_WEBHOOK_SECRET),
     )
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_resend_webhook_missing_secret_fails_closed(
+    async_client: AsyncClient,
+    enable_email_webhook: None,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from config.settings import settings
+
+    monkeypatch.setattr(settings.resend.webhook_secret, "get_secret_value", lambda: "")
+    raw = json.dumps({"type": "email.sent", "data": {"email_id": "email-123"}}).encode(
+        "utf-8"
+    )
+    response = await async_client.post(
+        "/api/v1/webhooks/resend",
+        content=raw,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+@pytest.mark.asyncio
+async def test_resend_webhook_invalid_json_returns_400(
+    async_client: AsyncClient,
+    enable_email_webhook: None,
+    configure_webhook_secret: None,
+):
+    raw = b"{not-valid-json"
+    response = await async_client.post(
+        "/api/v1/webhooks/resend",
+        content=raw,
+        headers=_sign_webhook(raw, TEST_WEBHOOK_SECRET),
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
 @pytest.mark.asyncio
 async def test_resend_webhook_accepts_email_received(
     async_client: AsyncClient,
     enable_email_webhook: None,
-    disable_webhook_signature: None,
+    configure_webhook_secret: None,
     monkeypatch: pytest.MonkeyPatch,
 ):
     captured: list[str] = []
@@ -76,10 +140,11 @@ async def test_resend_webhook_accepts_email_received(
             "subject": "Senior Engineer role",
         },
     }
+    raw = json.dumps(payload).encode("utf-8")
     response = await async_client.post(
         "/api/v1/webhooks/resend",
-        content=json.dumps(payload),
-        headers={"Content-Type": "application/json"},
+        content=raw,
+        headers=_sign_webhook(raw, TEST_WEBHOOK_SECRET),
     )
 
     assert response.status_code == status.HTTP_200_OK
@@ -91,13 +156,15 @@ async def test_resend_webhook_accepts_email_received(
 async def test_resend_webhook_ignores_other_events(
     async_client: AsyncClient,
     enable_email_webhook: None,
-    disable_webhook_signature: None,
+    configure_webhook_secret: None,
 ):
-    payload = {"type": "email.sent", "data": {"email_id": "email-123"}}
+    raw = json.dumps({"type": "email.sent", "data": {"email_id": "email-123"}}).encode(
+        "utf-8"
+    )
     response = await async_client.post(
         "/api/v1/webhooks/resend",
-        content=json.dumps(payload),
-        headers={"Content-Type": "application/json"},
+        content=raw,
+        headers=_sign_webhook(raw, TEST_WEBHOOK_SECRET),
     )
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["status"] == "ignored"

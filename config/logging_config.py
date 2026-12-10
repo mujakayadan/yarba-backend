@@ -60,15 +60,21 @@ def configure_logging() -> None:
     ):
         logging.getLogger(noisy_logger).setLevel(logging.WARNING)
 
-    # Set DEBUG level for LaTeX-related operations
-    logging.getLogger("core.latex").setLevel(logging.DEBUG)
-    logging.getLogger("core.services.latex_service").setLevel(logging.DEBUG)
-    logging.getLogger("core.services.resume_generation_service").setLevel(logging.DEBUG)
-    logging.getLogger("core.services.cover_letter_generation_service").setLevel(
+    # Set DEBUG level for LaTeX-related operations only when debug mode is enabled outside prod
+    module_level = (
         logging.DEBUG
+        if settings.debug and settings.app_env != "production"
+        else settings.logging.log_level
     )
-    logging.getLogger("api.routers.resumes").setLevel(logging.DEBUG)
-    logging.getLogger("api.routers.cover_letters").setLevel(logging.DEBUG)
+    for module_name in (
+        "core.latex",
+        "core.services.latex_service",
+        "core.services.resume_generation_service",
+        "core.services.cover_letter_generation_service",
+        "api.routers.resumes",
+        "api.routers.cover_letters",
+    ):
+        logging.getLogger(module_name).setLevel(module_level)
 
     # Log configuration complete
     logging.info(f"Logging configured with level {settings.logging.log_level}")

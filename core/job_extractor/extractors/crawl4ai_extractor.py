@@ -92,7 +92,7 @@ class Crawl4AIExtractor(BaseExtractor):
             headless=self.headless,
             verbose=False,
             browser_type="chromium",
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         )
 
         # Get the extraction schema

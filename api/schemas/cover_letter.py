@@ -31,9 +31,10 @@ class CoverLetterCreate(BaseModel):
     )
 
 
-class CoverLetterUpdate(CoverLetterBase):
+class CoverLetterUpdate(BaseModel):
     """Schema for updating a cover letter."""
 
+    template_id: str | None = None
     content: str | None = None
 
 
@@ -48,19 +49,6 @@ class CoverLetterResponse(CoverLetterBase):
     updated_at: datetime = Field(..., description="Last update timestamp")
 
     model_config = ConfigDict(from_attributes=True)
-
-    def model_dump(self, **kwargs):
-        data = super().model_dump(**kwargs)
-
-        # Add has_pdf field based on PDF key existence
-        data["has_pdf"] = bool(data.get("cover_letter_pdf_key"))
-
-        # Remove sensitive or internal fields
-        for field in ["cover_letter_pdf_key"]:
-            if field in data:
-                del data[field]
-
-        return data
 
 
 class SortOptions:

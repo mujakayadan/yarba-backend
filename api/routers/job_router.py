@@ -52,6 +52,8 @@ async def extract_job_details(
     except HTTPException as http_exc:
         # Re-raise HTTPException directly
         raise http_exc
+    except ValueError as val_exc:
+        raise HTTPException(status_code=400, detail=str(val_exc)) from val_exc
     except Exception as e:
         # Log the exception details for debugging
         logger.error(

@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import AsyncMock
+
+os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("MONGODB_DATABASE", "test_db")
+os.environ.setdefault("STORAGE_PROVIDER", "local")
 
 import pytest
 from beanie import init_beanie
@@ -116,9 +122,11 @@ def anyio_backend() -> str:
 def mock_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     """Provide stable test environment variables."""
     monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("DEBUG", "True")
     monkeypatch.setenv("MONGODB_URI", "mongodb://localhost:27017")
-    monkeypatch.setenv("MONGODB_DB", "test_db")
+    monkeypatch.setenv("MONGODB_DATABASE", "test_db")
+    monkeypatch.setenv("STORAGE_PROVIDER", "local")
     monkeypatch.setenv("JWT_SECRET_KEY", "test_secret_key_for_jwt_signing_32chars")
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
     monkeypatch.setenv(

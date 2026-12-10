@@ -1,5 +1,7 @@
 """Cover letter compiler implementation."""
 
+import re
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -63,12 +65,13 @@ class CoverLetterCompiler(LatexCompiler):
                 cover_letter_content = processed_content
                 closing = "Sincerely,"
 
-            # Get signature information
+            # Get signature information (only allow safe relative filenames)
             signature_path = template.get("signature_path")
-
-            # Fix Windows paths for LaTeX (convert backslashes to forward slashes)
             if signature_path:
-                signature_path = signature_path.replace("\\", "/")
+                safe_name = re.sub(
+                    r"[^A-Za-z0-9._-]", "", Path(str(signature_path)).name
+                )
+                signature_path = safe_name or None
 
             # Get the template preamble or use default
             if template and "header" in template and "preamble" in template["header"]:
@@ -175,51 +178,36 @@ class CoverLetterCompiler(LatexCompiler):
             Optional[bytes]: PDF content if successful, None otherwise
         """
         try:
-            # Get signature path from template
-            signature_path = template.get("signature_path")
-            signature_filename = None
+            work_template = dict(template)
+            signature_path = work_template.get("signature_path")
+            work_template["signature_path"] = None
 
-            # Generate LaTeX content
-            latex_content = await self.generate_tex_content(cover_letter, template)
+            with tempfile.TemporaryDirectory(prefix="yarba_cl_") as tmpdir:
+                build_dir = Path(tmpdir)
+                tex_path = build_dir / "cover_letter.tex"
 
-            # Create a temp file for LaTeX compilation
-            with tempfile.NamedTemporaryFile(suffix=".tex", delete=False) as temp_file:
-                temp_path = Path(temp_file.name)
+                if signature_path:
+                    try:
+                        src_path = Path(str(signature_path)).resolve()
+                        if src_path.is_file():
+                            signature_filename = "signature.png"
+                            dest_path = build_dir / signature_filename
+                            self.logger.info(
+                                f"Copying signature from {src_path} to {dest_path}"
+                            )
+                            shutil.copy2(src_path, dest_path)
+                            work_template["signature_path"] = signature_filename
+                        else:
+                            self.logger.warning(
+                                f"Signature file not found: {signature_path}"
+                            )
+                    except Exception as e:
+                        self.logger.error(f"Error copying signature file: {e}")
 
-            # If signature path exists, copy the file to the same directory as the tex file
-            if signature_path:
-                try:
-                    import shutil
-
-                    # Get the directory of the temp file
-                    temp_dir = temp_path.parent
-
-                    # Use a simple filename
-                    signature_filename = "signature.png"
-                    dest_path = temp_dir / signature_filename
-
-                    # Copy the file
-                    self.logger.info(
-                        f"Copying signature from {signature_path} to {dest_path}"
-                    )
-                    shutil.copy2(signature_path, dest_path)
-
-                    # Update the template to use the local filename
-                    template["signature_path"] = signature_filename
-
-                    # Regenerate LaTeX content with updated signature path
-                    latex_content = await self.generate_tex_content(
-                        cover_letter, template
-                    )
-
-                except Exception as e:
-                    self.logger.error(f"Error copying signature file: {e}")
-                    # Continue without signature if file copy fails
-
-            # Compile to PDF
-            pdf_content = await self.compile_pdf(temp_path, latex_content)
-
-            return pdf_content
+                latex_content = await self.generate_tex_content(
+                    cover_letter, work_template
+                )
+                return await self.compile_pdf(tex_path, latex_content)
 
         except Exception as e:
             self.logger.error(f"Error generating PDF: {e}")

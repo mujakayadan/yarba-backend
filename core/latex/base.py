@@ -84,6 +84,7 @@ class LatexCompiler(ABC):
                     capture_output=True,  # Always capture output for logging/checking
                     check=False,  # Don't raise exception on non-zero exit, handle manually
                     text=True,  # Decode stdout/stderr as text
+                    timeout=60,
                 )
 
             # Execute the command in a separate thread to avoid blocking asyncio loop

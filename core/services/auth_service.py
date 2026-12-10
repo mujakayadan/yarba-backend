@@ -9,12 +9,10 @@ from jwt.exceptions import PyJWTError as JWTError
 from pydantic import EmailStr
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 from core.exceptions.base import NotFoundException, UnauthorizedException
 from core.models.user import User
 from core.repositories.user_repository import UserRepository
-
-settings = Settings()
 
 
 class AuthService:
@@ -51,6 +49,7 @@ class AuthService:
             )
 
         to_encode.update({"exp": expire})
+        to_encode.setdefault("typ", "access")
 
         encoded_jwt = jwt.encode(
             to_encode,

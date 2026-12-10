@@ -103,9 +103,15 @@ class TestCoverLetterService:
         mock_resume_repo,
     ):
         mock_user_repo.get_by_id.return_value = make_user(user_id=user_id)
-        mock_resume_repo.get_by_id.return_value = MagicMock(id=resume_id)
-        mock_profile_repo.exists.return_value = True
-        mock_portfolio_repo.exists.return_value = True
+        mock_resume_repo.get_by_id.return_value = MagicMock(
+            id=resume_id, user_id=user_id
+        )
+        mock_profile_repo.get_by_id.return_value = MagicMock(
+            id=profile_id, user_id=user_id
+        )
+        mock_portfolio_repo.get_by_id.return_value = MagicMock(
+            id=portfolio_id, user_id=user_id
+        )
 
         created = make_cover_letter(
             user_id=user_id,

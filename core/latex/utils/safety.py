@@ -126,8 +126,7 @@ def sanitize_latex(text: str | None, allow_math: bool = False) -> str:
     text = str(text)
 
     if not allow_math:
-        # Remove all math mode content
-        text = re.sub(r"\$.*?\$", "", text)
+        # Remove LaTeX math environments while preserving literal '$' amounts via escape_latex()
         text = re.sub(
             r"\\begin\{(equation|align|math).*?\}.*?\\end\{\1\}",
             "",

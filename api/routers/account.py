@@ -1,6 +1,6 @@
 """Authenticated account export and deletion endpoints."""
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Response
 
 from api.dependencies.auth import CurrentUser
 from api.schemas.account import (
@@ -8,6 +8,7 @@ from api.schemas.account import (
     AccountDeletionStatus,
     AccountExportStatus,
 )
+from config.settings import settings
 from core.models.data_rights import (
     AccountDeletionRequest,
     AccountExportRequest,
@@ -24,19 +25,18 @@ def get_account_data_service() -> AccountDataService:
     return AccountDataService()
 
 
-def _api_base_url(request: Request) -> str:
-    return f"{str(request.base_url).rstrip('/')}/api/v1"
+def _api_base_url() -> str:
+    return f"{settings.public_api_base_url}/api/v1"
 
 
 def _export_status(
     export: AccountExportRequest | None,
     service: AccountDataService,
-    request: Request,
 ) -> AccountExportStatus:
     if export is None:
         return AccountExportStatus(status="not_requested")
     status = export.status
-    download_url = service.download_url(export, _api_base_url(request))
+    download_url = service.download_url(export, _api_base_url())
     if status == ExportStatus.READY and download_url is None:
         status = ExportStatus.EXPIRED
     return AccountExportStatus(
@@ -66,22 +66,20 @@ def _deletion_status(
 
 @router.get("/exports/latest", response_model=AccountExportStatus)
 async def latest_account_export(
-    request: Request,
     current_user: CurrentUser,
     service: AccountDataService = Depends(get_account_data_service),
 ) -> AccountExportStatus:
     export = await service.latest_export(require_object_id(current_user.id))
-    return _export_status(export, service, request)
+    return _export_status(export, service)
 
 
 @router.post("/exports", response_model=AccountExportStatus)
 async def request_account_export(
-    request: Request,
     current_user: CurrentUser,
     service: AccountDataService = Depends(get_account_data_service),
 ) -> AccountExportStatus:
     export = await service.request_export(current_user)
-    return _export_status(export, service, request)
+    return _export_status(export, service)
 
 
 @router.get("/exports/{export_id}/download", name="download_account_export")

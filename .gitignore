@@ -93,6 +93,9 @@ temp/
 # Generated files
 generated/
 output/
+debug/
+uploads/
+user_data/
 # Sensitive migration and reconciliation audit reports
 artifacts/
 

@@ -5,7 +5,6 @@ It focuses on retrieval operations, not on format or transformation logic.
 """
 
 from config.logging_config import configure_logging, get_logger
-from config.settings import Settings
 from prompts import (
     COVER_LETTER_PROMPT,
     FOLDER_NAME_PROMPT,
@@ -13,8 +12,7 @@ from prompts import (
     SYSTEM_PROMPT,
 )
 
-# Initialize global settings and logging
-settings = Settings()
+# Initialize global logging
 configure_logging()
 logger = get_logger(__name__)
 
