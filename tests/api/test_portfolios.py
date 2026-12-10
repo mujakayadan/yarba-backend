@@ -131,3 +131,99 @@ async def test_parse_portfolio_document_validates_and_parses(
     )
     assert parsed.status_code == status.HTTP_200_OK
     assert parsed.json()["skills"][0]["category"] == "Langs"
+
+    # Browsers sometimes send DOCX as application/octet-stream; PK magic bytes must still pass.
+    docx_octet = await async_client.post(
+        "/api/v1/portfolios/parse-document",
+        headers=auth_headers,
+        files={
+            "file": (
+                "resume.docx",
+                BytesIO(b"PK\x03\x04sample-docx-zip"),
+                "application/octet-stream",
+            )
+        },
+    )
+    assert docx_octet.status_code == status.HTTP_200_OK
+
+    spoofed = await async_client.post(
+        "/api/v1/portfolios/parse-document",
+        headers=auth_headers,
+        files={
+            "file": (
+                "fake.docx",
+                BytesIO(b"not-a-zip"),
+                "application/octet-stream",
+            )
+        },
+    )
+    assert spoofed.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_parse_portfolio_documents_and_transcript_endpoints(
+    async_client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    mock_parser = AsyncMock()
+    mock_parser.parse_files_to_portfolio_data = AsyncMock(
+        return_value={"skills": [{"category": "Core", "skills": ["FastAPI", "React"]}]}
+    )
+    mock_parser.parse_transcript_files = AsyncMock(
+        return_value=[
+            {
+                "degree_type": "BS",
+                "degree": "Computer Science",
+                "university_name": "State University",
+                "time": "2020 - 2024",
+                "location": "Austin, TX",
+                "GPA": "3.9",
+                "transcript": ["CS 101: Algorithms (A)"],
+            }
+        ]
+    )
+    fastapi_app.dependency_overrides[get_document_parser_service] = lambda: mock_parser
+
+    multi_resp = await async_client.post(
+        "/api/v1/portfolios/parse-documents",
+        headers=auth_headers,
+        files=[
+            ("files", ("resume.pdf", BytesIO(b"%PDF-1.4 resume"), "application/pdf")),
+            (
+                "files",
+                (
+                    "cv.docx",
+                    BytesIO(b"PK\x03\x04docx-payload"),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ),
+            ),
+        ],
+    )
+    assert multi_resp.status_code == status.HTTP_200_OK
+    assert multi_resp.json()["skills"][0]["skills"] == ["FastAPI", "React"]
+
+    too_many = await async_client.post(
+        "/api/v1/portfolios/parse-documents",
+        headers=auth_headers,
+        files=[
+            ("files", (f"doc{i}.pdf", BytesIO(b"%PDF-1.4"), "application/pdf"))
+            for i in range(11)
+        ],
+    )
+    assert too_many.status_code == status.HTTP_400_BAD_REQUEST
+
+    transcript_resp = await async_client.post(
+        "/api/v1/portfolios/parse-transcript",
+        headers=auth_headers,
+        files=[
+            (
+                "files",
+                ("transcript.pdf", BytesIO(b"%PDF-1.4 transcript"), "application/pdf"),
+            ),
+        ],
+    )
+    assert transcript_resp.status_code == status.HTTP_200_OK
+    body = transcript_resp.json()
+    assert body["source_files"] == ["transcript.pdf"]
+    assert body["education"][0]["university_name"] == "State University"
+    assert body["education"][0]["transcript"] == ["CS 101: Algorithms (A)"]

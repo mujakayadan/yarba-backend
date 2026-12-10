@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 from typing import Annotated
 
 from beanie import Document, PydanticObjectId
@@ -67,6 +68,38 @@ IMAGE_MAGIC: tuple[bytes, ...] = (
 )
 PDF_MAGIC: tuple[bytes, ...] = (b"%PDF-",)
 DOCX_MAGIC: tuple[bytes, ...] = (b"PK\x03\x04",)
+PDF_CONTENT_TYPE = "application/pdf"
+DOCX_CONTENT_TYPE = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+DOCUMENT_ALLOWED_MAGIC: dict[str, tuple[bytes, ...]] = {
+    PDF_CONTENT_TYPE: PDF_MAGIC,
+    DOCX_CONTENT_TYPE: DOCX_MAGIC,
+}
+EXTENSION_CONTENT_TYPES: dict[str, str] = {
+    ".pdf": PDF_CONTENT_TYPE,
+    ".docx": DOCX_CONTENT_TYPE,
+}
+
+
+def resolve_upload_content_type(
+    file: UploadFile,
+    allowed_types: dict[str, tuple[bytes, ...]],
+) -> str:
+    """Resolve an uploaded file's MIME type, falling back to extension when browsers send octet-stream."""
+    raw_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if raw_type in allowed_types:
+        return raw_type
+
+    if raw_type in {"", "application/octet-stream"} and file.filename:
+        inferred = EXTENSION_CONTENT_TYPES.get(Path(file.filename).suffix.lower())
+        if inferred and inferred in allowed_types:
+            return inferred
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"Unsupported file type: {file.content_type}",
+    )
 
 
 def parse_object_id(value: str, label: str = "ID") -> PydanticObjectId:
@@ -90,12 +123,7 @@ async def validate_upload(
 ) -> bytes:
     """Validate uploaded file content type, byte length, and magic header."""
     if isinstance(allowed_magic, dict):
-        content_type = file.content_type or ""
-        if content_type not in allowed_magic:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported file type: {file.content_type}",
-            )
+        content_type = resolve_upload_content_type(file, allowed_magic)
         expected_magic = allowed_magic[content_type]
     else:
         if allowed_content_types and file.content_type not in allowed_content_types:
@@ -406,8 +434,11 @@ __all__ = [
     "CurrentProfile",
     "CurrentSuperuser",
     "CurrentUser",
+    "DOCX_CONTENT_TYPE",
     "DOCX_MAGIC",
+    "DOCUMENT_ALLOWED_MAGIC",
     "IMAGE_MAGIC",
+    "PDF_CONTENT_TYPE",
     "PDF_MAGIC",
     "get_account_data_service",
     "get_application_profile_service",
