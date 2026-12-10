@@ -6,14 +6,10 @@ from datetime import UTC, datetime
 
 from beanie import PydanticObjectId
 
-from api.schemas.legal import LegalAcceptanceRequest, LegalAcceptanceStatus
 from core.constants.legal_documents import APPROVED_LEGAL_DOCUMENTS, LEGAL_VERSION
 from core.exceptions.base import ValidationException
 from core.models.legal import LegalAcceptance, LegalDocumentType, LegalDocumentVersion
-from core.repositories.legal_repository import (
-    LegalAcceptanceRepository,
-    LegalDocumentRepository,
-)
+from core.schemas.legal import LegalAcceptanceRequest, LegalAcceptanceStatus
 
 _REQUIRED_TYPES = (
     LegalDocumentType.TERMS,
@@ -30,36 +26,51 @@ class AcceptanceEvidence:
 
 
 class LegalService:
-    def __init__(
-        self,
-        documents: LegalDocumentRepository | None = None,
-        acceptances: LegalAcceptanceRepository | None = None,
-    ) -> None:
-        self.documents = documents or LegalDocumentRepository()
-        self.acceptances = acceptances or LegalAcceptanceRepository()
-
     async def current_documents(self) -> list[LegalDocumentVersion]:
-        return await self.documents.current()
+        return (
+            await LegalDocumentVersion.find({"is_current": True})
+            .sort("document_type")
+            .to_list()
+        )
 
     async def ensure_documents_seeded(self) -> None:
         effective_at = datetime.strptime(LEGAL_VERSION, "%Y-%m-%d").replace(tzinfo=UTC)
         for document_type_value, (title, content) in APPROVED_LEGAL_DOCUMENTS.items():
+            doc_type = LegalDocumentType(document_type_value)
             content_sha256 = hashlib.sha256(content.encode("utf-8")).hexdigest()
-            await self.documents.replace_current(
-                LegalDocumentVersion(
-                    document_type=LegalDocumentType(document_type_value),
+            await LegalDocumentVersion.find(
+                {
+                    "document_type": doc_type,
+                    "is_current": True,
+                    "version": {"$ne": LEGAL_VERSION},
+                }
+            ).update_many({"$set": {"is_current": False}})
+            existing = await LegalDocumentVersion.find_one(
+                {"document_type": doc_type, "version": LEGAL_VERSION}
+            )
+            if existing is None:
+                await LegalDocumentVersion(
+                    document_type=doc_type,
                     version=LEGAL_VERSION,
                     title=title,
                     content=content,
                     content_sha256=content_sha256,
                     effective_at=effective_at,
+                ).insert()
+                continue
+            if existing.content_sha256 != content_sha256:
+                raise RuntimeError(
+                    f"Legal document {doc_type.value} version {LEGAL_VERSION} has changed"
                 )
-            )
+            if not existing.is_current:
+                existing.is_current = True
+                await existing.save()
 
     async def history(
         self, document_type: LegalDocumentType | None = None
     ) -> list[LegalDocumentVersion]:
-        return await self.documents.history(document_type)
+        query = {"document_type": document_type} if document_type else {}
+        return await LegalDocumentVersion.find(query).sort("-effective_at").to_list()
 
     async def accept(
         self,
@@ -71,14 +82,16 @@ class LegalService:
         metadata = evidence or AcceptanceEvidence()
         existing = {
             (record.document_type, record.document_version)
-            for record in await self.acceptances.for_user(user_id)
+            for record in await LegalAcceptance.find({"user_id": user_id})
+            .sort("-accepted_at")
+            .to_list()
         }
         records = [
             LegalAcceptance(
                 user_id=user_id,
                 document_type=kind,
-                document_version=document.version,
-                content_sha256=document.content_sha256,
+                document_version=current[kind].version,
+                content_sha256=current[kind].content_sha256,
                 acceptance_kind=(
                     "agreement"
                     if kind
@@ -90,10 +103,11 @@ class LegalService:
                 user_agent=metadata.user_agent,
                 age_13_or_older=request.minimum_age_confirmed,
             )
-            for kind, document in current.items()
-            if (kind, document.version) not in existing
+            for kind in _REQUIRED_TYPES
+            if (kind, current[kind].version) not in existing
         ]
-        await self.acceptances.append_many(records)
+        if records:
+            await LegalAcceptance.insert_many(records)
         return await self.status(user_id)
 
     async def validate(
@@ -122,7 +136,11 @@ class LegalService:
 
     async def status(self, user_id: PydanticObjectId) -> LegalAcceptanceStatus:
         current = await self._required_current()
-        evidence = await self.acceptances.for_user(user_id)
+        evidence = (
+            await LegalAcceptance.find({"user_id": user_id})
+            .sort("-accepted_at")
+            .to_list()
+        )
         accepted: dict[str, str] = {}
         for record in evidence:
             accepted.setdefault(record.document_type.value, record.document_version)
@@ -141,7 +159,7 @@ class LegalService:
     async def _required_current(
         self,
     ) -> dict[LegalDocumentType, LegalDocumentVersion]:
-        current = {item.document_type: item for item in await self.documents.current()}
+        current = {item.document_type: item for item in await self.current_documents()}
         if any(kind not in current for kind in _REQUIRED_TYPES):
             raise RuntimeError("Current legal documents are not seeded")
         return current

@@ -1,0 +1,81 @@
+\documentclass[12pt, letterpaper]{letter}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+<% if signature_path %>
+\usepackage[dvips,pdftex]{graphicx}
+<% else %>
+\usepackage{graphicx}
+<% endif %>
+\graphicspath{{.}}
+\usepackage{fontawesome5}
+\usepackage{lmodern}
+\pagenumbering{gobble}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    filecolor=black,
+    urlcolor=black,
+    citecolor=black,
+    pdfborder={0 0 0}
+}
+
+\geometry{top=0.8in, bottom=1in, left=1in, right=1in}
+
+\renewcommand{\familydefault}{\rmdefault}
+\renewcommand{\seriesdefault}{\mddefault}
+\renewcommand{\shapedefault}{\updefault}
+
+\newcommand{\personalInformation}[7]{
+    \begin{center}
+        \textbf{\Huge \MakeUppercase{\scshape #1}} \\ \vspace{2pt}
+        {\small\raggedright
+        \makebox[\textwidth][c]{%
+        \faMobile \hspace{.5pt} \href{mobile:#2}{#2}%
+        \hspace{1pt}$|$\hspace{1pt}%
+        \faAt \hspace{.5pt} \href{mailto:#3}{#3}%
+        \hspace{1pt}$|$\hspace{1pt}%
+        \faLinkedin \hspace{.5pt} \href{#4}{LinkedIn}%
+        \hspace{1pt}$|$\hspace{1pt}%
+        \faGithub \hspace{.5pt} \href{#5}{GitHub}%
+        \hspace{1pt}$|$\hspace{1pt}%
+        \faGlobe \hspace{.5pt} \href{#6}{Website}%
+        \hspace{1pt}$|$\hspace{1pt}%
+        \faMapMarker \hspace{.5pt} #7%
+        }}
+    \end{center}
+}
+
+\setlength{\parskip}{1em}
+\setlength{\parindent}{0pt}
+\sloppy
+\newcommand{\justifying}{\leftskip=0pt \rightskip=0pt}
+
+\begin{document}
+\begin{letter}{<< company_name | latex >> \\ << job_title | latex >>}
+
+\personalInformation{<< personal_info.name | latex >>}{<< personal_info.phone | latex >>}{<< personal_info.email | latex >>}{<< personal_info.linkedin | latex >>}{<< personal_info.github | latex >>}{<< personal_info.website | latex >>}{<< personal_info.address | latex >>}
+
+\vspace{0.3cm}
+\justifying
+
+<< content | latex >>
+
+\vspace{0.5cm}
+<< closing | latex >>
+
+<% if signature_path %>
+\vspace{0.3cm}
+\includegraphics[width=1in]{<< signature_path >>}
+<% else %>
+\vspace{0.5cm}
+<% endif %>
+
+\textbf{<< personal_info.name | latex >>}
+
+\today
+\end{letter}
+\end{document}

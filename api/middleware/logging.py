@@ -5,10 +5,21 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
 
 from config.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+_SENSITIVE_HEADERS = frozenset({"authorization", "cookie", "set-cookie", "x-api-key"})
+
+
+def _redact_headers(headers: Any) -> dict[str, str]:
+    """Return headers with sensitive auth/cookie values redacted."""
+    return {
+        k: ("[REDACTED]" if k.lower() in _SENSITIVE_HEADERS else v)
+        for k, v in headers.items()
+    }
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
@@ -16,7 +27,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app: FastAPI,
+        app: ASGIApp,
         log_request_body: bool = False,
         log_response_body: bool = False,
         exclude_paths: list[Any] | None = None,
@@ -84,7 +95,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         logger.info(f"Request: {request.method} {request.url.path} from {client_host}")
 
         # Log headers
-        logger.debug(f"Request headers: {dict(request.headers)}")
+        logger.debug(f"Request headers: {_redact_headers(request.headers)}")
 
         # Log request body if enabled
         if self.log_request_body:
@@ -111,7 +122,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         )
 
         # Log headers
-        logger.debug(f"Response headers: {dict(response.headers)}")
+        logger.debug(f"Response headers: {_redact_headers(response.headers)}")
 
         # Log response body if enabled
         if self.log_response_body:
@@ -138,7 +149,7 @@ def add_logging_middleware(
         exclude_paths: List of paths to exclude from logging
     """
     app.add_middleware(
-        RequestLoggingMiddleware,  # type: ignore[arg-type]
+        RequestLoggingMiddleware,
         log_request_body=log_request_body,
         log_response_body=log_response_body,
         exclude_paths=exclude_paths,

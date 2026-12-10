@@ -6,8 +6,9 @@
 
 - [ ] `uv run ruff check .`
 - [ ] `uv run ruff format --check .`
-- [ ] `uv run mypy`
+- [ ] `uv run ty check`
 - [ ] `uv run pytest`
+- [ ] `uv run python scripts/export_openapi.py --check`
 
 ## Checklist
 

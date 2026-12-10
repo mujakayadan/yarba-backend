@@ -1,7 +1,7 @@
 """User model for MongoDB using Beanie ODM."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from beanie import Document, Indexed, PydanticObjectId
 from pydantic import EmailStr, Field
@@ -70,4 +70,10 @@ class User(Document):
 class AuthenticatedUser(User):
     """User loaded from the database; always has a persisted ``id``."""
 
-    id: PydanticObjectId
+    if TYPE_CHECKING:
+
+        @property
+        def id(self) -> PydanticObjectId: ...
+
+        @id.setter
+        def id(self, value: PydanticObjectId | None) -> None: ...

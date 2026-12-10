@@ -6,6 +6,8 @@ import pytest
 from beanie import PydanticObjectId
 
 from core.exceptions.base import NotFoundException
+from core.models.cover_letter import CoverLetter
+from core.models.resume import Resume
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 from core.services.latex_service import LatexService
 from core.services.resume_generation_service import ResumeGenerationService
@@ -13,63 +15,28 @@ from core.services.resume_service import ResumeService
 from tests.factories import make_resume, make_user
 
 
-@pytest.fixture
-def mock_user_repository():
-    repository = AsyncMock()
-    repository.get_by_email = AsyncMock()
-    repository.get_by_username = AsyncMock(return_value=None)
-    repository.create = AsyncMock()
-    repository.get_by_id = AsyncMock()
-    return repository
-
-
-@pytest.fixture
-def mock_resume_repository():
-    repository = AsyncMock()
-    repository.get_by_id = AsyncMock()
-    repository.create = AsyncMock()
-    repository.update = AsyncMock()
-    return repository
-
-
 class TestResumeService:
     @pytest.mark.asyncio
-    async def test_create_resume_success(
-        self, mock_resume_repository, mock_user_repository
-    ):
+    async def test_create_resume_success(self, beanie_db):
         user = make_user()
-        user.id = PydanticObjectId()
-        mock_user_repository.get_by_id.return_value = user
-        created = make_resume(
-            user_id=user.id,
-            profile_id=PydanticObjectId(),
-            portfolio_id=PydanticObjectId(),
-        )
-        mock_resume_repository.create.return_value = created
+        await user.insert()
+        profile_id = PydanticObjectId()
+        portfolio_id = PydanticObjectId()
 
-        service = ResumeService(
-            resume_repository=mock_resume_repository,
-            user_repository=mock_user_repository,
-        )
+        service = ResumeService()
         result = await service.create_resume(
             user_id=user.id,
-            profile_id=created.profile_id,
-            portfolio_id=created.portfolio_id,
+            profile_id=profile_id,
+            portfolio_id=portfolio_id,
             job_description="Python role",
         )
 
         assert result.user_id == user.id
-        mock_resume_repository.create.assert_awaited_once()
+        assert await Resume.get(result.id) is not None
 
     @pytest.mark.asyncio
-    async def test_create_resume_user_not_found(
-        self, mock_resume_repository, mock_user_repository
-    ):
-        mock_user_repository.get_by_id.return_value = None
-        service = ResumeService(
-            resume_repository=mock_resume_repository,
-            user_repository=mock_user_repository,
-        )
+    async def test_create_resume_user_not_found(self, beanie_db):
+        service = ResumeService()
 
         with pytest.raises(NotFoundException, match="User not found"):
             await service.create_resume(
@@ -78,36 +45,30 @@ class TestResumeService:
             )
 
     @pytest.mark.asyncio
-    async def test_get_resume_by_id_success(self, mock_resume_repository):
+    async def test_get_resume_by_id_success(self, monkeypatch):
         user_id = PydanticObjectId()
         resume = make_resume(
             user_id=user_id,
             profile_id=PydanticObjectId(),
             portfolio_id=PydanticObjectId(),
         )
-        mock_resume_repository.get_by_id.return_value = resume
+        monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
 
-        service = ResumeService(
-            resume_repository=mock_resume_repository,
-            user_repository=AsyncMock(),
-        )
+        service = ResumeService()
         result = await service.get_resume_by_id(resume_id=resume.id, user_id=user_id)
 
         assert result == resume
 
     @pytest.mark.asyncio
-    async def test_get_resume_by_id_wrong_user(self, mock_resume_repository):
+    async def test_get_resume_by_id_wrong_user(self, monkeypatch):
         resume = make_resume(
             user_id=PydanticObjectId(),
             profile_id=PydanticObjectId(),
             portfolio_id=PydanticObjectId(),
         )
-        mock_resume_repository.get_by_id.return_value = resume
+        monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
 
-        service = ResumeService(
-            resume_repository=mock_resume_repository,
-            user_repository=AsyncMock(),
-        )
+        service = ResumeService()
 
         with pytest.raises(NotFoundException, match="Resume not found"):
             await service.get_resume_by_id(
@@ -129,9 +90,6 @@ class TestResumeGenerationService:
     @pytest.fixture
     def generation_service(self):
         return ResumeGenerationService(
-            resume_repository=AsyncMock(),
-            portfolio_repository=AsyncMock(),
-            profile_repository=AsyncMock(),
             prompt_service=AsyncMock(),
             profile_service=AsyncMock(),
             portfolio_service=AsyncMock(),
@@ -153,19 +111,15 @@ class TestCoverLetterGenerationService:
     @pytest.fixture
     def generation_service(self):
         return CoverLetterGenerationService(
-            cover_letter_repository=AsyncMock(),
-            portfolio_repository=AsyncMock(),
-            profile_repository=AsyncMock(),
-            resume_repository=AsyncMock(),
             llm_service=AsyncMock(),
             prompt_service=AsyncMock(),
             latex_service=AsyncMock(),
         )
 
     @pytest.mark.asyncio
-    async def test_get_cover_letter_data_missing_cover_letter(self, generation_service):
-        generation_service.cover_letter_repository.get_by_id = AsyncMock(
-            return_value=None
-        )
+    async def test_get_cover_letter_data_missing_cover_letter(
+        self, generation_service, monkeypatch
+    ):
+        monkeypatch.setattr(CoverLetter, "get", AsyncMock(return_value=None))
         with pytest.raises(ValueError, match="Cover letter with ID"):
             await generation_service.get_cover_letter_data(PydanticObjectId())

@@ -6,7 +6,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import litellm
 from litellm import acompletion
@@ -346,18 +346,21 @@ class ApplyBrowserAgent:
             ),
             "response_schema": AgentStepResponse.model_json_schema(),
         }
-        completion = await acompletion(
-            model=self.model,
-            temperature=self.temperature,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": json.dumps(user_prompt, indent=2),
-                },
-            ],
-            api_key=self._api_key_for_model(self.model),
-            response_format=AgentStepResponse,
+        completion = cast(
+            "litellm.ModelResponse",
+            await acompletion(
+                model=self.model,
+                temperature=self.temperature,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": json.dumps(user_prompt, indent=2),
+                    },
+                ],
+                api_key=self._api_key_for_model(self.model),
+                response_format=AgentStepResponse,
+            ),
         )
         content = completion.choices[0].message.content
         if isinstance(content, str):

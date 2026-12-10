@@ -5,8 +5,8 @@ from typing import cast
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import HttpUrl
 
-from api.dependencies.auth import CurrentUser
-from api.dependencies.services import (
+from api.deps import (
+    CurrentUser,
     get_portfolio_chat_conversation_service,
     get_portfolio_website_service,
 )
@@ -20,7 +20,6 @@ from api.schemas.portfolio_website import (
     PortfolioWebsiteRequest,
     PortfolioWebsiteResponse,
     SubdomainAvailabilityResponse,
-    WebsiteAnalytics,
 )
 from core.exceptions.base import (
     ConflictException,
@@ -120,9 +119,9 @@ async def create_portfolio_website(
         return _build_portfolio_website_response(website, config=request.config)
 
     except ConflictException as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get(
@@ -184,7 +183,7 @@ async def update_website_config(
         return _build_portfolio_website_response(website, config=request.config)
 
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.post(
@@ -215,12 +214,12 @@ async def deploy_website(
         return _build_portfolio_website_response(website)
 
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except DeploymentException as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Deployment failed: {str(e)}",
-        )
+        ) from e
 
 
 @router.get(
@@ -244,33 +243,9 @@ async def check_subdomain_availability(
         )
 
     except ValidationException as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@router.get(
-    "/public/{subdomain}",
-    response_model=PortfolioWebsiteResponse,
-    summary="Get public portfolio website",
-    description="Get a public portfolio website by subdomain (for public viewing).",
-)
-async def get_public_website(
-    subdomain: str,
-    website_service: PortfolioWebsiteService = Depends(get_portfolio_website_service),
-):
-    """Get public portfolio website by subdomain."""
-    website = await website_service.get_website_by_subdomain(subdomain)
-
-    if (
-        not website
-        or not website.is_published
-        or website.moderation_status.value != "active"
-    ):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Portfolio website not found or not published",
-        )
-
-    return _build_portfolio_website_response(website)
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 @router.delete(
@@ -296,7 +271,7 @@ async def delete_website(
             )
 
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get(
@@ -338,38 +313,6 @@ async def get_deployment_status(
 
 
 @router.get(
-    "/analytics",
-    response_model=WebsiteAnalytics,
-    summary="Get website analytics",
-    description="Get analytics data for the user's portfolio website.",
-)
-async def get_website_analytics(
-    current_user: CurrentUser,
-    website_service: PortfolioWebsiteService = Depends(get_portfolio_website_service),
-):
-    """Get website analytics."""
-    website = await website_service.get_portfolio_website(
-        require_object_id(current_user.id)
-    )
-
-    if not website:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio website not found"
-        )
-
-    return WebsiteAnalytics(
-        page_views=website.analytics.page_views,
-        unique_visitors=website.analytics.unique_visitors,
-        bounce_rate=website.analytics.bounce_rate,
-        avg_session_duration=website.analytics.avg_session_duration,
-        top_pages=website.analytics.top_pages,
-        traffic_sources=website.analytics.traffic_sources,
-        period_start=website.analytics.period_start,
-        period_end=website.analytics.period_end,
-    )
-
-
-@router.get(
     "/chat/conversations",
     response_model=PortfolioChatConversationListResponse,
     summary="List stored chat conversations",
@@ -393,7 +336,7 @@ async def list_chat_conversations(
             offset=max(offset, 0),
         )
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.get(
@@ -416,4 +359,4 @@ async def get_chat_conversation(
             conversation_id,
         )
     except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e

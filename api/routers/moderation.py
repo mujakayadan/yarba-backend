@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from api.deps import parse_object_id
 from api.middleware.auth import CurrentSuperuser
 from api.schemas.safety import (
     AbuseReportAdminResponse,
@@ -51,10 +51,7 @@ async def review_report(
     body: AbuseReportReviewRequest,
     current_user: CurrentSuperuser,
 ) -> AbuseReportAdminResponse:
-    try:
-        report = await AbuseReport.get(PydanticObjectId(report_id))
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    report = await AbuseReport.get(parse_object_id(report_id, "report_id"))
     if report is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     report.status = body.status
@@ -76,7 +73,7 @@ async def suspend_website(
     service: ModerationService = Depends(get_moderation_service),
 ) -> dict[str, str]:
     website = await service.suspend(
-        PydanticObjectId(website_id),
+        parse_object_id(website_id, "website_id"),
         require_object_id(current_user.id),
         body.reason,
     )
@@ -91,7 +88,7 @@ async def reinstate_website(
     service: ModerationService = Depends(get_moderation_service),
 ) -> dict[str, str]:
     website = await service.reinstate(
-        PydanticObjectId(website_id),
+        parse_object_id(website_id, "website_id"),
         require_object_id(current_user.id),
         body.reason,
     )

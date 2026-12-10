@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
 
 from config import settings
 from config.logging_config import get_logger
@@ -18,7 +19,7 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app: FastAPI,
+        app: ASGIApp,
         debug: bool = False,
     ):
         """Initialize error handling middleware.
@@ -145,6 +146,6 @@ def add_error_handler_middleware(app: FastAPI, debug: bool = False) -> None:
         debug: Whether to include debug information in error responses
     """
     app.add_middleware(
-        ErrorHandlerMiddleware,  # type: ignore[arg-type]
+        ErrorHandlerMiddleware,
         debug=debug,
     )

@@ -31,9 +31,11 @@ class CoverLetterCreate(BaseModel):
     )
 
 
-class CoverLetterUpdate(CoverLetterBase):
+class CoverLetterUpdate(BaseModel):
     """Schema for updating a cover letter."""
 
+    title: str | None = None
+    template_id: str | None = None
     content: str | None = None
 
 
@@ -42,25 +44,13 @@ class CoverLetterResponse(CoverLetterBase):
 
     id: PydanticObjectId = Field(..., description="Cover letter ID")
     user_id: PydanticObjectId = Field(..., description="User ID")
+    title: str | None = Field(default=None, description="Cover letter title")
     content: str | None = Field(default=None, description="Content data")
     has_pdf: bool = Field(default=False, description="Whether PDF is available")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
 
     model_config = ConfigDict(from_attributes=True)
-
-    def model_dump(self, **kwargs):
-        data = super().model_dump(**kwargs)
-
-        # Add has_pdf field based on PDF key existence
-        data["has_pdf"] = bool(data.get("cover_letter_pdf_key"))
-
-        # Remove sensitive or internal fields
-        for field in ["cover_letter_pdf_key"]:
-            if field in data:
-                del data[field]
-
-        return data
 
 
 class SortOptions:

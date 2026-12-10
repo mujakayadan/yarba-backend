@@ -3,7 +3,6 @@
 import logging
 from datetime import timedelta
 from io import StringIO
-from unittest.mock import MagicMock
 
 import jwt
 import pytest
@@ -36,7 +35,7 @@ def test_password_hash_different_for_same_input():
 
 def test_create_and_decode_token():
     """Test creating and decoding JWT tokens via AuthService."""
-    auth_service = AuthService(user_repository=MagicMock())
+    auth_service = AuthService()
     data = {"sub": "test@example.com"}
     token = auth_service.create_access_token(data, timedelta(minutes=15))
 
@@ -52,7 +51,7 @@ def test_create_and_decode_token():
 
 def test_token_expiration():
     """Test that expired tokens are rejected."""
-    auth_service = AuthService(user_repository=MagicMock())
+    auth_service = AuthService()
     token = auth_service.create_access_token(
         {"sub": "test@example.com"},
         timedelta(seconds=-1),

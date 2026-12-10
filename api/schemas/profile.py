@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Any, Literal
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from core.schemas.application_preferences import ApplicationPreferences
 
 AppearanceMode = Literal["default", "light", "dark"]
 
@@ -31,21 +33,6 @@ class LLMUsageResponse(BaseModel):
     current_month_cost: float = 0.0
     last_used: datetime | None = None
     monthly_history: dict[str, dict[str, float]] = Field(default_factory=dict)
-
-
-class LLMUsageSummary(BaseModel):
-    """Simplified response model for LLM usage summary statistics."""
-
-    total_tokens: int
-    total_cost: float
-    current_month_tokens: int
-    current_month_cost: float
-    monthly_quota: int | None
-    monthly_cost_limit: float | None
-    usage_limit_percentage: float
-    cost_limit_percentage: float
-    model_count: int
-    operation_count: int
 
 
 class PersonalInfoCreate(BaseModel):
@@ -124,21 +111,27 @@ class LifeStoryPatch(BaseModel):
 
 
 class ProfileResponse(BaseModel):
-    """Response schema for a Profile."""
+    """Response schema for a Profile (strips encrypted secrets and API keys)."""
 
     id: PydanticObjectId
     user_id: PydanticObjectId
-    personal_information: PersonalInfoCreate
+    personal_information: PersonalInfoUpdate
     signature_key: str | None = None
     life_story: str | None = None
     profile_picture_key: str | None = None
-    prompt_preferences: dict | None
-    system_preferences: dict | None
-    llm_usage: LLMUsageResponse | None
+    prompt_preferences: dict[str, Any] | None = None
+    system_preferences: dict[str, Any] | None = None
+    application_preferences: ApplicationPreferences | None = None
+    llm_usage: LLMUsageResponse | None = None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("prompt_preferences", "system_preferences", mode="before")
+    @classmethod
+    def _coerce_prefs_dict(cls, value: Any) -> Any:
+        return value.model_dump() if isinstance(value, BaseModel) else value
 
 
 class SignatureResponse(BaseModel):

@@ -10,8 +10,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from PIL import Image, ImageDraw, ImageFont
 
 from config.logging_config import get_logger
-from config.settings import Settings
-from utils.storage import get_storage_provider
+from config.settings import settings
+from core.utils.storage import get_storage_provider
 
 from ..models.portfolio import Portfolio, sort_work_experience
 from ..models.portfolio_website import WebsiteConfig
@@ -25,7 +25,7 @@ class WebsiteGeneratorService:
     def __init__(self):
         """Initialize the website generator service."""
         self.logger = get_logger(self.__class__.__name__)
-        self.settings = Settings()
+        self.settings = settings
         self.templates_dir = Path("templates/websites")
         self._ensure_templates_dir()
 
@@ -328,10 +328,11 @@ class WebsiteGeneratorService:
 
         except Exception as e:
             self.logger.warning(
-                f"Template not found for theme {config.theme}, using default: {e}"
+                f"Template not found for theme {config.theme}, falling back to modern: {e}"
             )
-            # Fallback to default template
-            files["index.html"] = self._generate_default_html(context)
+            files["index.html"] = self.env.get_template(
+                "themes/modern/index.html"
+            ).render(**context)
 
         policy_base = self.settings.frontend_url.rstrip("/")
         policy_links = (
@@ -358,10 +359,11 @@ class WebsiteGeneratorService:
 
         except Exception as e:
             self.logger.warning(
-                f"CSS template not found for theme {config.theme}, using default: {e}"
+                f"CSS template not found for theme {config.theme}, falling back to modern: {e}"
             )
-            # Generate default CSS
-            files["style.css"] = self._generate_default_css(config)
+            files["style.css"] = self.env.get_template(
+                "themes/modern/style.css"
+            ).render(**context)
 
         return files
 
@@ -377,8 +379,9 @@ class WebsiteGeneratorService:
             files["script.js"] = js_template.render(**context)
 
         except Exception:
-            # Generate minimal default JavaScript
-            files["script.js"] = self._generate_default_js(config)
+            files["script.js"] = self.env.get_template(
+                "themes/modern/script.js"
+            ).render(**context)
 
         return files
 
@@ -609,312 +612,3 @@ Allow: /
             f"Copied {len(files)} static assets from theme '{config.theme}'"
         )
         return files
-
-    def _generate_default_html(self, context: dict) -> str:
-        """Generate a default HTML template when theme template is not found."""
-        personal_info = context.get("personal_info", {})
-        sections = context.get("sections", {})
-        config = context.get("config", {})
-        site_info = context.get("site_info", {})
-
-        html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{site_info.get("title", "Portfolio")}</title>
-    <meta name="description" content="{site_info.get("description", "")}">
-    <meta name="keywords" content="{", ".join(site_info.get("keywords", []))}">
-    <link rel="icon" type="image/webp" href="favicon.webp">
-    <link rel="apple-touch-icon" type="image/webp" href="apple-touch-icon.webp">
-    <link rel="stylesheet" href="style.css">
-    <link rel="manifest" href="manifest.json">
-</head>
-<body>
-    <header>
-        <h1>{personal_info.get("full_name", "Portfolio")}</h1>
-        <p class="job-title">{sections.get("about", {}).get("job_title", "Professional")}</p>
-    </header>
-
-    <main>
-"""
-
-        # Add sections based on enabled sections and order
-        for section_name in config.get("section_order", []):
-            if section_name not in config.get("enabled_sections", []):
-                continue
-
-            if section_name == "about" and "about" in sections:
-                about = sections["about"]
-                html += f"""
-        <section id="about">
-            <h2>About</h2>
-            <p>{about.get("career_summary", "")}</p>
-            {f"<p>Experience: {about.get('years_experience', '')}</p>" if about.get("years_experience") else ""}
-        </section>
-"""
-
-            elif section_name == "experience" and "experience" in sections:
-                html += """
-        <section id="experience">
-            <h2>Work Experience</h2>
-"""
-                for exp in sections["experience"]:
-                    html += f"""
-            <div class="experience-item">
-                <h3>{exp.get("job_title", "")}</h3>
-                <p class="company">{exp.get("company", "")} | {exp.get("location", "")} | {exp.get("time", "")}</p>
-                <ul>
-"""
-                    for resp in exp.get("responsibilities", []):
-                        html += f"                    <li>{resp}</li>\n"
-                    html += """                </ul>
-            </div>
-"""
-                html += "        </section>\n"
-
-            elif section_name == "education" and "education" in sections:
-                html += """
-        <section id="education">
-            <h2>Education</h2>
-"""
-                for edu in sections["education"]:
-                    html += f"""
-            <div class="education-item">
-                <h3>{edu.get("degree", "")} in {edu.get("degree_type", "")}</h3>
-                <p>{edu.get("university_name", "")} | {edu.get("location", "")} | {edu.get("time", "")}</p>
-                {f"<p>GPA: {edu.get('gpa', '')}</p>" if edu.get("gpa") else ""}
-            </div>
-"""
-                html += "        </section>\n"
-
-            elif section_name == "skills" and "skills" in sections:
-                html += """
-        <section id="skills">
-            <h2>Skills</h2>
-"""
-                for skill_category in sections["skills"]:
-                    html += f"""
-            <div class="skill-category">
-                <h3>{skill_category.get("category", "")}</h3>
-                <p>{", ".join(skill_category.get("skills", []))}</p>
-            </div>
-"""
-                html += "        </section>\n"
-
-            elif section_name == "projects" and "projects" in sections:
-                html += """
-        <section id="projects">
-            <h2>Projects</h2>
-"""
-                for project in sections["projects"]:
-                    html += f"""
-            <div class="project-item">
-                <h3>{project.get("name", "")}</h3>
-                <p class="project-date">{project.get("date", "")}</p>
-                <ul>
-"""
-                    for bullet in project.get("bullet_points", []):
-                        html += f"                    <li>{bullet}</li>\n"
-                    html += "                </ul>\n"
-                    if project.get("link"):
-                        html += f'                <a href="{project["link"]}" target="_blank">View Project</a>\n'
-                    html += "            </div>\n"
-                html += "        </section>\n"
-
-            elif section_name == "contact" and personal_info:
-                html += """
-        <section id="contact">
-            <h2>Contact</h2>
-            <div class="contact-info">
-"""
-                if personal_info.get("email"):
-                    html += f'                <p>Email: <a href="mailto:{personal_info["email"]}">{personal_info["email"]}</a></p>\n'
-                if personal_info.get("phone"):
-                    html += f"                <p>Phone: {personal_info['phone']}</p>\n"
-                if personal_info.get("linkedin"):
-                    html += f'                <p>LinkedIn: <a href="{personal_info["linkedin"]}" target="_blank">Profile</a></p>\n'
-                if personal_info.get("github"):
-                    html += f'                <p>GitHub: <a href="{personal_info["github"]}" target="_blank">Profile</a></p>\n'
-
-                html += """            </div>
-        </section>
-"""
-
-        html += """    </main>
-
-    <footer>
-        <p>&copy; 2024 Portfolio Website. Built with Yarba.</p>
-    </footer>
-
-    <script src="script.js"></script>
-</body>
-</html>"""
-
-        return html
-
-    def _generate_default_css(self, config: WebsiteConfig) -> str:
-        """Generate default CSS when theme CSS is not found."""
-        return f"""
-/* Default Portfolio CSS */
-* {{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}}
-
-body {{
-    font-family: 'Arial', sans-serif;
-    line-height: 1.6;
-    color: #333;
-    background-color: #fff;
-}}
-
-header {{
-    background: linear-gradient(135deg, {config.primary_color}, {config.secondary_color});
-    color: white;
-    text-align: center;
-    padding: 2rem 0;
-}}
-
-header h1 {{
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
-}}
-
-.job-title {{
-    font-size: 1.2rem;
-    opacity: 0.9;
-}}
-
-main {{
-    max-width: 1000px;
-    margin: 0 auto;
-    padding: 2rem;
-}}
-
-section {{
-    margin-bottom: 3rem;
-    padding: 1.5rem;
-    background: #f8f9fa;
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}}
-
-section h2 {{
-    color: {config.primary_color};
-    border-bottom: 2px solid {config.primary_color};
-    padding-bottom: 0.5rem;
-    margin-bottom: 1.5rem;
-}}
-
-.experience-item, .education-item, .project-item, .skill-category {{
-    margin-bottom: 1.5rem;
-    padding: 1rem;
-    background: white;
-    border-radius: 6px;
-    border-left: 4px solid {config.primary_color};
-}}
-
-.experience-item h3, .education-item h3, .project-item h3 {{
-    color: {config.secondary_color};
-    margin-bottom: 0.5rem;
-}}
-
-.company, .project-date {{
-    color: #666;
-    font-style: italic;
-    margin-bottom: 0.5rem;
-}}
-
-ul {{
-    margin-left: 1.5rem;
-}}
-
-li {{
-    margin-bottom: 0.3rem;
-}}
-
-a {{
-    color: {config.primary_color};
-    text-decoration: none;
-}}
-
-a:hover {{
-    text-decoration: underline;
-}}
-
-.contact-info p {{
-    margin-bottom: 0.5rem;
-}}
-
-footer {{
-    text-align: center;
-    padding: 2rem;
-    background: #f8f9fa;
-    border-top: 1px solid #dee2e6;
-    margin-top: 3rem;
-}}
-
-/* Responsive Design */
-@media (max-width: 768px) {{
-    main {{
-        padding: 1rem;
-    }}
-
-    header h1 {{
-        font-size: 2rem;
-    }}
-
-    section {{
-        padding: 1rem;
-    }}
-}}
-"""
-
-    def _generate_default_js(self, config: WebsiteConfig) -> str:
-        """Generate default JavaScript when theme JS is not found."""
-        header = f"// Default Portfolio JavaScript (theme: {config.theme})\n"
-        return (
-            header
-            + """
-// Default Portfolio JavaScript
-document.addEventListener('DOMContentLoaded', function() {
-    // Smooth scrolling for anchor links
-    const links = document.querySelectorAll('a[href^="#"]');
-
-    links.forEach(link => {
-        link.addEventListener('click', function(e) {
-            e.preventDefault();
-
-            const targetId = this.getAttribute('href');
-            const targetSection = document.querySelector(targetId);
-
-            if (targetSection) {
-                targetSection.scrollIntoView({
-                    behavior: 'smooth'
-                });
-            }
-        });
-    });
-
-    // Add fade-in animation to sections
-    const sections = document.querySelectorAll('section');
-    const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.style.opacity = '1';
-                entry.target.style.transform = 'translateY(0)';
-            }
-        });
-    });
-
-    sections.forEach(section => {
-        section.style.opacity = '0';
-        section.style.transform = 'translateY(20px)';
-        section.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
-        observer.observe(section);
-    });
-});
-"""
-        )

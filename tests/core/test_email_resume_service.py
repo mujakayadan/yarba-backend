@@ -10,7 +10,7 @@ from core.schemas.resend_schemas import ResendReceivedEmail
 from core.services.email_resume_service import EmailResumeService
 
 
-def _build_service(*, user_repository: AsyncMock | None = None) -> EmailResumeService:
+def _build_service() -> EmailResumeService:
     mock_resend = AsyncMock()
     mock_resend.get_received_email = AsyncMock(
         return_value=ResendReceivedEmail(
@@ -24,7 +24,6 @@ def _build_service(*, user_repository: AsyncMock | None = None) -> EmailResumeSe
         )
     )
     return EmailResumeService(
-        user_repository=user_repository or AsyncMock(),
         profile_service=AsyncMock(),
         portfolio_service=AsyncMock(),
         resume_service=AsyncMock(),
@@ -35,9 +34,7 @@ def _build_service(*, user_repository: AsyncMock | None = None) -> EmailResumeSe
 
 @pytest.mark.asyncio
 async def test_unknown_sender_gets_one_time_register_cta(beanie_db):
-    user_repo = AsyncMock()
-    user_repo.get_by_email_insensitive = AsyncMock(return_value=None)
-    service = _build_service(user_repository=user_repo)
+    service = _build_service()
 
     await service.process_inbound_email("email-1")
 
@@ -61,9 +58,7 @@ async def test_unknown_sender_gets_one_time_register_cta(beanie_db):
 async def test_repeat_unknown_sender_is_silent(beanie_db):
     await UnknownEmailSender(sender_email="stranger@example.com").insert()
 
-    user_repo = AsyncMock()
-    user_repo.get_by_email_insensitive = AsyncMock(return_value=None)
-    service = _build_service(user_repository=user_repo)
+    service = _build_service()
     mock_resend = service.resend_client
     mock_resend.get_received_email = AsyncMock(
         return_value=ResendReceivedEmail(
@@ -87,9 +82,7 @@ async def test_repeat_unknown_sender_is_silent(beanie_db):
 
 @pytest.mark.asyncio
 async def test_unknown_sender_skips_resume_generation(beanie_db):
-    user_repo = AsyncMock()
-    user_repo.get_by_email_insensitive = AsyncMock(return_value=None)
-    service = _build_service(user_repository=user_repo)
+    service = _build_service()
 
     await service.process_inbound_email("email-1")
 

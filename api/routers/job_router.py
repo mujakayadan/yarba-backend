@@ -5,8 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, HttpUrl
 
-from api.dependencies.auth import require_scopes
-from api.dependencies.services import get_job_service
+from api.deps import get_job_service, require_scopes
 from config.logging_config import get_logger
 from core.models.job_extractor import JobDetails
 from core.models.user import AuthenticatedUser
@@ -52,6 +51,8 @@ async def extract_job_details(
     except HTTPException as http_exc:
         # Re-raise HTTPException directly
         raise http_exc
+    except ValueError as val_exc:
+        raise HTTPException(status_code=400, detail=str(val_exc)) from val_exc
     except Exception as e:
         # Log the exception details for debugging
         logger.error(
@@ -60,4 +61,4 @@ async def extract_job_details(
         raise HTTPException(
             status_code=500,
             detail=f"An unexpected error occurred while processing the job extraction for URL {url}. {e}",
-        )
+        ) from e

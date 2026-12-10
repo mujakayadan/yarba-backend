@@ -1,0 +1,113 @@
+<% from "resume/_sections.tex.j2" import render_section with context %>
+\documentclass[letterpaper,11pt]{article}
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\usepackage{hyphenat}
+\usepackage{fontawesome5}
+\usepackage{seqsplit}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,textcomp}
+\usepackage{bookmark}
+\usepackage{xcolor}
+
+\definecolor{primarycolor}{RGB}{120, 24, 30}
+\definecolor{mutedcolor}{RGB}{75, 80, 88}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[R]{\small\color{mutedcolor}\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\addtolength{\oddsidemargin}{-0.45in}
+\addtolength{\evensidemargin}{-0.45in}
+\addtolength{\textwidth}{0.9in}
+\addtolength{\topmargin}{-.45in}
+\addtolength{\textheight}{0.9in}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+\setlength{\footskip}{14pt}
+
+\titleformat{\section}{
+  \vspace{-3pt}\color{primarycolor}\large\bfseries\scshape\raggedright
+}{}{0em}{}[\color{primarycolor}\titlerule[0.8pt] \vspace{-4pt}]
+
+\pdfgentounicode=1
+
+\newcommand{\resumeItem}[1]{\item\small{{#1 \vspace{-1pt}}}}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-1pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & \color{mutedcolor}#2 \\
+      \textit{\small#3} & \textit{\small\color{mutedcolor}#4} \\
+    \end{tabular*}\vspace{-6pt}
+}
+\newcommand{\resumeEducationHeading}[5]{
+  \vspace{-1pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{\color{primarycolor}#1} & \color{mutedcolor}#2 \\
+      \textit{\small#3} & \textit{\small\color{mutedcolor}#4} \\
+    \end{tabular*}\vspace{1pt} \\
+    \textit{\small#5} \\
+}
+\newcommand{\resumeProjectHeading}[2]{
+    \vspace{-1pt}\item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small\textbf{#1} & \color{mutedcolor}#2 \\
+    \end{tabular*}\vspace{-6pt}
+}
+\newcommand{\resumeSkillHeading}[2]{
+    \itemsep -0.4em
+    \parsep 0em
+    \item{\textbf{\small\color{primarycolor}#1 }}{\small#2}
+}
+\newcommand{\resumeAwardHeading}[2]{
+    \itemsep -0.4em
+    \parsep 0em
+    \small{\item{\textbf{\color{primarycolor}#1: }#2 }}
+}
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}\setlength{\leftskip}{-8pt}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-4pt}}
+
+\newcommand{\personalInformation}[7]{
+    \begin{flushleft}
+        \textbf{\LARGE \color{primarycolor}\scshape #1} \\ \vspace{4pt}
+        \small\color{mutedcolor}
+        \faAt \hspace{.5pt} \href{mailto:#3}{#3}
+        \hspace{8pt}$|$\hspace{8pt}
+        \faMobile \hspace{.5pt} \href{mobile:#2}{#2}
+        \hspace{8pt}$|$\hspace{8pt}
+        \faGlobe \hspace{.5pt} \href{#6}{Website}
+        \hspace{8pt}$|$\hspace{8pt}
+        \faLinkedin \hspace{.5pt} \href{#4}{LinkedIn}
+        \hspace{8pt}$|$\hspace{8pt}
+        \faGithub \hspace{.5pt} \href{#5}{GitHub}
+        \hspace{8pt}$|$\hspace{8pt}
+        \faMapMarker \hspace{.5pt} #7
+        \\[4pt]
+        {\color{primarycolor}\rule{\textwidth}{1pt}}
+    \end{flushleft}
+}
+\newcommand{\careerSummary}[1]{{#1}}
+
+\begin{document}
+<% for section in ["personal_information", "career_summary", "education", "publications", "awards", "projects", "work_experience", "skills", "certifications"] %>
+<< render_section(section) >>
+<% endfor %>
+\end{document}

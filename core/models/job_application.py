@@ -9,7 +9,19 @@ from pydantic import Field
 from core.models.document_config import BSON_DATETIME_ENCODERS
 
 APPLICATION_STATUSES = frozenset(
-    {"draft", "preview_ready", "submitted", "failed", "skipped"}
+    {
+        "draft",
+        "preview_ready",
+        "submitted",
+        "failed",
+        "skipped",
+        "saved",
+        "applied",
+        "interviewing",
+        "offer",
+        "rejected",
+        "withdrawn",
+    }
 )
 
 

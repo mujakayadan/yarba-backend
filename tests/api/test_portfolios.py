@@ -1,0 +1,133 @@
+"""API tests for portfolios endpoints."""
+
+from io import BytesIO
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import status
+from httpx import AsyncClient
+
+from api.deps import get_document_parser_service
+from api.main import app as fastapi_app
+from core.models.portfolio import Portfolio
+from core.models.profile import Profile
+from core.models.user import User
+from tests.factories import make_portfolio, make_profile, make_user
+
+
+@pytest.mark.asyncio
+async def test_get_my_portfolio_and_not_found(
+    async_client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_user: User,
+    test_profile: Profile,
+    test_portfolio: Portfolio,
+) -> None:
+    await test_portfolio.delete()
+    missing = await async_client.get("/api/v1/portfolios/", headers=auth_headers)
+    assert missing.status_code == status.HTTP_404_NOT_FOUND
+
+    portfolio = make_portfolio(user_id=test_user.id, profile_id=test_profile.id)
+    await portfolio.insert()
+
+    found = await async_client.get("/api/v1/portfolios/", headers=auth_headers)
+    assert found.status_code == status.HTTP_200_OK
+    assert found.json()["user_id"] == str(test_user.id)
+
+
+@pytest.mark.asyncio
+async def test_create_portfolio_blocks_foreign_profile_and_allows_own(
+    async_client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_profile: Profile,
+) -> None:
+    other = make_user(email="foreign@example.com", username="foreignuser")
+    await other.insert()
+    other_profile = make_profile(user_id=other.id)
+    await other_profile.insert()
+
+    forbidden = await async_client.post(
+        "/api/v1/portfolios/",
+        json={"profile_id": str(other_profile.id)},
+        headers=auth_headers,
+    )
+    assert forbidden.status_code == status.HTTP_403_FORBIDDEN
+
+    created = await async_client.post(
+        "/api/v1/portfolios/",
+        json={"profile_id": str(test_profile.id), "skills": []},
+        headers=auth_headers,
+    )
+    assert created.status_code == status.HTTP_201_CREATED
+    assert created.json()["profile_id"] == str(test_profile.id)
+
+
+@pytest.mark.asyncio
+async def test_portfolio_crud_sections_and_ownership(
+    async_client: AsyncClient,
+    auth_headers: dict[str, str],
+    test_portfolio: Portfolio,
+    test_profile: Profile,
+) -> None:
+    fetched = await async_client.get(
+        f"/api/v1/portfolios/{test_portfolio.id}", headers=auth_headers
+    )
+    assert fetched.status_code == status.HTTP_200_OK
+
+    by_profile = await async_client.get(
+        f"/api/v1/portfolios/by-profile/{test_profile.id}", headers=auth_headers
+    )
+    assert by_profile.status_code == status.HTTP_200_OK
+
+    skills_resp = await async_client.patch(
+        f"/api/v1/portfolios/{test_portfolio.id}/skills",
+        json=[{"category": "Backend", "skills": ["Python", "FastAPI"]}],
+        headers=auth_headers,
+    )
+    assert skills_resp.status_code == status.HTTP_200_OK
+    assert skills_resp.json()["skills"][0]["category"] == "Backend"
+
+    other = make_user(email="stranger@example.com", username="strangeruser")
+    await other.insert()
+    stranger_portfolio = make_portfolio(user_id=other.id, profile_id=test_profile.id)
+    await stranger_portfolio.insert()
+
+    denied = await async_client.get(
+        f"/api/v1/portfolios/{stranger_portfolio.id}", headers=auth_headers
+    )
+    assert denied.status_code == status.HTTP_403_FORBIDDEN
+
+    deleted = await async_client.delete(
+        f"/api/v1/portfolios/{test_portfolio.id}", headers=auth_headers
+    )
+    assert deleted.status_code == status.HTTP_204_NO_CONTENT
+
+
+@pytest.mark.asyncio
+async def test_parse_portfolio_document_validates_and_parses(
+    async_client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    invalid = await async_client.post(
+        "/api/v1/portfolios/parse-document",
+        headers=auth_headers,
+        files={"file": ("bad.txt", BytesIO(b"not a pdf"), "text/plain")},
+    )
+    assert invalid.status_code in {
+        status.HTTP_400_BAD_REQUEST,
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+    }
+
+    mock_parser = AsyncMock()
+    mock_parser.parse_to_portfolio_data = AsyncMock(
+        return_value={"skills": [{"category": "Langs", "skills": ["Python"]}]}
+    )
+    fastapi_app.dependency_overrides[get_document_parser_service] = lambda: mock_parser
+
+    parsed = await async_client.post(
+        "/api/v1/portfolios/parse-document",
+        headers=auth_headers,
+        files={"file": ("resume.pdf", BytesIO(b"%PDF-1.4 sample"), "application/pdf")},
+    )
+    assert parsed.status_code == status.HTTP_200_OK
+    assert parsed.json()["skills"][0]["category"] == "Langs"

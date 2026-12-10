@@ -4,26 +4,11 @@ This module provides functions for initializing the database connection
 and setting up the database for the application.
 """
 
-from pathlib import Path
-
-# Load environment variables from .env files
-try:
-    from dotenv import load_dotenv
-
-    # Load environment variables from .env.local first, then fallback to others
-    for env_file in [".env.local", ".env.production", ".env"]:
-        if Path(env_file).exists():
-            load_dotenv(dotenv_path=env_file)
-            break
-except ImportError:
-    # dotenv is optional, so handle the case where it's not installed
-    pass
-
 from beanie import init_beanie
 from pymongo import AsyncMongoClient
 
 from config.logging_config import get_logger
-from config.settings import Settings
+from config.settings import settings
 from core.database.types import AsyncMongoClientType
 from core.models.agent_access_token import AgentAccessToken
 from core.models.auth_action_token import AuthActionToken
@@ -44,10 +29,9 @@ from core.models.resume import Resume
 from core.models.safety import AbuseReport, ModerationAuditEvent
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
-from utils.text import sanitize_mongodb_uri
+from core.utils.text import sanitize_mongodb_uri
 
 logger = get_logger(__name__)
-settings = Settings()
 
 
 async def init_db() -> AsyncMongoClientType | None:

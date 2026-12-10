@@ -1,0 +1,100 @@
+<% macro render_section(name) %>
+<% if name == "personal_information" and personal_information %>
+\personalInformation{<< personal_information.full_name | latex >>}{<< personal_information.phone | latex >>}{<< personal_information.email | latex >>}{<< personal_information.linkedin | latex >>}{<< personal_information.github | latex >>}{<< personal_information.website | latex >>}{<< personal_information.address | latex >>}
+
+<% elif name == "career_summary" and career_summary %>
+\section{Career Summary}
+\careerSummary{<< career_summary.raw_text | latex >>}
+
+<% elif name == "skills" and skills %>
+\section{Skills}
+\resumeSubHeadingListStart
+<% if skills.raw_text %>
+<< skills.raw_text | latex >>
+<% else %>
+<% for cat in skills.categories %>
+\resumeSkillHeading{<< cat.category | latex >>}{<< cat.items | latex >>}
+<% endfor %>
+<% endif %>
+\resumeSubHeadingListEnd
+
+<% elif name == "work_experience" and work_experience %>
+\section{Work Experience}
+\vspace{3pt}
+\resumeSubHeadingListStart
+<% for entry in work_experience %>
+\resumeSubheading
+    {<< entry.job_title | latex >>}{<< entry.time | latex >>}
+    {<< entry.company | latex >>}{<< entry.location | latex >>}
+    \resumeItemListStart
+<% for resp in entry.responsibilities %>
+\resumeItem{<< resp | latex >>}
+<% endfor %>
+    \resumeItemListEnd
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% elif name == "education" and education %>
+\section{Education}
+\vspace{3pt}
+\resumeSubHeadingListStart
+<% for edu in education %>
+\resumeEducationHeading
+{<< edu.university | latex >>}
+{<< edu.location | latex >>}
+{<< edu.degree | latex >>}
+{<< edu.time | latex >>}
+{<< edu.key_courses | latex >>}
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% elif name == "projects" and projects %>
+\section{Projects}
+\resumeSubHeadingListStart
+<% for proj in projects %>
+\resumeProjectHeading
+<% if proj.link %>
+{\href{<< proj.link | latex >>}{<< proj.name | latex >><% if proj.technologies %> \textit{<< proj.technologies | latex >>}<% endif %> \textit{\small \underline{[link]}}}}
+<% else %>
+{<< proj.name | latex >><% if proj.technologies %> \textit{<< proj.technologies | latex >>}<% endif %>}
+<% endif %>
+{<< proj.date | latex >>}
+\resumeItemListStart
+<% for bullet in proj.bullet_points %>
+\resumeItem{<< bullet | latex >>}
+<% endfor %>
+\resumeItemListEnd
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% elif name == "awards" and awards %>
+\section{Awards \& Achievements}
+\resumeSubHeadingListStart
+<% for award in awards %>
+\resumeAwardHeading{<< award.name | latex >>}{<< award.explanation | latex >>}
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% elif name == "publications" and publications %>
+\section{Publications}
+\vspace{3pt}
+\resumeSubHeadingListStart
+<% for pub in publications %>
+\resumeProjectHeading
+{\textbf{<< pub.name | latex >>}}{<< pub.time | latex >>}
+\resumeItem{\href{<< pub.link | latex >>}{\color{blue}<< pub.publisher | latex >>}}
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% elif name == "certifications" and certifications %>
+\section{Certifications}
+\resumeSubHeadingListStart
+<% for cert in certifications %>
+\resumeProjectHeading
+{<< cert.name | latex >>}{<< cert.date | latex >>}
+\resumeItem{<< cert.issuer | latex >>}
+<% endfor %>
+\resumeSubHeadingListEnd
+
+<% endif %>
+<% endmacro %>

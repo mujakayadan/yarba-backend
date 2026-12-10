@@ -1,6 +1,6 @@
 """Tests for API dependencies."""
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from jwt.exceptions import PyJWTError as JWTError
 
 from api.middleware.auth import get_current_user, verify_token
+from core.models.user import User
 from tests.factories import make_user
 
 
@@ -45,30 +46,24 @@ def test_verify_token_invalid_token():
 
 
 @pytest.mark.asyncio
-async def test_get_current_user_not_found():
+async def test_get_current_user_not_found(monkeypatch):
     token_payload = {"token_type": "jwt", "sub": "missing@example.com"}
-
-    class MockUserRepo:
-        async def get_by_email(self, _email):
-            return None
+    monkeypatch.setattr(User, "find_one", AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as excinfo:
-        await get_current_user(token_payload, MockUserRepo())
+        await get_current_user(token_payload)
 
     assert excinfo.value.status_code == status.HTTP_401_UNAUTHORIZED
     assert "User not found" in excinfo.value.detail
 
 
 @pytest.mark.asyncio
-async def test_get_current_user_success():
+async def test_get_current_user_success(monkeypatch):
     token_payload = {"token_type": "jwt", "sub": "test@example.com"}
     mock_user = make_user()
+    monkeypatch.setattr(User, "find_one", AsyncMock(return_value=mock_user))
 
-    class MockUserRepo:
-        async def get_by_email(self, _email):
-            return mock_user
-
-    user = await get_current_user(token_payload, MockUserRepo())
+    user = await get_current_user(token_payload)
 
     assert user == mock_user
     assert user.email == "test@example.com"

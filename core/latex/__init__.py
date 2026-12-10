@@ -1,31 +1,20 @@
-"""LaTeX module for resume and cover letter generation.
+"""LaTeX rendering and compilation utilities."""
 
-This module provides the core LaTeX functionality for the application,
-including compilers, processors, and utilities for LaTeX document generation.
-"""
-
-from .base import LatexCompiler
-from .compilers import CoverLetterCompiler, ResumeCompiler
-from .processors import SectionProcessor, get_processor_for_section
-from .utils import (
-    PlaceholderManager,
-    escape_latex,
-    escape_latex_brackets,
-    sanitize_latex,
-    sanitize_latex_paragraph,
-    strip_latex_commands,
+from core.latex.renderer import (
+    compile_tex,
+    list_cover_letter_templates,
+    list_resume_templates,
+    render_cover_letter_tex,
+    render_resume_tex,
 )
+from core.latex.utils.safety import escape_latex, sanitize_latex
 
 __all__ = [
-    "LatexCompiler",
-    "ResumeCompiler",
-    "CoverLetterCompiler",
-    "SectionProcessor",
-    "get_processor_for_section",
-    "PlaceholderManager",
+    "compile_tex",
     "escape_latex",
-    "escape_latex_brackets",
+    "list_cover_letter_templates",
+    "list_resume_templates",
+    "render_cover_letter_tex",
+    "render_resume_tex",
     "sanitize_latex",
-    "sanitize_latex_paragraph",
-    "strip_latex_commands",
 ]

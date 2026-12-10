@@ -2,17 +2,26 @@
 
 ## Stack
 
-- Python 3.12, FastAPI, Beanie/MongoDB, uv, Ruff, mypy, pytest
+- Python 3.13, FastAPI, Beanie/MongoDB, uv, Ruff, ty, pytest
+
+## Local Services
+
+Start isolated local MongoDB 7 (`localhost:27017`) and Mailpit (`localhost:1025` SMTP, `http://localhost:8025` web UI):
+
+```bash
+docker compose up -d
+```
 
 ## Commands
 
 ```bash
-uv sync
+uv sync --locked
 uv run pre-commit install
 uv run ruff check . && uv run ruff format .
 uv run vulture
-uv run mypy
+uv run ty check
 uv run pytest
+uv run python scripts/export_openapi.py --check
 uv run uvicorn api.main:app --reload --reload-dir api --reload-dir config --reload-dir core --reload-dir utils
 ```
 
@@ -30,7 +39,7 @@ uv run python scripts/apply.py --url "https://example.com/jobs/123"
 uv run python scripts/apply.py --url "..." --submit   # actually submit (use with care)
 ```
 
-The CLI uses `JobExtractor` locally (Crawl4AI is only a **fallback for scraping job descriptions**), then calls `prepare` on the API. A Playwright + LLM agent drives apply; CAPTCHA and email/SMS verification pause for human input (`need_human`). Store a careers-site password under **Profile → Application Settings**; PATs need `applications:credentials:read`. Flags: `--manual-wait`, `--keep-open`, `--submit`. Browser session: `%USERPROFILE%\\.yarba\\apply-browser`.
+The CLI uses `JobExtractor` locally, then calls `prepare` on the API. A Playwright + LLM agent drives apply; CAPTCHA and email/SMS verification pause for human input (`need_human`). Store a careers-site password under **Profile → Application Settings**; PATs need `applications:credentials:read`. Flags: `--manual-wait`, `--keep-open`, `--submit`. Browser session: `%USERPROFILE%\\.yarba\\apply-browser`.
 
 Or pass the token inline (avoids persisting it in the shell session):
 
@@ -61,6 +70,7 @@ Fill **Profile → Application Settings** before running so eligibility answers 
 | Script | Purpose |
 |--------|---------|
 | `run_migrations.py` | Database migrations (also used in CI and DigitalOcean pre-deploy) |
+| `export_openapi.py` | Export `openapi.json` from the FastAPI app or verify it matches with `--check` |
 | `process_data_retention.py` | Process due account deletions and expire export archives (DigitalOcean scheduled job `data-retention`, daily 07:00 UTC) |
 | `apply.py` | Browser auto-apply CLI (see **Apply CLI** above) |
 | `create_portfolio_site_token.py` | Issue a read-only token for an external portfolio SPA |

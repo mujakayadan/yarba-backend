@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import boto3
@@ -45,12 +45,12 @@ class AWSDeploymentService:
             )
         except NoCredentialsError:
             self.logger.error("AWS credentials not found")
-            raise DeploymentException("AWS credentials not configured")
+            raise DeploymentException("AWS credentials not configured") from None
         except Exception as e:
             self.logger.error(f"Failed to initialize AWS S3/CloudFront clients: {e}")
             raise DeploymentException(
                 f"Failed to initialize AWS S3/CloudFront clients: {e}"
-            )
+            ) from e
 
     async def deploy_website(
         self,
@@ -79,6 +79,25 @@ class AWSDeploymentService:
             f"Deploying website for {subdomain} to S3: s3://{self.main_bucket_name}/{s3_portfolio_prefix}"
             f" (clean_deploy={clean_deploy})"
         )
+
+        if (
+            settings.app_env in {"local", "test"}
+            and os.getenv("ALLOW_PROD_ACCESS") != "1"
+        ):
+            domain_name = os.getenv("VERCEL_DOMAIN_NAME", "yarba.app")
+            website_url = f"https://{subdomain}.{domain_name}"
+            self.logger.info(
+                "[DRY-RUN] Skipping S3/CloudFront deploy for %s (app_env=%s)",
+                subdomain,
+                settings.app_env,
+            )
+            return {
+                "website_url": website_url,
+                "bucket_name": self.main_bucket_name,
+                "s3_path": s3_portfolio_prefix,
+                "distribution_id": settings.storage.cloudfront_distribution_id or "",
+                "cloudfront_domain": settings.storage.cloudfront_domain or "",
+            }
 
         if not settings.storage.cloudfront_distribution_id:
             self.logger.error(
@@ -122,11 +141,13 @@ class AWSDeploymentService:
                 "website_url": website_url,
                 "bucket_name": self.main_bucket_name,
                 "s3_path": s3_portfolio_prefix,
+                "distribution_id": settings.storage.cloudfront_distribution_id or "",
+                "cloudfront_domain": settings.storage.cloudfront_domain or "",
             }
 
         except Exception as e:
             self.logger.error(f"Deployment for {subdomain} failed: {e}")
-            raise DeploymentException(f"Deployment failed for {subdomain}: {e}")
+            raise DeploymentException(f"Deployment failed for {subdomain}: {e}") from e
 
     async def delete_website(self, subdomain: str) -> bool:
         """Delete S3 objects for a portfolio and invalidate CloudFront cache.
@@ -136,6 +157,17 @@ class AWSDeploymentService:
         self.logger.info(
             f"Deleting S3 objects for {subdomain} from: s3://{self.main_bucket_name}/{s3_portfolio_prefix}"
         )
+
+        if (
+            settings.app_env in {"local", "test"}
+            and os.getenv("ALLOW_PROD_ACCESS") != "1"
+        ):
+            self.logger.info(
+                "[DRY-RUN] Skipping S3/CloudFront delete for %s (app_env=%s)",
+                subdomain,
+                settings.app_env,
+            )
+            return True
 
         try:
             await self._delete_s3_objects_with_prefix(
@@ -165,6 +197,17 @@ class AWSDeploymentService:
 
     async def deploy_suspension_page(self, subdomain: str) -> None:
         """Replace a suspended site with a non-indexable safety notice."""
+        if (
+            settings.app_env in {"local", "test"}
+            and os.getenv("ALLOW_PROD_ACCESS") != "1"
+        ):
+            self.logger.info(
+                "[DRY-RUN] Skipping suspension page deploy for %s (app_env=%s)",
+                subdomain,
+                settings.app_env,
+            )
+            return
+
         prefix = f"portfolios/{subdomain}"
         await self._delete_s3_objects_with_prefix(self.main_bucket_name, prefix)
         await self._upload_files_to_s3(
@@ -235,7 +278,9 @@ class AWSDeploymentService:
                 )
             except ClientError as e:
                 self.logger.error(f"S3 upload failed for {file_path}: {e}")
-                raise DeploymentException(f"S3 upload failed for {file_path}: {e}")
+                raise DeploymentException(
+                    f"S3 upload failed for {file_path}: {e}"
+                ) from e
 
     def _get_content_type(self, file_path: str) -> str:
         """Get appropriate content type for file."""
@@ -271,35 +316,45 @@ class AWSDeploymentService:
         self, bucket_name: str, prefix: str
     ) -> None:
         """Delete all S3 objects with a given prefix from the bucket."""
+        normalized_prefix = f"{prefix.strip('/')}/"
+        if normalized_prefix == "/":
+            raise DeploymentException("Refusing to delete S3 objects with empty prefix")
+
         try:
-            objects_to_delete = []
-            paginator = self.s3_client.get_paginator("list_objects_v2")
-            for page in paginator.paginate(
-                Bucket=bucket_name, Prefix=prefix.strip("/")
-            ):
-                if "Contents" in page:
-                    for obj in page["Contents"]:
+
+            def _list_and_delete() -> int:
+                objects_to_delete: list[dict[str, str]] = []
+                paginator = self.s3_client.get_paginator("list_objects_v2")
+                for page in paginator.paginate(
+                    Bucket=bucket_name, Prefix=normalized_prefix
+                ):
+                    for obj in page.get("Contents", []):
                         objects_to_delete.append({"Key": obj["Key"]})
 
-            if objects_to_delete:
-                self.s3_client.delete_objects(
-                    Bucket=bucket_name,
-                    Delete={"Objects": objects_to_delete, "Quiet": True},
-                )
+                for idx in range(0, len(objects_to_delete), 1000):
+                    batch = objects_to_delete[idx : idx + 1000]
+                    self.s3_client.delete_objects(
+                        Bucket=bucket_name,
+                        Delete={"Objects": batch, "Quiet": True},
+                    )
+                return len(objects_to_delete)
+
+            deleted_count = await asyncio.to_thread(_list_and_delete)
+            if deleted_count:
                 self.logger.info(
-                    f"{len(objects_to_delete)} S3 objects deleted with prefix '{prefix}' from bucket '{bucket_name}'."
+                    f"{deleted_count} S3 objects deleted with prefix '{normalized_prefix}' from bucket '{bucket_name}'."
                 )
             else:
                 self.logger.info(
-                    f"No S3 objects found with prefix '{prefix}' in bucket '{bucket_name}' to delete."
+                    f"No S3 objects found with prefix '{normalized_prefix}' in bucket '{bucket_name}' to delete."
                 )
         except ClientError as e:
             self.logger.error(
-                f"Failed to delete S3 objects with prefix '{prefix}' from {bucket_name}: {e}"
+                f"Failed to delete S3 objects with prefix '{normalized_prefix}' from {bucket_name}: {e}"
             )
             raise DeploymentException(
-                f"S3 object deletion failed for prefix '{prefix}': {e}"
-            )
+                f"S3 object deletion failed for prefix '{normalized_prefix}': {e}"
+            ) from e
 
     async def _create_cloudfront_invalidation(
         self, distribution_id: str, items: list[str]
@@ -316,7 +371,7 @@ class AWSDeploymentService:
             self.logger.warning("No items for CloudFront invalidation. Skipping.")
             return
 
-        caller_reference = f"invalidation-{distribution_id}-{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
+        caller_reference = f"invalidation-{distribution_id}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
 
         formatted_items = [
             item if item.startswith("/") else f"/{item}" for item in items
@@ -341,4 +396,6 @@ class AWSDeploymentService:
             self.logger.error(
                 f"CloudFront invalidation failed for {distribution_id}: {e}"
             )
-            raise DeploymentException(f"CloudFront invalidation creation failed: {e}")
+            raise DeploymentException(
+                f"CloudFront invalidation creation failed: {e}"
+            ) from e

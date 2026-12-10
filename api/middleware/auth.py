@@ -10,12 +10,10 @@ from jwt.exceptions import ExpiredSignatureError
 from jwt.exceptions import PyJWTError as JWTError
 
 from config import get_logger, settings
-from core.database.factory import get_user_repository
-from core.models.user import AuthenticatedUser
-from core.repositories.agent_access_token_repository import AgentAccessTokenRepository
-from core.repositories.user_repository import UserRepository
-from core.utils.agent_access_token import TOKEN_PREFIX
-from core.utils.object_id import require_object_id
+from core.models.agent_access_token import AgentAccessToken
+from core.models.user import AuthenticatedUser, User
+from core.utils.object_id import coerce_object_id, require_object_id
+from core.utils.tokens import AGENT_TOKEN_PREFIX, hash_token
 
 logger = get_logger(__name__)
 security = HTTPBearer(auto_error=False)
@@ -47,9 +45,10 @@ async def verify_token(
 
     token = credentials.credentials
 
-    if token.startswith(TOKEN_PREFIX):
-        repo = AgentAccessTokenRepository()
-        record = await repo.get_active_by_raw_token(token)
+    if token.startswith(AGENT_TOKEN_PREFIX):
+        record = await AgentAccessToken.find_one(
+            {"token_hash": hash_token(token), "is_active": True}
+        )
         if record is None:
             logger.warning(f"Invalid agent token used for {request.url.path}")
             raise HTTPException(
@@ -68,7 +67,12 @@ async def verify_token(
                     detail="Expired agent token",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-        await repo.touch_last_used(require_object_id(record.id))
+        record_doc = await AgentAccessToken.get(require_object_id(record.id))
+        if record_doc is not None:
+            now = datetime.now(UTC)
+            record_doc.last_used_at = now
+            record_doc.updated_at = now
+            await record_doc.save()
         request.state.auth_token_type = "pat"
         request.state.auth_scopes = record.scopes
         logger.debug(f"Agent token verified for user {record.user_id}")
@@ -84,6 +88,25 @@ async def verify_token(
             settings.auth.jwt_secret_key.get_secret_value(),
             algorithms=[settings.auth.jwt_algorithm],
         )
+        if "purpose" in payload:
+            logger.warning(
+                f"Rejected purpose-scoped JWT on bearer auth route {request.url.path}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        token_typ = payload.get("typ")
+        if token_typ is not None and token_typ != "access":
+            logger.warning(
+                f"Rejected non-access JWT typ={token_typ!r} on {request.url.path}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         payload["token_type"] = "jwt"
         request.state.auth_token_type = "jwt"
         request.state.auth_scopes = None
@@ -95,25 +118,13 @@ async def verify_token(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from jwt_error
 
 
 async def get_current_user(
     payload: dict = Depends(verify_token),
-    user_repo: UserRepository = Depends(get_user_repository),
 ) -> AuthenticatedUser:
-    """Get the current authenticated user.
-
-    Args:
-        payload: JWT or agent-token payload
-        user_repo: User repository
-
-    Returns:
-        User: Current authenticated user
-
-    Raises:
-        HTTPException: If user not found or inactive
-    """
+    """Get the current authenticated user."""
     token_type = payload.get("token_type", "jwt")
 
     if token_type == "pat":
@@ -124,7 +135,7 @@ async def get_current_user(
                 detail="Invalid agent token payload",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        user = await user_repo.get_by_id(user_id)
+        user = await User.find_one({"_id": coerce_object_id(user_id)})
         if user is None or not user.is_active:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -142,12 +153,12 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = await user_repo.get_by_email(email)
-    if user is None:
-        logger.warning(f"User with email {email} not found")
+    user = await User.find_one({"email": email})
+    if user is None or not user.is_active:
+        logger.warning(f"User with email {email} not found or inactive")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            detail="User not found or inactive",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

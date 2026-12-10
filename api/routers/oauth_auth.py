@@ -5,6 +5,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from fastapi.responses import JSONResponse
 
+from api.deps import (
+    get_native_auth_service,
+    get_oauth_id_token_verifier,
+    get_oauth_nonce_service,
+)
 from api.routers.password_auth import (
     _response_payload,
     _set_refresh_cookie,
@@ -19,11 +24,6 @@ from config.logging_config import get_logger
 from config.settings import settings
 from core.auth.oauth import OAuthIdTokenVerifier, OAuthVerificationException
 from core.auth.types import IdentityProvider
-from core.database.factory import (
-    get_native_auth_service,
-    get_oauth_id_token_verifier,
-    get_oauth_nonce_service,
-)
 from core.exceptions.base import AppException
 from core.services.native_auth_service import NativeAuthService
 from core.services.oauth_nonce_service import (

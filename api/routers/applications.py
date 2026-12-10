@@ -1,18 +1,19 @@
 """Job application tracking and autofill API."""
 
-from typing import Annotated
+from typing import Annotated, cast
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from api.dependencies.auth import require_scopes
-from api.dependencies.services import (
+from api.deps import (
     get_application_profile_service,
     get_job_application_service,
+    parse_object_id,
+    require_scopes,
 )
 from api.schemas.application import (
     ApplicationPrepareRequest,
     ApplicationPrepareResponse,
+    ApplicationStatus,
     JobApplicationCreate,
     JobApplicationResponse,
     JobApplicationUpdate,
@@ -40,6 +41,9 @@ def _scopes_from_request(request: Request) -> set[str] | None:
 
 
 def _to_response(record: JobApplication) -> JobApplicationResponse:
+    raw_notes = (
+        record.metadata.get("notes") if isinstance(record.metadata, dict) else None
+    )
     return JobApplicationResponse(
         id=str(record.id),
         job_url=record.job_url,
@@ -48,9 +52,10 @@ def _to_response(record: JobApplication) -> JobApplicationResponse:
         platform=record.platform,
         resume_id=str(record.resume_id) if record.resume_id else None,
         cover_letter_id=str(record.cover_letter_id) if record.cover_letter_id else None,
-        status=record.status,
+        status=cast(ApplicationStatus, record.status),
         submitted_at=record.submitted_at,
         error_message=record.error_message,
+        notes=raw_notes if isinstance(raw_notes, str) else None,
         metadata=record.metadata,
         created_at=record.created_at,
         updated_at=record.updated_at,
@@ -84,8 +89,8 @@ async def get_application_profile(
     try:
         return await profile_service.build(
             user_id=require_object_id(current_user.id),
-            resume_id=PydanticObjectId(resume_id),
-            cover_letter_id=PydanticObjectId(cover_letter_id)
+            resume_id=parse_object_id(resume_id, "resume_id"),
+            cover_letter_id=parse_object_id(cover_letter_id, "cover_letter_id")
             if cover_letter_id
             else None,
             job_url=job_url,
@@ -163,13 +168,20 @@ async def create_application(
             job_url=body.job_url,
             company_name=body.company_name,
             job_title=body.job_title,
-            resume_id=PydanticObjectId(body.resume_id) if body.resume_id else None,
-            cover_letter_id=PydanticObjectId(body.cover_letter_id)
+            resume_id=parse_object_id(body.resume_id, "resume_id")
+            if body.resume_id
+            else None,
+            cover_letter_id=parse_object_id(body.cover_letter_id, "cover_letter_id")
             if body.cover_letter_id
             else None,
             status=body.status,
+            notes=body.notes,
             metadata=body.metadata,
         )
+    except NotFoundException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
@@ -209,7 +221,8 @@ async def get_application(
 ) -> JobApplicationResponse:
     try:
         record = await application_service.get(
-            PydanticObjectId(application_id), require_object_id(current_user.id)
+            parse_object_id(application_id, "application_id"),
+            require_object_id(current_user.id),
         )
     except NotFoundException as exc:
         raise HTTPException(
@@ -227,13 +240,24 @@ async def update_application(
     ],
     application_service: JobApplicationService = Depends(get_job_application_service),
 ) -> JobApplicationResponse:
+    updates = body.model_dump(exclude_unset=True)
+    if "resume_id" in updates:
+        updates["resume_id"] = (
+            parse_object_id(updates["resume_id"], "resume_id")
+            if updates["resume_id"]
+            else None
+        )
+    if "cover_letter_id" in updates:
+        updates["cover_letter_id"] = (
+            parse_object_id(updates["cover_letter_id"], "cover_letter_id")
+            if updates["cover_letter_id"]
+            else None
+        )
     try:
-        record = await application_service.update_status(
-            PydanticObjectId(application_id),
+        record = await application_service.update(
+            parse_object_id(application_id, "application_id"),
             require_object_id(current_user.id),
-            status=body.status,
-            error_message=body.error_message,
-            metadata=body.metadata,
+            updates=updates,
         )
     except NotFoundException as exc:
         raise HTTPException(
