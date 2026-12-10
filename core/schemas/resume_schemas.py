@@ -166,6 +166,28 @@ class AwardSchema(BaseModel):
     )
 
 
+class MatchAnalysis(BaseModel):
+    """ATS match score and missing-skills analysis against the target job description."""
+
+    score: int = Field(
+        ..., ge=0, le=100, description="Estimated ATS match score from 0 to 100"
+    )
+    matched_keywords: list[str] = Field(
+        default_factory=list,
+        description="Job description keywords and skills present in the candidate's tailored resume",
+    )
+    missing_skills: list[str] = Field(
+        default_factory=list,
+        description="Required or preferred skills from the job description missing from the candidate's portfolio",
+    )
+    tailoring_notes: list[str] = Field(
+        default_factory=list,
+        description="Actionable notes explaining tailoring decisions or key skill gaps",
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ResumeOutputSchema(BaseModel):
     """Defines the overall structure for the generated resume JSON output."""
 
@@ -190,6 +212,10 @@ class ResumeOutputSchema(BaseModel):
     )
     awards: list[AwardSchema] = Field(
         ..., description="List of relevant awards and honors"
+    )
+    match_analysis: MatchAnalysis | None = Field(
+        default=None,
+        description="ATS match score and missing-skills diff against the target job description",
     )
 
     model_config = ConfigDict(extra="forbid")

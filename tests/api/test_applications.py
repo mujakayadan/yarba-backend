@@ -2,13 +2,16 @@
 
 import jwt
 import pytest
+from beanie import PydanticObjectId
 from fastapi import status
 from httpx import AsyncClient
 
+from api.main import app as fastapi_app
+from api.middleware.auth import get_current_active_user, get_current_user
 from config.settings import settings
 from core.models.profile import Profile
 from core.schemas.application_preferences import DemographicConsent
-from tests.factories import make_resume
+from tests.factories import make_cover_letter, make_resume
 
 
 def _jwt_for_user(user) -> str:
@@ -169,3 +172,125 @@ async def test_create_application_log(
     body = resp.json()
     assert body["status"] == "draft"
     assert body["platform"] == "boards.greenhouse.io"
+
+
+@pytest.mark.asyncio
+async def test_manual_application_tracking_jwt_and_patch(
+    beanie_db,
+    async_client: AsyncClient,
+    test_user,
+    test_resume,
+    test_cover_letter,
+):
+    """Regular web JWT users can log and update applications across manual tracking statuses."""
+    fastapi_app.dependency_overrides.pop(get_current_user, None)
+    fastapi_app.dependency_overrides.pop(get_current_active_user, None)
+    token = _jwt_for_user(test_user)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    create_resp = await async_client.post(
+        "/api/v1/applications",
+        headers=headers,
+        json={
+            "job_url": "https://jobs.lever.co/acme/123",
+            "company_name": "Acme",
+            "job_title": "Backend Engineer",
+            "resume_id": str(test_resume.id),
+            "cover_letter_id": str(test_cover_letter.id),
+            "status": "saved",
+            "notes": "Referral from Alice",
+        },
+    )
+    assert create_resp.status_code == status.HTTP_201_CREATED, create_resp.text
+    created = create_resp.json()
+    app_id = created["id"]
+    assert created["status"] == "saved"
+    assert created["notes"] == "Referral from Alice"
+    assert created["platform"] == "jobs.lever.co"
+    assert created["cover_letter_id"] == str(test_cover_letter.id)
+
+    for manual_status in ("applied", "interviewing", "offer", "rejected", "withdrawn"):
+        patch_resp = await async_client.patch(
+            f"/api/v1/applications/{app_id}",
+            headers=headers,
+            json={"status": manual_status},
+        )
+        assert patch_resp.status_code == status.HTTP_200_OK, patch_resp.text
+        assert patch_resp.json()["status"] == manual_status
+
+    detail_patch = await async_client.patch(
+        f"/api/v1/applications/{app_id}",
+        headers=headers,
+        json={
+            "company_name": "Acme Corp",
+            "job_title": "Senior Backend Engineer",
+            "job_url": "https://www.greenhouse.io/jobs/999",
+            "notes": "Final round scheduled",
+            "metadata": {"source": "manual_web"},
+        },
+    )
+    assert detail_patch.status_code == status.HTTP_200_OK, detail_patch.text
+    updated = detail_patch.json()
+    assert updated["company_name"] == "Acme Corp"
+    assert updated["job_title"] == "Senior Backend Engineer"
+    assert updated["platform"] == "greenhouse.io"
+    assert updated["notes"] == "Final round scheduled"
+    assert updated["metadata"]["source"] == "manual_web"
+    assert updated["status"] == "withdrawn"
+
+
+@pytest.mark.asyncio
+async def test_application_ownership_check_for_resume_and_cover_letter(
+    beanie_db,
+    async_client: AsyncClient,
+    test_user,
+    test_resume,
+):
+    """Creating or updating an application with another user's resume or cover letter returns 404."""
+    other_user_id = PydanticObjectId()
+    foreign_resume = make_resume(
+        user_id=other_user_id,
+        profile_id=PydanticObjectId(),
+        portfolio_id=PydanticObjectId(),
+    )
+    await foreign_resume.insert()
+
+    foreign_cover_letter = make_cover_letter(
+        user_id=other_user_id,
+        resume_id=foreign_resume.id,
+    )
+    await foreign_cover_letter.insert()
+
+    bad_resume_resp = await async_client.post(
+        "/api/v1/applications",
+        json={
+            "company_name": "Acme",
+            "resume_id": str(foreign_resume.id),
+            "status": "saved",
+        },
+    )
+    assert bad_resume_resp.status_code == status.HTTP_404_NOT_FOUND
+
+    bad_cl_resp = await async_client.post(
+        "/api/v1/applications",
+        json={
+            "company_name": "Acme",
+            "resume_id": str(test_resume.id),
+            "cover_letter_id": str(foreign_cover_letter.id),
+            "status": "saved",
+        },
+    )
+    assert bad_cl_resp.status_code == status.HTTP_404_NOT_FOUND
+
+    create_ok = await async_client.post(
+        "/api/v1/applications",
+        json={"company_name": "Acme", "status": "saved"},
+    )
+    assert create_ok.status_code == status.HTTP_201_CREATED
+    app_id = create_ok.json()["id"]
+
+    patch_bad_resume = await async_client.patch(
+        f"/api/v1/applications/{app_id}",
+        json={"resume_id": str(foreign_resume.id)},
+    )
+    assert patch_bad_resume.status_code == status.HTTP_404_NOT_FOUND

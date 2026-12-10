@@ -1,5 +1,6 @@
 """Resume service for resume management and generation."""
 
+import copy
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -11,10 +12,10 @@ from core.schemas.resume_schemas import ResumeFilter as ApiResumeFilter
 from core.schemas.resume_schemas import ResumeSelectionItem, SortOptions
 
 from ..exceptions.base import NotFoundException
-from ..models.resume import Resume, ResumeSelectionProjection
+from ..models.resume import LLMUsageStats, Resume, ResumeSelectionProjection
 from ..models.user import User
 from ..services.job_service import JobService
-from ..utils.resume_title import generate_resume_title
+from ..utils.resume_title import build_copy_title, generate_resume_title
 
 logger = get_logger(__name__)
 
@@ -160,6 +161,42 @@ class ResumeService:
         resume = await self.get_resume_by_id(resume_id, user_id)
         await resume.delete()
         return True
+
+    async def duplicate_resume(
+        self, resume_id: PydanticObjectId, user_id: PydanticObjectId
+    ) -> Resume:
+        """Clone an owned resume without copying its stored PDF key."""
+        source = await self.get_resume_by_id(resume_id, user_id)
+        now = datetime.now(UTC)
+        duplicated = Resume(
+            user_id=source.user_id,
+            profile_id=source.profile_id,
+            portfolio_id=source.portfolio_id,
+            title=build_copy_title(source.title, fallback="My Resume"),
+            version=source.version,
+            template_id=source.template_id,
+            company_name=source.company_name,
+            job_title=source.job_title,
+            job_description=source.job_description,
+            job_description_url=source.job_description_url,
+            content=copy.deepcopy(source.content),
+            custom_sections=[
+                section.model_copy(deep=True) for section in source.custom_sections
+            ],
+            match_analysis=(
+                source.match_analysis.model_copy(deep=True)
+                if source.match_analysis is not None
+                else None
+            ),
+            resume_pdf_key=None,
+            cover_letter_ids=[],
+            llm_settings=source.llm_settings.model_copy(deep=True),
+            llm_usage=LLMUsageStats(),
+            created_at=now,
+            updated_at=now,
+        )
+        await duplicated.insert()
+        return duplicated
 
     def _build_filter_query(
         self, user_id: PydanticObjectId, filter_params: ApiResumeFilter

@@ -7,6 +7,7 @@ from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.schemas.resume_schemas import (  # noqa: F401
+    MatchAnalysis,
     ResumeFilter,
     ResumeSelectionItem,
     SortOptions,
@@ -74,6 +75,9 @@ class ResumeResponse(BaseModel):
         None, description="URL of the job description"
     )
     content: dict[str, Any] | None = Field(None, description="Resume content")
+    match_analysis: MatchAnalysis | None = Field(
+        None, description="ATS match score and missing-skills analysis"
+    )
     has_pdf: bool = Field(False, description="Whether the resume has a PDF")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")

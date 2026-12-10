@@ -234,20 +234,34 @@ class ResumeGenerationService:
                 user_id=str(resume.user_id),
                 tags=["operation:generate_resume", f"resume_id:{resume_id}"],
                 fallback_to_text=False,
+                cache_system_prompt=True,
             )
             if not isinstance(parsed_output, ResumeOutputSchema):
                 raise ValueError("LLM output schema mismatch.")
 
-            generated_dict = parsed_output.model_dump(mode="json")
+            match_analysis = (
+                parsed_output.match_analysis
+                if resume.job_description and resume.job_description.strip()
+                else None
+            )
+            generated_dict = parsed_output.model_dump(
+                mode="json", exclude={"match_analysis"}
+            )
             if not resume.content or not isinstance(resume.content, dict):
                 resume.content = {}
             resume.content.update(generated_dict)
+            resume.match_analysis = match_analysis
             resume.updated_at = datetime.now(UTC)
 
             # Use partial $set update so usage stats persisted by LLMService._track_usage are preserved.
             await resume.set(
                 {
                     "content": resume.content,
+                    "match_analysis": (
+                        match_analysis.model_dump(mode="json")
+                        if match_analysis is not None
+                        else None
+                    ),
                     "llm_settings": resume.llm_settings,
                     "updated_at": resume.updated_at,
                 }

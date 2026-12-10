@@ -247,6 +247,23 @@ async def delete_resume(
     await resume_service.delete_resume(resume_id, PydanticObjectId(current_user.id))
 
 
+@router.post(
+    "/{resume_id}/duplicate",
+    response_model=ResumeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def duplicate_resume(
+    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    current_user: CurrentUser,
+    resume_service: ResumeService = Depends(get_resume_service),
+) -> ResumeResponse:
+    """Duplicate an existing resume without copying its stored PDF."""
+    duplicated = await resume_service.duplicate_resume(
+        resume_id=resume_id, user_id=PydanticObjectId(current_user.id)
+    )
+    return convert_resume_to_response(duplicated)
+
+
 @router.get("/{resume_id}/pdf", response_model=ResumePDFResponse)
 async def get_resume_pdf(
     resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],

@@ -11,6 +11,7 @@ from core.models.document_config import (
     DOCUMENT_MODEL_CONFIG,
     NESTED_MODEL_CONFIG,
 )
+from core.schemas.resume_schemas import MatchAnalysis
 
 from .portfolio import Portfolio
 from .profile import Profile
@@ -118,6 +119,9 @@ class Resume(Document):
 
     # Custom sections
     custom_sections: list[ResumeSection] = Field(default_factory=list)
+
+    # ATS match analysis against target job description
+    match_analysis: MatchAnalysis | None = None
 
     # Generated PDFs
     resume_pdf_key: str | None = Field(

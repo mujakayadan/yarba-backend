@@ -184,3 +184,65 @@ async def test_get_cover_letter_pdf(
 
     assert response.status_code == status.HTTP_200_OK
     assert "pdf_url" in response.json()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_cover_letter_success(
+    async_client: AsyncClient,
+    auth_headers: dict,
+    test_cover_letter: CoverLetter,
+    test_resume: Resume,
+):
+    """Duplicating an owned cover letter clones content/template with (Copy) title and clears PDF key."""
+    test_cover_letter.title = "Acme Cover Letter"
+    test_cover_letter.template_id = "modern"
+    test_cover_letter.cover_letter_pdf_key = "cover-letters/original.pdf"
+    await test_cover_letter.save()
+
+    response = await async_client.post(
+        f"/api/v1/cover-letters/{test_cover_letter.id}/duplicate",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+    body = response.json()
+    assert body["id"] != str(test_cover_letter.id)
+    assert body["title"] == "Acme Cover Letter (Copy)"
+    assert body["template_id"] == "modern"
+    assert body["content"] == test_cover_letter.content
+    assert body["resume_id"] == str(test_resume.id)
+    assert body["has_pdf"] is False
+
+    copied = await CoverLetter.get(PydanticObjectId(body["id"]))
+    assert copied is not None
+    assert copied.cover_letter_pdf_key is None
+
+    original = await CoverLetter.get(test_cover_letter.id)
+    assert original is not None
+    assert original.cover_letter_pdf_key == "cover-letters/original.pdf"
+
+    refreshed_resume = await Resume.get(test_resume.id)
+    assert refreshed_resume is not None
+    assert copied.id in refreshed_resume.cover_letter_ids
+
+
+@pytest.mark.asyncio
+async def test_duplicate_cover_letter_enforces_ownership(
+    async_client: AsyncClient,
+    auth_headers: dict,
+):
+    """Duplicating a cover letter owned by another user returns 404."""
+    other_cover_letter = CoverLetter(
+        user_id=PydanticObjectId(),
+        resume_id=PydanticObjectId(),
+        title="Other Cover Letter",
+        content="Private",
+    )
+    await other_cover_letter.insert()
+
+    response = await async_client.post(
+        f"/api/v1/cover-letters/{other_cover_letter.id}/duplicate",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
