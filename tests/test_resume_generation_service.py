@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock
 import pytest
 from beanie import PydanticObjectId
 
+from core.models.profile import Profile
+from core.models.resume import Resume
 from core.services.resume_generation_service import ResumeGenerationService
 from tests.factories import make_portfolio, make_profile, make_resume
 
@@ -12,9 +14,6 @@ from tests.factories import make_portfolio, make_profile, make_resume
 @pytest.fixture
 def generation_service():
     return ResumeGenerationService(
-        resume_repository=AsyncMock(),
-        portfolio_repository=AsyncMock(),
-        profile_repository=AsyncMock(),
         prompt_service=AsyncMock(),
         profile_service=AsyncMock(),
         portfolio_service=AsyncMock(),
@@ -25,7 +24,6 @@ def generation_service():
 
 
 def test_generation_service_init(generation_service):
-    assert generation_service.resume_repository is not None
     assert generation_service.llm_service is not None
 
 
@@ -38,14 +36,16 @@ def test_generate_proper_title():
 
 
 @pytest.mark.asyncio
-async def test_get_resume_data_raises_when_resume_missing(generation_service):
-    generation_service.resume_repository.get_by_id = AsyncMock(return_value=None)
+async def test_get_resume_data_raises_when_resume_missing(
+    generation_service, monkeypatch
+):
+    monkeypatch.setattr(Resume, "get", AsyncMock(return_value=None))
     with pytest.raises(ValueError, match="Resume with ID"):
         await generation_service.get_resume_data(PydanticObjectId())
 
 
 @pytest.mark.asyncio
-async def test_get_resume_data_success(generation_service):
+async def test_get_resume_data_success(generation_service, monkeypatch):
     user_id = PydanticObjectId()
     profile_id = PydanticObjectId()
     portfolio_id = PydanticObjectId()
@@ -59,8 +59,8 @@ async def test_get_resume_data_success(generation_service):
         portfolio_id=portfolio_id,
     )
 
-    generation_service.resume_repository.get_by_id = AsyncMock(return_value=resume)
-    generation_service.profile_repository.get_by_id = AsyncMock(return_value=profile)
+    monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
+    monkeypatch.setattr(Profile, "get", AsyncMock(return_value=profile))
     generation_service.portfolio_service.get_portfolio_by_id = AsyncMock(
         return_value=portfolio
     )

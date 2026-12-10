@@ -2,17 +2,14 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 
-from api.dependencies.auth import CurrentActiveUser
-from api.dependencies.validation import parse_object_id
+from api.deps import CurrentActiveUser, parse_object_id
 from api.schemas.agent_token import AgentTokenCreate, AgentTokenCreated, AgentTokenInfo
 from config.logging_config import get_logger
-from core.database.factory import get_agent_access_token_repository
 from core.models.agent_access_token import AgentAccessToken
-from core.repositories.agent_access_token_repository import AgentAccessTokenRepository
-from core.utils.agent_access_token import generate_raw_token, hash_token
 from core.utils.object_id import require_object_id
+from core.utils.tokens import AGENT_TOKEN_PREFIX, generate_token, hash_token
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -43,12 +40,11 @@ async def create_agent_token(
     body: AgentTokenCreate,
     request: Request,
     current_user: CurrentActiveUser,
-    token_repo: AgentAccessTokenRepository = Depends(get_agent_access_token_repository),
 ) -> AgentTokenCreated:
     """Create a personal access token for apply automation agents."""
     _reject_pat_caller(request)
 
-    raw_token = generate_raw_token()
+    raw_token = generate_token(AGENT_TOKEN_PREFIX)
     expires_at = None
     if body.expires_in_days is not None:
         expires_at = datetime.now(UTC) + timedelta(days=body.expires_in_days)
@@ -60,7 +56,7 @@ async def create_agent_token(
         scopes=body.scopes,
         expires_at=expires_at,
     )
-    await token_repo.create(record)
+    await record.insert()
     logger.info("Created agent token %s for user %s", record.id, current_user.id)
 
     return AgentTokenCreated(
@@ -76,11 +72,14 @@ async def create_agent_token(
 async def list_agent_tokens(
     request: Request,
     current_user: CurrentActiveUser,
-    token_repo: AgentAccessTokenRepository = Depends(get_agent_access_token_repository),
 ) -> list[AgentTokenInfo]:
     """List agent tokens for the current user."""
     _reject_pat_caller(request)
-    tokens = await token_repo.list_by_user(require_object_id(current_user.id))
+    tokens = (
+        await AgentAccessToken.find({"user_id": require_object_id(current_user.id)})
+        .sort("-created_at")
+        .to_list()
+    )
     return [_to_info(token) for token in tokens]
 
 
@@ -89,12 +88,11 @@ async def revoke_agent_token(
     token_id: str,
     request: Request,
     current_user: CurrentActiveUser,
-    token_repo: AgentAccessTokenRepository = Depends(get_agent_access_token_repository),
 ) -> None:
     """Revoke an agent access token."""
     _reject_pat_caller(request)
 
-    record = await token_repo.get_by_id(parse_object_id(token_id, "token_id"))
+    record = await AgentAccessToken.get(parse_object_id(token_id, "token_id"))
     if not record or record.user_id != require_object_id(current_user.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Token not found"

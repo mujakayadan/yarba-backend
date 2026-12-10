@@ -12,6 +12,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import status
 from httpx import AsyncClient
 
+from api.deps import (
+    get_native_auth_service,
+    get_oauth_id_token_verifier,
+    get_oauth_nonce_service,
+)
 from api.main import app as fastapi_app
 from api.schemas.legal import LegalAcceptanceRequest
 from config.settings import settings
@@ -24,11 +29,6 @@ from core.auth.oauth import (
 )
 from core.auth.types import IdentityProvider
 from core.constants.legal_documents import LEGAL_VERSION
-from core.database.factory import (
-    get_native_auth_service,
-    get_oauth_id_token_verifier,
-    get_oauth_nonce_service,
-)
 from core.exceptions.base import BadRequestException, ConflictException
 from core.models.auth_identity import AuthIdentity
 from core.models.oauth_nonce import OAuthNonce

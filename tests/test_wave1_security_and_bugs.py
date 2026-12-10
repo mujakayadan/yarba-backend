@@ -23,15 +23,14 @@ from core.latex.utils.safety import sanitize_latex
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.portfolio_website import PortfolioWebsite
+from core.models.profile import Profile
 from core.models.resume import Resume
-from core.repositories.profile_repository import ProfileRepository
-from core.repositories.resume_repository import ResumeRepository
-from core.repositories.user_repository import UserRepository
+from core.models.user import User
 from core.services.llm_service import LLMService
 from core.services.portfolio_website_service import PortfolioWebsiteService
 from core.services.resume_service import ResumeService
+from core.utils.storage import LocalStorageProvider
 from tests.factories import make_user
-from utils.storage import LocalStorageProvider
 
 
 def test_resume_update_ignores_resume_pdf_key() -> None:
@@ -45,6 +44,7 @@ def test_resume_update_ignores_resume_pdf_key() -> None:
 
 @pytest.mark.asyncio
 async def test_resume_service_update_resume_enforces_allowlist(
+    beanie_db: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resume = Resume(
@@ -56,12 +56,8 @@ async def test_resume_service_update_resume_enforces_allowlist(
         resume_pdf_key="resumes/original.pdf",
     )
     monkeypatch.setattr(Resume, "save_changes", AsyncMock())
-    resume_repo = AsyncMock(spec=ResumeRepository)
-    resume_repo.get_by_id = AsyncMock(return_value=resume)
-    service = ResumeService(
-        resume_repository=resume_repo,
-        user_repository=AsyncMock(spec=UserRepository),
-    )
+    monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
+    service = ResumeService()
 
     updated = await service.update_resume(
         resume_id=resume.id,
@@ -272,7 +268,7 @@ async def test_cover_letter_pdf_upload_and_delete_pass_flat_kwargs(
     mock_service.get_cover_letter_by_id = AsyncMock(return_value=test_cover_letter)
     mock_service.update_cover_letter = AsyncMock(return_value=test_cover_letter)
 
-    from api.dependencies.services import get_cover_letter_service
+    from api.deps import get_cover_letter_service
 
     fastapi_app.dependency_overrides[get_cover_letter_service] = lambda: mock_service
 
@@ -341,7 +337,7 @@ async def test_local_storage_blocks_path_traversal() -> None:
 
 @pytest.mark.asyncio
 async def test_llm_service_provider_mapping_and_zero_temperature() -> None:
-    llm = LLMService(profile_repository=AsyncMock(spec=ProfileRepository))
+    llm = LLMService()
     assert llm._get_provider_from_model("o3-mini") == "openai"
     assert llm._get_provider_from_model("o1-preview") == "openai"
     assert llm._get_provider_from_model("o4-mini") == "openai"
@@ -366,7 +362,9 @@ async def test_llm_service_provider_mapping_and_zero_temperature() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sync_deploy_sets_failed_status_on_deployment_exception() -> None:
+async def test_sync_deploy_sets_failed_status_on_deployment_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     website = MagicMock(spec=PortfolioWebsite)
     website.id = PydanticObjectId()
     website.portfolio_id = PydanticObjectId()
@@ -374,19 +372,12 @@ async def test_sync_deploy_sets_failed_status_on_deployment_exception() -> None:
     website.subdomain = "testsite"
     website.config = MagicMock()
     website.deployment = MagicMock(started_at=None)
+    website.save = AsyncMock()
 
-    website_repo = AsyncMock()
-    website_repo.get_by_id = AsyncMock(return_value=website)
-    website_repo.update_deployment_status = AsyncMock(return_value=website)
-
-    portfolio_repo = AsyncMock()
-    portfolio_repo.get_by_id = AsyncMock(return_value=MagicMock())
-
-    user_repo = AsyncMock()
-    user_repo.get_by_id = AsyncMock(return_value=MagicMock())
-
-    profile_repo = AsyncMock()
-    profile_repo.get_by_user_id = AsyncMock(return_value=MagicMock())
+    monkeypatch.setattr(PortfolioWebsite, "get", AsyncMock(return_value=website))
+    monkeypatch.setattr(Portfolio, "get", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(User, "get", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=MagicMock()))
 
     aws_service = AsyncMock()
     aws_service.deploy_website = AsyncMock(side_effect=DeploymentException("S3 down"))
@@ -395,10 +386,6 @@ async def test_sync_deploy_sets_failed_status_on_deployment_exception() -> None:
     generator.generate_website = AsyncMock(return_value={"index.html": "<html/>"})
 
     service = PortfolioWebsiteService(
-        website_repository=website_repo,
-        portfolio_repository=portfolio_repo,
-        user_repository=user_repo,
-        profile_repository=profile_repo,
         aws_deployment_service=aws_service,
         website_generator_service=generator,
     )
@@ -406,6 +393,5 @@ async def test_sync_deploy_sets_failed_status_on_deployment_exception() -> None:
     with pytest.raises(DeploymentException, match="S3 down"):
         await service._deploy_website_sync(website.id)
 
-    last_call = website_repo.update_deployment_status.await_args_list[-1]
-    assert last_call.args[1] == "failed"
-    assert last_call.kwargs["error_message"] == "S3 down"
+    assert website.deployment.status == "failed"
+    assert website.deployment.error_message == "S3 down"

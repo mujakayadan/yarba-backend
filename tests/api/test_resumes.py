@@ -158,20 +158,6 @@ async def test_delete_resume_not_found(async_client: AsyncClient, auth_headers: 
 
 
 @pytest.mark.asyncio
-async def test_populate_resume_content(
-    async_client: AsyncClient, auth_headers: dict, test_resume: Resume
-):
-    """Test populating resume textual content."""
-    response = await async_client.post(
-        f"/api/v1/resumes/{test_resume.id}/populate-text-content",
-        headers=auth_headers,
-    )
-
-    assert response.status_code == status.HTTP_200_OK
-    assert response.json()["id"] == str(test_resume.id)
-
-
-@pytest.mark.asyncio
 async def test_get_resume_pdf(
     async_client: AsyncClient,
     auth_headers: dict,

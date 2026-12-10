@@ -5,13 +5,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from beanie import PydanticObjectId
 
-from core.repositories.profile_repository import ProfileRepository
+from core.models.profile import Profile
 from core.services.llm_service import LLMService
-
-
-@pytest.fixture
-def mock_profile_repository():
-    return AsyncMock(spec=ProfileRepository)
 
 
 @pytest.fixture
@@ -20,19 +15,19 @@ def sample_profile():
     profile = MagicMock()
     profile.user_id = user_id
     profile.email = "test@example.com"
+    profile.system_preferences = MagicMock(llm={})
+    profile.api_keys = {}
     return profile
 
 
 @pytest.mark.asyncio
 @patch("core.services.llm_service.litellm")
-async def test_llm_init(mock_litellm, mock_profile_repository):
-    llm = LLMService(profile_repository=mock_profile_repository)
+async def test_llm_init(mock_litellm):
+    llm = LLMService()
     assert llm.model == "gpt-4.1"
     assert llm.temperature == 0.1
-    assert llm.profile_repository is mock_profile_repository
 
     llm = LLMService(
-        profile_repository=mock_profile_repository,
         model="custom-model",
         temperature=0.7,
     )
@@ -42,24 +37,21 @@ async def test_llm_init(mock_litellm, mock_profile_repository):
 
 @pytest.mark.asyncio
 @patch("core.services.llm_service.litellm")
-async def test_configure_for_user(
-    mock_litellm, mock_profile_repository, sample_profile
-):
+async def test_configure_for_user(mock_litellm, beanie_db, sample_profile, monkeypatch):
     user_id = sample_profile.user_id
-    mock_profile_repository.get_by_user_id = AsyncMock(return_value=sample_profile)
+    find_mock = AsyncMock(return_value=sample_profile)
+    monkeypatch.setattr(Profile, "find_one", find_mock)
 
-    llm = LLMService(profile_repository=mock_profile_repository)
+    llm = LLMService()
     await llm.configure_for_user(user_id)
 
-    mock_profile_repository.get_by_user_id.assert_awaited_once_with(user_id)
+    find_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
 @patch("core.services.llm_service.litellm")
-async def test_get_completion(
-    mock_litellm, mock_acompletion, mock_profile_repository, sample_profile
-):
+async def test_get_completion(mock_litellm, mock_acompletion, sample_profile):
     mock_response = MagicMock()
     mock_response.choices = [MagicMock(message=MagicMock(content='{"ok": true}'))]
     mock_response.usage = MagicMock(
@@ -67,7 +59,7 @@ async def test_get_completion(
     )
     mock_acompletion.return_value = mock_response
 
-    llm = LLMService(profile_repository=mock_profile_repository)
+    llm = LLMService()
     llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
     result = await llm.get_completion(
         prompt="Hello",
@@ -82,9 +74,7 @@ async def test_get_completion(
 @pytest.mark.asyncio
 @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
 @patch("core.services.llm_service.litellm")
-async def test_get_completion_json_mode(
-    mock_litellm, mock_acompletion, mock_profile_repository, sample_profile
-):
+async def test_get_completion_json_mode(mock_litellm, mock_acompletion, sample_profile):
     mock_response = MagicMock()
     mock_response.choices = [
         MagicMock(
@@ -101,7 +91,7 @@ async def test_get_completion_json_mode(
     )
     mock_acompletion.return_value = mock_response
 
-    llm = LLMService(profile_repository=mock_profile_repository)
+    llm = LLMService()
     llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
     result = await llm.get_completion(
         prompt="Generate resume JSON",

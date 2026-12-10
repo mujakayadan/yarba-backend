@@ -10,7 +10,7 @@ from api.middleware.auth import get_current_active_user, get_current_user
 from config.settings import settings
 from core.models.agent_access_token import AgentAccessToken
 from core.models.user import User
-from core.utils.agent_access_token import generate_raw_token, hash_token
+from core.utils.tokens import AGENT_TOKEN_PREFIX, generate_token, hash_token
 
 
 def _jwt_for_user(user: User) -> str:
@@ -52,7 +52,7 @@ async def test_create_and_use_agent_token(
 
 @pytest.mark.asyncio
 async def test_pat_cannot_create_pat(beanie_db, async_client: AsyncClient, test_user):
-    raw = generate_raw_token()
+    raw = generate_token(AGENT_TOKEN_PREFIX)
     await AgentAccessToken(
         token_hash=hash_token(raw),
         user_id=test_user.id,
@@ -76,7 +76,7 @@ async def test_pat_cannot_create_pat(beanie_db, async_client: AsyncClient, test_
 
 @pytest.mark.asyncio
 async def test_revoked_pat_rejected(beanie_db, test_user):
-    raw = generate_raw_token()
+    raw = generate_token(AGENT_TOKEN_PREFIX)
     await AgentAccessToken(
         token_hash=hash_token(raw),
         user_id=test_user.id,

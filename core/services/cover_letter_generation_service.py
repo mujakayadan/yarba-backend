@@ -10,10 +10,6 @@ from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
 from core.models.resume import Resume
-from core.repositories.cover_letter_repository import CoverLetterRepository
-from core.repositories.portfolio_repository import PortfolioRepository
-from core.repositories.profile_repository import ProfileRepository
-from core.repositories.resume_repository import ResumeRepository
 from core.services.latex_service import LatexService
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
@@ -27,48 +23,13 @@ class CoverLetterGenerationService:
 
     def __init__(
         self,
-        cover_letter_repository: CoverLetterRepository,
-        portfolio_repository: PortfolioRepository,
-        profile_repository: ProfileRepository,
-        resume_repository: ResumeRepository,
         latex_service: LatexService,
         llm_service: LLMService | None = None,
         prompt_service: PromptService | None = None,
     ):
-        """Initialize the cover letter generation service.
-
-        Args:
-            cover_letter_repository: Repository for accessing cover letter data
-            portfolio_repository: Repository for accessing portfolio data
-            profile_repository: Repository for accessing profile data
-            resume_repository: Repository for accessing resume data
-            llm_service: Service for LLM operations
-            prompt_service: Service for loading and formatting prompts
-            latex_service: Service for LaTeX document generation
-        """
-        self.cover_letter_repository = cover_letter_repository
-        self.portfolio_repository = portfolio_repository
-        self.profile_repository = profile_repository
-        self.resume_repository = resume_repository
-
-        # Create services if not provided
-        from core.repositories.user_repository import UserRepository
-
-        user_repository = UserRepository()
-
-        # Initialize prompt service first since the LLM service depends on it
-        self.prompt_service = prompt_service or PromptService(
-            user_repository=user_repository
-        )
-
-        # Initialize LLM service
-        self.llm_service = llm_service or LLMService(
-            profile_repository=profile_repository,
-        )
-
-        # Initialize LaTeX service for document generation
+        self.prompt_service = prompt_service or PromptService()
+        self.llm_service = llm_service or LLMService()
         self.latex_service = latex_service
-
         self.logger = get_logger(self.__class__.__name__)
 
     async def configure_for_user(self, user_id: PydanticObjectId) -> None:
@@ -97,31 +58,27 @@ class CoverLetterGenerationService:
             ValueError: If any required data is missing
         """
         # Get cover letter
-        cover_letter = await self.cover_letter_repository.get_by_id(cover_letter_id)
+        cover_letter = await CoverLetter.get(cover_letter_id)
         if not cover_letter:
             raise ValueError(f"Cover letter with ID {cover_letter_id} not found")
 
         # Get profile
-        profile = await self.profile_repository.get_by_id(
-            require_object_id(cover_letter.profile_id)
-        )
+        profile = await Profile.get(require_object_id(cover_letter.profile_id))
         if not profile:
             raise ValueError(f"Profile with ID {cover_letter.profile_id} not found")
 
         # Get portfolio
         portfolio = None
         if cover_letter.portfolio_id:
-            portfolio = await self.portfolio_repository.get_by_id(
-                cover_letter.portfolio_id
-            )
+            portfolio = await Portfolio.get(cover_letter.portfolio_id)
             if not portfolio:
                 raise ValueError(
                     f"Portfolio with ID {cover_letter.portfolio_id} not found"
                 )
         else:
             # Try to get default portfolio for user
-            portfolio = await self.portfolio_repository.get_by_user_id(
-                cover_letter.user_id
+            portfolio = await Portfolio.find_one(
+                Portfolio.user_id == cover_letter.user_id
             )
 
         if not portfolio:
@@ -130,7 +87,7 @@ class CoverLetterGenerationService:
         # Get resume if available
         resume = None
         if cover_letter.resume_id:
-            resume = await self.resume_repository.get_by_id(cover_letter.resume_id)
+            resume = await Resume.get(cover_letter.resume_id)
             if not resume:
                 self.logger.warning(
                     f"Resume with ID {cover_letter.resume_id} not found"
@@ -361,9 +318,7 @@ Candidate Name: {candidate_name}
                 )
                 await self.generate_cover_letter_content(cover_letter_id)
                 # Reload cover letter to get updated content
-                reloaded_cover_letter = await self.cover_letter_repository.get_by_id(
-                    cover_letter_id
-                )
+                reloaded_cover_letter = await CoverLetter.get(cover_letter_id)
                 if not reloaded_cover_letter:
                     raise ValueError(
                         f"Cover letter with ID {cover_letter_id} not found after content generation"
@@ -432,9 +387,7 @@ Candidate Name: {candidate_name}
                 )
                 await self.generate_cover_letter_content(cover_letter_id)
                 # Reload cover letter to get updated content
-                reloaded_cover_letter = await self.cover_letter_repository.get_by_id(
-                    cover_letter_id
-                )
+                reloaded_cover_letter = await CoverLetter.get(cover_letter_id)
                 if not reloaded_cover_letter:
                     raise ValueError(
                         f"Cover letter with ID {cover_letter_id} not found after content generation"
@@ -469,7 +422,7 @@ Candidate Name: {candidate_name}
 
             # Save PDF to S3
             try:
-                from utils.storage import get_storage_provider
+                from core.utils.storage import get_storage_provider
 
                 storage_provider = get_storage_provider()
                 pdf_key = await storage_provider.save_cover_letter_pdf(

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
-from api.dependencies.services import (
+from api.deps import (
     get_portfolio_chat_service,
     get_public_portfolio_service,
 )

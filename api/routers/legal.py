@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, Request
 
-from api.dependencies.auth import CurrentActiveUser
+from api.deps import CurrentActiveUser
 from api.schemas.legal import (
     LegalAcceptanceRequest,
     LegalAcceptanceStatus,

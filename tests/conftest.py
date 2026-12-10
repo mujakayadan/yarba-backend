@@ -15,7 +15,6 @@ os.environ.setdefault("STORAGE_PROVIDER", "local")
 
 import pytest
 from beanie import init_beanie
-from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 from tests.support.async_mongo_mock import AsyncMongoMockClient
@@ -26,19 +25,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from fastapi import FastAPI
 
-from api.dependencies.auth import get_current_active_user
-from api.dependencies.database import (
-    get_portfolio_repository,
-    get_profile_repository,
-    get_resume_repository,
-    get_user_repository,
-)
-from api.dependencies.services import (
+from api.deps import (
     get_cover_letter_generation_service,
+    get_current_active_user,
+    get_current_user,
     get_resume_generation_service,
 )
 from api.main import app as fastapi_app
-from api.middleware.auth import get_current_user
 from api.middleware.rate_limit import RATE_LIMIT_STORE
 from core.models.agent_access_token import AgentAccessToken
 from core.models.auth_action_token import AuthActionToken
@@ -59,16 +52,8 @@ from core.models.resume import Resume
 from core.models.safety import AbuseReport, ModerationAuditEvent
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
-from core.repositories.portfolio_repository import PortfolioRepository
-from core.repositories.profile_repository import ProfileRepository
-from core.repositories.resume_repository import ResumeRepository
-from core.repositories.user_repository import UserRepository
-from core.services.latex_service import LatexService
 from core.services.legal_service import LegalService
-from core.services.llm_service import LLMService
-from core.services.prompt_service import PromptService
 from core.services.resume_generation_service import ResumeGenerationService
-from core.services.resume_service import ResumeService
 from tests.factories import (
     make_cover_letter,
     make_portfolio,
@@ -181,11 +166,6 @@ async def test_user(beanie_db: AsyncMongoMockClient) -> User:
 
 
 @pytest.fixture
-def mock_current_user(test_user: User) -> User:
-    return test_user
-
-
-@pytest.fixture
 async def test_profile(test_user: User, beanie_db: AsyncMongoMockClient) -> Profile:
     profile = make_profile(user_id=test_user.id)
     await profile.insert()
@@ -240,117 +220,6 @@ def app() -> FastAPI:
     return fastapi_app
 
 
-@pytest.fixture
-def mock_user_repository() -> AsyncMock:
-    repository = AsyncMock(spec=UserRepository)
-    repository.get_by_email = AsyncMock()
-    repository.create = AsyncMock()
-    repository.get_by_id = AsyncMock()
-    repository.update = AsyncMock()
-    repository.delete = AsyncMock()
-    return repository
-
-
-@pytest.fixture
-def mock_profile_repository() -> AsyncMock:
-    repository = AsyncMock(spec=ProfileRepository)
-    repository.get_by_id = AsyncMock()
-    repository.get_by_user_id = AsyncMock()
-    repository.create = AsyncMock()
-    repository.update = AsyncMock()
-    repository.delete = AsyncMock()
-    return repository
-
-
-@pytest.fixture
-def mock_portfolio_repository() -> AsyncMock:
-    repository = AsyncMock(spec=PortfolioRepository)
-    repository.get_by_id = AsyncMock()
-    repository.get_by_user_id = AsyncMock()
-    repository.create = AsyncMock()
-    repository.update = AsyncMock()
-    repository.delete = AsyncMock()
-    return repository
-
-
-@pytest.fixture
-def mock_resume_repository() -> AsyncMock:
-    repository = AsyncMock(spec=ResumeRepository)
-    repository.get_by_id = AsyncMock()
-    repository.get_all_by_user_id = AsyncMock()
-    repository.create = AsyncMock()
-    repository.update = AsyncMock()
-    repository.delete = AsyncMock()
-    return repository
-
-
-@pytest.fixture
-def mock_resume_service(mock_resume_repository: AsyncMock) -> AsyncMock:
-    service = AsyncMock(spec=ResumeService)
-    service.create_resume = AsyncMock()
-    service.get_resume = AsyncMock()
-    service.get_all_resumes = AsyncMock()
-    service.update_resume = AsyncMock()
-    service.delete_resume = AsyncMock()
-    service.resume_repository = mock_resume_repository
-    return service
-
-
-@pytest.fixture
-def mock_latex_service() -> AsyncMock:
-    service = AsyncMock(spec=LatexService)
-    service.generate_resume_latex = AsyncMock()
-    service.generate_cover_letter_latex = AsyncMock()
-    service.compile_latex_to_pdf = AsyncMock()
-    return service
-
-
-@pytest.fixture
-def mock_tex_service() -> AsyncMock:
-    return AsyncMock(spec=LatexService)
-
-
-@pytest.fixture
-def mock_llm_service(mock_profile_repository: AsyncMock) -> AsyncMock:
-    service = AsyncMock(spec=LLMService)
-    service.generate_cover_letter = AsyncMock()
-    service.get_completion = AsyncMock()
-    service.configure_for_user = AsyncMock()
-    service.profile_repository = mock_profile_repository
-    return service
-
-
-@pytest.fixture
-def mock_prompt_service() -> AsyncMock:
-    service = AsyncMock(spec=PromptService)
-    service.get_prompt = AsyncMock()
-    service.get_system_prompt = AsyncMock()
-    service.get_cover_letter_prompt = AsyncMock()
-    service.get_portfolio_section_prompt = AsyncMock()
-    return service
-
-
-@pytest.fixture
-def mock_resume_generation_service(
-    mock_resume_repository: AsyncMock,
-    mock_profile_repository: AsyncMock,
-    mock_portfolio_repository: AsyncMock,
-    mock_llm_service: AsyncMock,
-    mock_tex_service: AsyncMock,
-) -> AsyncMock:
-    service = AsyncMock(spec=ResumeGenerationService)
-    service.generate_resume_content = AsyncMock()
-    service.generate_cover_letter = AsyncMock()
-    service.generate_resume_textual_content = AsyncMock()
-    service.compile_pdf = AsyncMock(return_value=b"%PDF-1.4 test")
-    service.llm = mock_llm_service
-    service.tex = mock_tex_service
-    service.resume_repository = mock_resume_repository
-    service.profile_repository = mock_profile_repository
-    service.portfolio_repository = mock_portfolio_repository
-    return service
-
-
 async def _mock_init_db() -> AsyncMongoMockClient:
     """Reuse the same mongomock client as test fixtures (app lifespan calls init_db)."""
     global _test_mongo_client
@@ -368,7 +237,6 @@ async def async_client(
     test_user: User,
     test_profile: Profile,
     test_portfolio: Portfolio,
-    mock_resume_generation_service: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[AsyncClient]:
     """HTTP client with mocked DB startup and authenticated user."""
@@ -379,13 +247,14 @@ async def async_client(
             resume.content = {"summary": "Generated test content"}
             await resume.save()
 
-    mock_resume_generation_service.generate_resume_textual_content = AsyncMock(
+    mock_resume_generation = AsyncMock(spec=ResumeGenerationService)
+    mock_resume_generation.generate_resume_content = AsyncMock()
+    mock_resume_generation.generate_cover_letter = AsyncMock()
+    mock_resume_generation.generate_resume_textual_content = AsyncMock(
         side_effect=_populate_resume_text
     )
-    mock_resume_generation_service.compile_pdf = AsyncMock(return_value=b"%PDF-1.4")
-    mock_resume_generation_service.get_resume_data = AsyncMock(
-        side_effect=_resume_data_bundle
-    )
+    mock_resume_generation.compile_pdf = AsyncMock(return_value=b"%PDF-1.4")
+    mock_resume_generation.get_resume_data = AsyncMock(side_effect=_resume_data_bundle)
 
     async def _populate_cover_letter(cover_letter_id) -> None:
         cover_letter = await CoverLetter.get(cover_letter_id)
@@ -408,7 +277,7 @@ async def async_client(
     fastapi_app.dependency_overrides[get_current_user] = override_active_user
     fastapi_app.dependency_overrides[get_current_active_user] = override_active_user
     fastapi_app.dependency_overrides[get_resume_generation_service] = lambda: (
-        mock_resume_generation_service
+        mock_resume_generation
     )
     fastapi_app.dependency_overrides[get_cover_letter_generation_service] = lambda: (
         mock_cover_letter_generation
@@ -436,40 +305,3 @@ async def async_client(
 @pytest.fixture
 def auth_headers() -> dict[str, str]:
     return {"Authorization": "Bearer test_token"}
-
-
-@pytest.fixture
-def mock_get_current_user(test_user: User):
-    async def _get_current_user() -> User:
-        return test_user
-
-    return _get_current_user
-
-
-@pytest.fixture
-def app_with_mocked_dependencies(
-    app,
-    mock_user_repository,
-    mock_profile_repository,
-    mock_portfolio_repository,
-    mock_resume_repository,
-    mock_get_current_user,
-):
-    app.dependency_overrides[get_current_user] = mock_get_current_user
-    app.dependency_overrides[get_user_repository] = lambda: mock_user_repository
-    app.dependency_overrides[get_profile_repository] = lambda: mock_profile_repository
-    app.dependency_overrides[get_portfolio_repository] = lambda: (
-        mock_portfolio_repository
-    )
-    app.dependency_overrides[get_resume_repository] = lambda: mock_resume_repository
-    return app
-
-
-@pytest.fixture
-def client(app_with_mocked_dependencies) -> TestClient:
-    return TestClient(app_with_mocked_dependencies)
-
-
-@pytest.fixture
-def client_with_mocked_dependencies(app_with_mocked_dependencies) -> TestClient:
-    return TestClient(app_with_mocked_dependencies)

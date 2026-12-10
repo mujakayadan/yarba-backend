@@ -148,7 +148,6 @@ from api.routers import (
     account,
     agent_tokens,
     applications,
-    auth,
     cover_letters,
     job_router,
     legal,
@@ -163,7 +162,9 @@ from api.routers import (
     webhooks,
 )
 
-app.include_router(auth.router, prefix=f"{API_V1_PREFIX}/auth", tags=["auth"])
+app.include_router(
+    account.auth_me_router, prefix=f"{API_V1_PREFIX}/auth", tags=["auth"]
+)
 app.include_router(
     password_auth.router,
     prefix=f"{API_V1_PREFIX}/auth/password",

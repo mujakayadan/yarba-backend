@@ -4,15 +4,12 @@ import json
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from api.schemas.portfolio_chat import (
-    MAX_CHAT_HISTORY,
-    ChatMessage,
-    PortfolioChatRequest,
-    PortfolioChatResponse,
-)
+from beanie import PydanticObjectId
+
 from config.logging_config import get_logger
 from core.exceptions.base import (
     BadRequestException,
@@ -20,14 +17,22 @@ from core.exceptions.base import (
     NotFoundException,
 )
 from core.models.portfolio import Portfolio
-from core.models.portfolio_chat_conversation import PortfolioChatVisitorMetadata
-from core.models.profile import Profile
-from core.repositories.portfolio_chat_conversation_repository import (
-    PortfolioChatConversationRepository,
+from core.models.portfolio_chat_conversation import (
+    CONVERSATION_RETENTION_DAYS,
+    MAX_STORED_MESSAGES,
+    PREVIEW_MAX_LENGTH,
+    PortfolioChatConversation,
+    PortfolioChatMessageEntry,
+    PortfolioChatVisitorMetadata,
 )
-from core.repositories.portfolio_repository import PortfolioRepository
-from core.repositories.portfolio_website_repository import PortfolioWebsiteRepository
-from core.repositories.profile_repository import ProfileRepository
+from core.models.portfolio_website import PortfolioWebsite
+from core.models.profile import Profile
+from core.schemas.portfolio_chat import (
+    MAX_CHAT_HISTORY,
+    ChatMessage,
+    PortfolioChatRequest,
+    PortfolioChatResponse,
+)
 from core.services.content_policy_service import ContentPolicyService, PolicyDecision
 from core.services.llm_service import LLMService
 from core.utils.object_id import require_object_id
@@ -59,17 +64,9 @@ class PortfolioChatService:
 
     def __init__(
         self,
-        website_repository: PortfolioWebsiteRepository,
-        portfolio_repository: PortfolioRepository,
-        profile_repository: ProfileRepository,
-        conversation_repository: PortfolioChatConversationRepository,
         llm_service: LLMService,
         content_policy_service: ContentPolicyService | None = None,
     ) -> None:
-        self.website_repository = website_repository
-        self.portfolio_repository = portfolio_repository
-        self.profile_repository = profile_repository
-        self.conversation_repository = conversation_repository
         self.llm_service = llm_service
         self.content_policy = content_policy_service or ContentPolicyService()
         self.logger = get_logger(self.__class__.__name__)
@@ -83,7 +80,9 @@ class PortfolioChatService:
         subdomain = request.subdomain.strip().lower()
         self._validate_subdomain(subdomain)
 
-        website = await self.website_repository.get_by_subdomain(subdomain)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.subdomain == subdomain
+        )
         if (
             not website
             or not website.is_published
@@ -99,11 +98,11 @@ class PortfolioChatService:
         if input_policy.decision == PolicyDecision.REJECT:
             raise ForbiddenException(message="Message cannot be processed safely")
 
-        portfolio = await self.portfolio_repository.get_by_id(website.portfolio_id)
+        portfolio = await Portfolio.get(website.portfolio_id)
         if not portfolio:
             raise NotFoundException(message="Portfolio not found")
 
-        profile = await self.profile_repository.get_by_user_id(website.user_id)
+        profile = await Profile.find_one(Profile.user_id == website.user_id)
         system_prompt = self._build_system_prompt(portfolio, profile)
 
         conversation_id = request.conversation_id or str(uuid.uuid4())
@@ -133,7 +132,7 @@ class PortfolioChatService:
             calendly_url = (
                 profile.personal_information.calendly_url if profile else None
             )
-            await self.conversation_repository.append_exchange(
+            await self._append_exchange(
                 conversation_id=conversation_id,
                 user_id=website.user_id,
                 website_id=require_object_id(website.id),
@@ -152,6 +151,65 @@ class PortfolioChatService:
             conversation_id=conversation_id,
         )
 
+    async def _append_exchange(
+        self,
+        *,
+        conversation_id: str,
+        user_id: PydanticObjectId,
+        website_id: PydanticObjectId,
+        portfolio_id: PydanticObjectId,
+        subdomain: str,
+        user_message: str,
+        assistant_message: str,
+        visitor_metadata: PortfolioChatVisitorMetadata | None = None,
+        calendly_mentioned: bool = False,
+    ) -> PortfolioChatConversation:
+        now = datetime.now(UTC)
+        expires_at = now + timedelta(days=CONVERSATION_RETENTION_DAYS)
+        conversation = await PortfolioChatConversation.find_one(
+            PortfolioChatConversation.conversation_id == conversation_id
+        )
+        user_entry = PortfolioChatMessageEntry(
+            role="user", content=user_message, created_at=now
+        )
+        assistant_entry = PortfolioChatMessageEntry(
+            role="assistant", content=assistant_message, created_at=now
+        )
+        if conversation is None:
+            preview = user_message.strip()
+            if len(preview) > PREVIEW_MAX_LENGTH:
+                preview = preview[: PREVIEW_MAX_LENGTH - 3] + "..."
+            conversation = PortfolioChatConversation(
+                conversation_id=conversation_id,
+                user_id=user_id,
+                website_id=website_id,
+                portfolio_id=portfolio_id,
+                subdomain=subdomain,
+                started_at=now,
+                last_message_at=now,
+                expires_at=expires_at,
+                message_count=2,
+                preview=preview,
+                calendly_mentioned=calendly_mentioned,
+                metadata=visitor_metadata or PortfolioChatVisitorMetadata(),
+                messages=[user_entry, assistant_entry],
+            )
+            await conversation.insert()
+            return conversation
+
+        conversation.messages.extend([user_entry, assistant_entry])
+        if len(conversation.messages) > MAX_STORED_MESSAGES:
+            conversation.messages = conversation.messages[-MAX_STORED_MESSAGES:]
+        conversation.message_count = len(conversation.messages)
+        conversation.last_message_at = now
+        conversation.expires_at = expires_at
+        if calendly_mentioned:
+            conversation.calendly_mentioned = True
+        if visitor_metadata and not conversation.metadata.user_agent:
+            conversation.metadata = visitor_metadata
+        await conversation.save()
+        return conversation
+
     async def _resolve_history(
         self,
         *,
@@ -161,8 +219,8 @@ class PortfolioChatService:
         website_user_id: Any,
     ) -> list[ChatMessage]:
         if store_conversations and request.conversation_id:
-            stored = await self.conversation_repository.get_by_conversation_id(
-                conversation_id
+            stored = await PortfolioChatConversation.find_one(
+                PortfolioChatConversation.conversation_id == conversation_id
             )
             if stored and stored.user_id == website_user_id:
                 return [

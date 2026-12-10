@@ -5,8 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, HttpUrl
 
-from api.dependencies.auth import require_scopes
-from api.dependencies.services import get_job_service
+from api.deps import get_job_service, require_scopes
 from config.logging_config import get_logger
 from core.models.job_extractor import JobDetails
 from core.models.user import AuthenticatedUser

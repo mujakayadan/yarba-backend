@@ -181,7 +181,6 @@ async def test_email_resume_service_skips_duplicate(
     mock_resend.get_received_email = AsyncMock()
 
     service = EmailResumeService(
-        user_repository=AsyncMock(),
         profile_service=AsyncMock(),
         portfolio_service=AsyncMock(),
         resume_service=AsyncMock(),

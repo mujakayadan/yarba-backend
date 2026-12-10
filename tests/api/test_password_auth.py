@@ -9,11 +9,11 @@ import pytest
 from fastapi import status
 from httpx import AsyncClient
 
+from api.deps import get_native_auth_service
 from api.main import app as fastapi_app
 from config.settings import settings
 from core.auth.types import AuthMigrationState, IdentityProvider
 from core.constants.legal_documents import LEGAL_VERSION
-from core.database.factory import get_native_auth_service
 from core.exceptions.base import BadRequestException
 from core.models.auth_action_token import AuthActionPurpose, AuthActionToken
 from core.models.auth_identity import AuthIdentity
@@ -21,8 +21,8 @@ from core.models.refresh_token_session import RefreshTokenSession
 from core.models.user import User
 from core.services.email_clients.resend_client import ResendClient
 from core.services.native_auth_service import NativeAuthService
-from core.utils.auth_action_token import hash_auth_action_token
 from core.utils.object_id import require_object_id
+from core.utils.tokens import hash_token
 
 PASSWORD = "NativePassword123"
 NEW_PASSWORD = "ChangedPassword123"
@@ -247,7 +247,7 @@ async def test_reset_token_is_hashed_single_use_and_sets_native_password(
     raw = issued.get_secret_value()
     stored = await AuthActionToken.find_one({"user_id": test_user.id})
     assert stored is not None
-    assert stored.token_hash == hash_auth_action_token(raw)
+    assert stored.token_hash == hash_token(raw)
     assert raw not in repr(stored)
 
     user = await service.reset_password(raw, NEW_PASSWORD)
@@ -302,12 +302,12 @@ async def test_action_token_expiry_and_email_verification(
         lifetime=timedelta(days=1),
         now=now,
     )
-    consumed = await service.action_tokens.consume(
-        token_hash=hash_auth_action_token(expired.get_secret_value()),
-        purpose=AuthActionPurpose.PASSWORD_RESET,
-        now=now + timedelta(days=2),
-    )
-    assert consumed is None
+    with pytest.raises(BadRequestException):
+        await service._consume_action_token(
+            expired.get_secret_value(),
+            AuthActionPurpose.PASSWORD_RESET,
+            now=now + timedelta(days=2),
+        )
 
     verification = await service.issue_action_token(
         user_id=require_object_id(test_user.id),
@@ -338,7 +338,7 @@ async def test_verification_email_uses_hashed_single_use_token(
     raw_token = parse_qs(urlparse(link).query)["token"][0]
     stored = await AuthActionToken.find_one({"user_id": test_user.id})
     assert stored is not None
-    assert stored.token_hash == hash_auth_action_token(raw_token)
+    assert stored.token_hash == hash_token(raw_token)
     assert raw_token not in repr(stored)
 
 

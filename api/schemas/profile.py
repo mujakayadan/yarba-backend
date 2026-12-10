@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from core.schemas.application_preferences import ApplicationPreferences
 
@@ -33,21 +33,6 @@ class LLMUsageResponse(BaseModel):
     current_month_cost: float = 0.0
     last_used: datetime | None = None
     monthly_history: dict[str, dict[str, float]] = Field(default_factory=dict)
-
-
-class LLMUsageSummary(BaseModel):
-    """Simplified response model for LLM usage summary statistics."""
-
-    total_tokens: int
-    total_cost: float
-    current_month_tokens: int
-    current_month_cost: float
-    monthly_quota: int | None
-    monthly_cost_limit: float | None
-    usage_limit_percentage: float
-    cost_limit_percentage: float
-    model_count: int
-    operation_count: int
 
 
 class PersonalInfoCreate(BaseModel):
@@ -142,6 +127,11 @@ class ProfileResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("prompt_preferences", "system_preferences", mode="before")
+    @classmethod
+    def _coerce_prefs_dict(cls, value: Any) -> Any:
+        return value.model_dump() if isinstance(value, BaseModel) else value
 
 
 class SignatureResponse(BaseModel):

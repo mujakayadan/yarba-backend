@@ -5,31 +5,17 @@ from datetime import UTC, datetime, timedelta
 
 from beanie import PydanticObjectId
 
-from api.schemas.safety import AbuseReportRequest, AbuseReportResponse
 from config.settings import settings
 from core.exceptions.base import NotFoundException
 from core.models.portfolio_website import ModerationStatus, PortfolioWebsite
 from core.models.safety import AbuseReport, AbuseReportCategory, ModerationAuditEvent
-from core.repositories.portfolio_website_repository import PortfolioWebsiteRepository
-from core.repositories.safety_repository import (
-    AbuseReportRepository,
-    ModerationAuditRepository,
-)
+from core.schemas.safety import AbuseReportRequest, AbuseReportResponse
 from core.services.aws_deployment_service import AWSDeploymentService
 from core.utils.object_id import require_object_id
 
 
 class ModerationService:
-    def __init__(
-        self,
-        reports: AbuseReportRepository | None = None,
-        audits: ModerationAuditRepository | None = None,
-        websites: PortfolioWebsiteRepository | None = None,
-        aws: AWSDeploymentService | None = None,
-    ) -> None:
-        self.reports = reports or AbuseReportRepository()
-        self.audits = audits or ModerationAuditRepository()
-        self.websites = websites or PortfolioWebsiteRepository()
+    def __init__(self, aws: AWSDeploymentService | None = None) -> None:
         self.aws = aws
 
     async def submit_report(
@@ -40,7 +26,9 @@ class ModerationService:
                 report_id="received",
                 message="Thank you. Your report was received.",
             )
-        website = await self.websites.get_by_subdomain(body.subdomain)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.subdomain == body.subdomain
+        )
         now = datetime.now(UTC)
         due_at = (
             now + timedelta(hours=48)
@@ -52,23 +40,20 @@ class ModerationService:
             else None
         )
         secret = settings.auth.jwt_secret_key.get_secret_value()
-        report = await self.reports.create(
-            AbuseReport(
-                category=body.category,
-                subdomain=body.subdomain,
-                reported_url=body.reported_url,
-                portfolio_website_id=(
-                    require_object_id(website.id) if website and website.id else None
-                ),
-                reported_user_id=website.user_id if website else None,
-                reporter_email=body.reporter_email,
-                description=body.description,
-                source_ip_hash=hashlib.sha256(
-                    f"{secret}:{client_ip}".encode()
-                ).hexdigest(),
-                due_at=due_at,
-            )
+        report = AbuseReport(
+            category=body.category,
+            subdomain=body.subdomain,
+            reported_url=body.reported_url,
+            portfolio_website_id=(
+                require_object_id(website.id) if website and website.id else None
+            ),
+            reported_user_id=website.user_id if website else None,
+            reporter_email=body.reporter_email,
+            description=body.description,
+            source_ip_hash=hashlib.sha256(f"{secret}:{client_ip}".encode()).hexdigest(),
+            due_at=due_at,
         )
+        await report.insert()
         return AbuseReportResponse(
             report_id=str(report.id),
             message="Thank you. Your report was received.",
@@ -81,7 +66,7 @@ class ModerationService:
         actor_id: PydanticObjectId,
         reason: str,
     ) -> PortfolioWebsite:
-        website = await self.websites.get_by_id(website_id)
+        website = await PortfolioWebsite.get(website_id)
         if website is None:
             raise NotFoundException("Portfolio website not found")
         website.moderation_status = ModerationStatus.SUSPENDED
@@ -105,7 +90,7 @@ class ModerationService:
         actor_id: PydanticObjectId,
         reason: str,
     ) -> PortfolioWebsite:
-        website = await self.websites.get_by_id(website_id)
+        website = await PortfolioWebsite.get(website_id)
         if website is None:
             raise NotFoundException("Portfolio website not found")
         website.moderation_status = ModerationStatus.ACTIVE
@@ -126,12 +111,10 @@ class ModerationService:
         website: PortfolioWebsite,
         reason: str,
     ) -> None:
-        await self.audits.create(
-            ModerationAuditEvent(
-                actor_user_id=actor_id,
-                action=action,
-                target_type="portfolio_website",
-                target_id=str(website.id),
-                reason=reason,
-            )
-        )
+        await ModerationAuditEvent(
+            actor_user_id=actor_id,
+            action=action,
+            target_type="portfolio_website",
+            target_id=str(website.id),
+            reason=reason,
+        ).insert()

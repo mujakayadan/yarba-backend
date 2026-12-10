@@ -20,7 +20,7 @@ from core.database.init import init_db
 from core.models.portfolio import Portfolio
 from core.models.portfolio_site_token import PortfolioSiteToken
 from core.models.user import User
-from core.utils.portfolio_site_token import generate_raw_token, hash_token
+from core.utils.tokens import PORTFOLIO_SITE_TOKEN_PREFIX, generate_token, hash_token
 
 
 async def create_token(email: str, label: str, revoke_existing: bool) -> None:
@@ -49,7 +49,7 @@ async def create_token(email: str, label: str, revoke_existing: bool) -> None:
         if existing:
             print(f"Revoked {len(existing)} existing token(s).")
 
-    raw_token = generate_raw_token()
+    raw_token = generate_token(PORTFOLIO_SITE_TOKEN_PREFIX)
     now = datetime.now(UTC)
     token_record = PortfolioSiteToken(
         token_hash=hash_token(raw_token),

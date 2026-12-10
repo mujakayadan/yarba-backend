@@ -10,7 +10,7 @@ from pymongo import AsyncMongoClient
 from config.logging_config import get_logger
 from config.settings import settings
 from core.database.types import AsyncMongoClientType, AsyncMongoDatabase
-from utils.text import sanitize_mongodb_uri
+from core.utils.text import sanitize_mongodb_uri
 
 logger = get_logger(__name__)
 

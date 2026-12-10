@@ -1,5 +1,7 @@
 """Orchestrate resume generation from inbound email and outbound PDF delivery."""
 
+import re
+
 from beanie import PydanticObjectId
 from pymongo.errors import DuplicateKeyError
 
@@ -9,10 +11,7 @@ from core.job_extractor.extract_job import JobExtractor
 from core.models.inbound_email import InboundEmail
 from core.models.resume import Resume
 from core.models.unknown_email_sender import UnknownEmailSender
-from core.repositories.portfolio_repository import PortfolioRepository
-from core.repositories.profile_repository import ProfileRepository
-from core.repositories.resume_repository import ResumeRepository
-from core.repositories.user_repository import UserRepository
+from core.models.user import User
 from core.services.email_clients.resend_client import ResendClient, get_resend_client
 from core.services.job_service import JobService
 from core.services.latex_service import LatexService
@@ -47,14 +46,12 @@ class EmailResumeService:
     def __init__(
         self,
         *,
-        user_repository: UserRepository,
         profile_service: ProfileService,
         portfolio_service: PortfolioService,
         resume_service: ResumeService,
         resume_generation_service: ResumeGenerationService,
         resend_client: ResendClient,
     ) -> None:
-        self.user_repository = user_repository
         self.profile_service = profile_service
         self.portfolio_service = portfolio_service
         self.resume_service = resume_service
@@ -94,7 +91,8 @@ class EmailResumeService:
 
         subject = received.subject or "Job application"
 
-        user = await self.user_repository.get_by_email_insensitive(sender)
+        pattern = f"^{re.escape(sender.strip().lower())}$"
+        user = await User.find_one({"email": {"$regex": pattern, "$options": "i"}})
         if not user or not user.id:
             await self._handle_unknown_sender(sender, subject, email_id)
             return
@@ -275,29 +273,18 @@ class EmailResumeService:
 
 def build_email_resume_service() -> EmailResumeService:
     """Construct EmailResumeService with default dependencies (for background tasks)."""
-    user_repo = UserRepository()
-    profile_repo = ProfileRepository()
-    portfolio_repo = PortfolioRepository()
-    resume_repo = ResumeRepository()
     prompt_service = PromptService()
-    profile_service = ProfileService(profile_repo, user_repo)
-    portfolio_service = PortfolioService(portfolio_repo, user_repo)
-    llm_service = LLMService(profile_repository=profile_repo)
+    profile_service = ProfileService()
+    portfolio_service = PortfolioService()
+    llm_service = LLMService()
     latex_service = LatexService(portfolio_service=portfolio_service)
     job_service = JobService(
         llm_service=llm_service,
         prompt_service=prompt_service,
         job_extractor=JobExtractor(),
     )
-    resume_service = ResumeService(
-        user_repository=user_repo,
-        resume_repository=resume_repo,
-        job_service=job_service,
-    )
+    resume_service = ResumeService(job_service=job_service)
     resume_generation_service = ResumeGenerationService(
-        resume_repository=resume_repo,
-        portfolio_repository=portfolio_repo,
-        profile_repository=profile_repo,
         prompt_service=prompt_service,
         profile_service=profile_service,
         portfolio_service=portfolio_service,
@@ -306,7 +293,6 @@ def build_email_resume_service() -> EmailResumeService:
         job_service=job_service,
     )
     return EmailResumeService(
-        user_repository=user_repo,
         profile_service=profile_service,
         portfolio_service=portfolio_service,
         resume_service=resume_service,

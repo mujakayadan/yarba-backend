@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Response, status
 from fastapi.responses import JSONResponse
 
+from api.deps import get_native_auth_service
 from api.middleware.auth import CurrentActiveUser
 from api.schemas.auth import (
     ActionTokenConfirmRequest,
@@ -20,7 +21,6 @@ from api.schemas.auth import (
 )
 from config.logging_config import get_logger
 from config.settings import settings
-from core.database.factory import get_native_auth_service
 from core.services.native_auth_service import NativeAuthResult, NativeAuthService
 from core.services.refresh_token_service import RefreshTokenError
 from core.utils.object_id import require_object_id

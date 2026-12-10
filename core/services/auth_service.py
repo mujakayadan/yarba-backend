@@ -12,19 +12,14 @@ from config.logging_config import get_logger
 from config.settings import settings
 from core.exceptions.base import NotFoundException, UnauthorizedException
 from core.models.user import User
-from core.repositories.user_repository import UserRepository
+from core.utils.object_id import ObjectIdLike, coerce_object_id
 
 
 class AuthService:
     """User lookup and Yarba JWT helpers."""
 
-    def __init__(self, user_repository: UserRepository | None = None):
-        """Initialize the authentication service.
-
-        Args:
-            user_repository: Repository for accessing user data
-        """
-        self.user_repository = user_repository or UserRepository()
+    def __init__(self):
+        """Initialize the authentication service."""
         self.logger = get_logger(self.__class__.__name__)
 
     def create_access_token(
@@ -59,38 +54,18 @@ class AuthService:
 
         return str(encoded_jwt)
 
-    async def get_user_by_id(self, user_id: PydanticObjectId) -> User:
-        """Get a user by ID.
-
-        Args:
-            user_id: User ID
-
-        Returns:
-            User: User
-
-        Raises:
-            NotFoundException: If user not found
-        """
-        user = await self.user_repository.get_by_id(user_id)
+    async def get_user_by_id(self, user_id: ObjectIdLike) -> User:
+        """Get a user by ID."""
+        user = await User.find_one({"_id": coerce_object_id(user_id)})
         if not user:
             self.logger.warning(f"User not found: {user_id}")
             raise NotFoundException("User not found")
 
         return user
 
-    async def get_user_by_email(self, email: EmailStr) -> User:
-        """Get a user by email.
-
-        Args:
-            email: User email
-
-        Returns:
-            User: User
-
-        Raises:
-            NotFoundException: If user not found
-        """
-        user = await self.user_repository.get_by_email(email)
+    async def get_user_by_email(self, email: EmailStr | str) -> User:
+        """Get a user by email."""
+        user = await User.find_one({"email": email})
         if not user:
             self.logger.warning(f"User not found: {email}")
             raise NotFoundException("User not found")
@@ -146,7 +121,7 @@ class AuthService:
         Raises:
             NotFoundException: If the user is not found.
         """
-        user = await self.user_repository.get_by_id(user_id)
+        user = await User.find_one({"_id": coerce_object_id(user_id)})
         if not user:
             self.logger.warning(
                 f"User not found with ID: {user_id} for setup progress update"
@@ -221,11 +196,7 @@ class AuthService:
 
         user.is_active = False
         user.updated_at = datetime.now(UTC)
-
-        updated_user = await self.user_repository.update(user_id, user)
-        if not updated_user:
-            self.logger.error(f"Failed to deactivate user: {user_id}")
-            raise NotFoundException("User not found or failed to update")
+        await user.save()
 
         self.logger.info(f"User deactivated: {user_id}")
-        return updated_user
+        return user

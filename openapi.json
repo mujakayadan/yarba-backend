@@ -1045,21 +1045,6 @@
         "title": "Body_upload_profile_picture_api_v1_profiles_me_profile_picture_post",
         "type": "object"
       },
-      "Body_upload_resume_pdf_api_v1_resumes__resume_id__upload_pdf_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "description": "PDF file to upload",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_upload_resume_pdf_api_v1_resumes__resume_id__upload_pdf_post",
-        "type": "object"
-      },
       "Body_upload_signature_api_v1_profiles_me_signature_post": {
         "properties": {
           "file": {
@@ -1154,7 +1139,6 @@
         "type": "object"
       },
       "ChatMessage": {
-        "description": "A single message in chat history.",
         "properties": {
           "content": {
             "maxLength": 2000,
@@ -1197,72 +1181,7 @@
         "title": "CoverLetterCreate",
         "type": "object"
       },
-      "CoverLetterLLMUsageResponse": {
-        "description": "Response model for cover letter LLM usage statistics.",
-        "properties": {
-          "company_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Company name",
-            "title": "Company Name"
-          },
-          "cover_letter_id": {
-            "description": "Cover letter ID",
-            "title": "Cover Letter Id",
-            "type": "string"
-          },
-          "created_at": {
-            "description": "When the cover letter was created",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "job_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Job title",
-            "title": "Job Title"
-          },
-          "resume_id": {
-            "description": "Resume ID",
-            "title": "Resume Id",
-            "type": "string"
-          },
-          "updated_at": {
-            "description": "When the cover letter was last updated",
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "usage": {
-            "$ref": "#/components/schemas/LLMUsageStats",
-            "description": "LLM usage statistics"
-          }
-        },
-        "required": [
-          "cover_letter_id",
-          "resume_id",
-          "usage",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "CoverLetterLLMUsageResponse",
-        "type": "object"
-      },
       "CoverLetterPDFResponse": {
-        "description": "Response model for cover letter PDF URL.",
         "properties": {
           "pdf_url": {
             "anyOf": [
@@ -2384,145 +2303,6 @@
         "title": "LLMUsageResponse",
         "type": "object"
       },
-      "LLMUsageStats": {
-        "description": "LLM usage statistics for a specific resume.",
-        "properties": {
-          "last_used": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Last time LLM was used for this resume",
-            "title": "Last Used"
-          },
-          "total_cost": {
-            "default": 0.0,
-            "description": "Total cost in USD for this resume",
-            "title": "Total Cost",
-            "type": "number"
-          },
-          "total_input_tokens": {
-            "default": 0,
-            "description": "Total number of input tokens",
-            "title": "Total Input Tokens",
-            "type": "integer"
-          },
-          "total_output_tokens": {
-            "default": 0,
-            "description": "Total number of output tokens",
-            "title": "Total Output Tokens",
-            "type": "integer"
-          },
-          "total_tokens": {
-            "default": 0,
-            "description": "Total number of tokens used for this resume",
-            "title": "Total Tokens",
-            "type": "integer"
-          },
-          "usage_by_model": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "description": "Usage breakdown by model: {model_name: {tokens: count, cost: amount}}",
-            "title": "Usage By Model",
-            "type": "object"
-          },
-          "usage_by_operation": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "description": "Usage breakdown by operation type: {operation: {tokens: count, cost: amount}}",
-            "title": "Usage By Operation",
-            "type": "object"
-          }
-        },
-        "title": "LLMUsageStats",
-        "type": "object"
-      },
-      "LLMUsageSummary": {
-        "description": "Simplified response model for LLM usage summary statistics.",
-        "properties": {
-          "cost_limit_percentage": {
-            "title": "Cost Limit Percentage",
-            "type": "number"
-          },
-          "current_month_cost": {
-            "title": "Current Month Cost",
-            "type": "number"
-          },
-          "current_month_tokens": {
-            "title": "Current Month Tokens",
-            "type": "integer"
-          },
-          "model_count": {
-            "title": "Model Count",
-            "type": "integer"
-          },
-          "monthly_cost_limit": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Monthly Cost Limit"
-          },
-          "monthly_quota": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Monthly Quota"
-          },
-          "operation_count": {
-            "title": "Operation Count",
-            "type": "integer"
-          },
-          "total_cost": {
-            "title": "Total Cost",
-            "type": "number"
-          },
-          "total_tokens": {
-            "title": "Total Tokens",
-            "type": "integer"
-          },
-          "usage_limit_percentage": {
-            "title": "Usage Limit Percentage",
-            "type": "number"
-          }
-        },
-        "required": [
-          "total_tokens",
-          "total_cost",
-          "current_month_tokens",
-          "current_month_cost",
-          "monthly_quota",
-          "monthly_cost_limit",
-          "usage_limit_percentage",
-          "cost_limit_percentage",
-          "model_count",
-          "operation_count"
-        ],
-        "title": "LLMUsageSummary",
-        "type": "object"
-      },
       "LegalAcceptanceRequest": {
         "properties": {
           "acceptable_use_accepted": {
@@ -2685,24 +2465,6 @@
           "life_story"
         ],
         "title": "LifeStoryPatch",
-        "type": "object"
-      },
-      "LifeStoryResponse": {
-        "description": "Response model for returning just the life story.",
-        "properties": {
-          "life_story": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Life Story"
-          }
-        },
-        "title": "LifeStoryResponse",
         "type": "object"
       },
       "LogisticsPreferences": {
@@ -3460,7 +3222,6 @@
         "type": "object"
       },
       "PortfolioChatConversationDetailResponse": {
-        "description": "Full conversation transcript for owner review.",
         "properties": {
           "calendly_mentioned": {
             "title": "Calendly Mentioned",
@@ -3536,7 +3297,6 @@
         "type": "object"
       },
       "PortfolioChatConversationListResponse": {
-        "description": "Paginated conversation list with stats.",
         "properties": {
           "conversations": {
             "items": {
@@ -3562,7 +3322,6 @@
         "type": "object"
       },
       "PortfolioChatConversationSummary": {
-        "description": "Summary row for conversation list.",
         "properties": {
           "calendly_mentioned": {
             "title": "Calendly Mentioned",
@@ -3608,7 +3367,6 @@
         "type": "object"
       },
       "PortfolioChatMessageResponse": {
-        "description": "A message in a stored conversation.",
         "properties": {
           "content": {
             "title": "Content",
@@ -3634,7 +3392,6 @@
       },
       "PortfolioChatRequest": {
         "additionalProperties": false,
-        "description": "Request body for portfolio chatbot.",
         "properties": {
           "conversation_id": {
             "anyOf": [
@@ -3676,7 +3433,6 @@
         "type": "object"
       },
       "PortfolioChatResponse": {
-        "description": "Response from portfolio chatbot.",
         "properties": {
           "conversation_id": {
             "title": "Conversation Id",
@@ -3695,7 +3451,6 @@
         "type": "object"
       },
       "PortfolioChatStats": {
-        "description": "Aggregate chat metrics for the owner dashboard.",
         "properties": {
           "conversations_this_week": {
             "title": "Conversations This Week",
@@ -4570,7 +4325,6 @@
         "type": "object"
       },
       "ProfilePictureResponse": {
-        "description": "Response model for profile picture storage key.",
         "properties": {
           "profile_picture_key": {
             "anyOf": [
@@ -5440,78 +5194,7 @@
         "title": "ResumeCreate",
         "type": "object"
       },
-      "ResumeLLMUsageResponse": {
-        "description": "Response model for resume LLM usage statistics.",
-        "properties": {
-          "company_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Company name",
-            "title": "Company Name"
-          },
-          "created_at": {
-            "description": "When the resume was created",
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "job_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Job title",
-            "title": "Job Title"
-          },
-          "resume_id": {
-            "description": "Resume ID",
-            "title": "Resume Id",
-            "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Resume title",
-            "title": "Title"
-          },
-          "updated_at": {
-            "description": "When the resume was last updated",
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "usage": {
-            "$ref": "#/components/schemas/LLMUsageStats",
-            "description": "LLM usage statistics"
-          }
-        },
-        "required": [
-          "resume_id",
-          "usage",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ResumeLLMUsageResponse",
-        "type": "object"
-      },
       "ResumePDFResponse": {
-        "description": "Response model for resume PDF URL.",
         "properties": {
           "pdf_url": {
             "anyOf": [
@@ -5657,7 +5340,7 @@
         "type": "object"
       },
       "ResumeSelectionItem": {
-        "description": "Schema for a single resume item in a selection list.",
+        "description": "Compact resume item for dropdown selection.",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/PydanticObjectId",
@@ -6309,66 +5992,6 @@
         ],
         "title": "VeteranStatus",
         "type": "string"
-      },
-      "WebsiteAnalytics": {
-        "description": "Website analytics data.",
-        "properties": {
-          "avg_session_duration": {
-            "default": 0.0,
-            "title": "Avg Session Duration",
-            "type": "number"
-          },
-          "bounce_rate": {
-            "default": 0.0,
-            "title": "Bounce Rate",
-            "type": "number"
-          },
-          "page_views": {
-            "default": 0,
-            "title": "Page Views",
-            "type": "integer"
-          },
-          "period_end": {
-            "format": "date-time",
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_start": {
-            "format": "date-time",
-            "title": "Period Start",
-            "type": "string"
-          },
-          "top_pages": {
-            "default": [],
-            "items": {
-              "additionalProperties": {
-                "type": "integer"
-              },
-              "type": "object"
-            },
-            "title": "Top Pages",
-            "type": "array"
-          },
-          "traffic_sources": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "default": {},
-            "title": "Traffic Sources",
-            "type": "object"
-          },
-          "unique_visitors": {
-            "default": 0,
-            "title": "Unique Visitors",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "period_start",
-          "period_end"
-        ],
-        "title": "WebsiteAnalytics",
-        "type": "object"
       },
       "WebsitePublicationAcknowledgement": {
         "description": "Evidence that a user confirmed public-content publication requirements.",
@@ -7485,7 +7108,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "Get current user information.\n\nArgs:\n    current_user: Current authenticated active user\n\nReturns:\n    Dict: User information",
+        "description": "Get current authenticated user summary.",
         "operationId": "get_current_user_info_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -7508,6 +7131,7 @@
         ],
         "summary": "Get Current User Info",
         "tags": [
+          "auth",
           "auth"
         ]
       }
@@ -8134,7 +7758,7 @@
     },
     "/api/v1/auth/users/me/setup-progress": {
       "put": {
-        "description": "Update the current user's setup progress.",
+        "description": "Update the current user's onboarding setup progress.",
         "operationId": "update_setup_progress_api_v1_auth_users_me_setup_progress_put",
         "requestBody": {
           "content": {
@@ -8175,17 +7799,17 @@
         ],
         "summary": "Update Setup Progress",
         "tags": [
+          "auth",
           "auth"
         ]
       }
     },
     "/api/v1/cover-letters": {
       "get": {
-        "description": "Get all cover letters for current user with optional filtering, pagination and sorting.\n\nArgs:\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n    template_id: Template ID to filter by\n    resume_id: Resume ID to filter by\n    skip: Number of cover letters to skip\n    limit: Number of cover letters to return\n    sort_by: Sort field and direction\n\nReturns:\n    PaginatedCoverLetterResponse: Paginated list of cover letters",
+        "description": "List paginated cover letters for the current user.",
         "operationId": "get_cover_letters_api_v1_cover_letters_get",
         "parameters": [
           {
-            "description": "Filter by template ID",
             "in": "query",
             "name": "template_id",
             "required": false,
@@ -8198,12 +7822,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by template ID",
               "title": "Template Id"
             }
           },
           {
-            "description": "Filter by resume ID",
             "in": "query",
             "name": "resume_id",
             "required": false,
@@ -8216,31 +7838,26 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by resume ID",
               "title": "Resume Id"
             }
           },
           {
-            "description": "Number of cover letters to skip",
             "in": "query",
             "name": "skip",
             "required": false,
             "schema": {
               "default": 0,
-              "description": "Number of cover letters to skip",
               "minimum": 0,
               "title": "Skip",
               "type": "integer"
             }
           },
           {
-            "description": "Number of cover letters to return",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
               "default": 10,
-              "description": "Number of cover letters to return",
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -8248,13 +7865,11 @@
             }
           },
           {
-            "description": "Sort field and direction",
             "in": "query",
             "name": "sort_by",
             "required": false,
             "schema": {
               "default": "updated_desc",
-              "description": "Sort field and direction",
               "title": "Sort By",
               "type": "string"
             }
@@ -8293,7 +7908,7 @@
         ]
       },
       "post": {
-        "description": "Create a new cover letter based on an existing resume.\n\nArgs:\n    cover_letter_data: Cover letter creation data containing:\n        - resume_id: Resume ID that this cover letter is based on\n        - generate_pdf: Optional boolean to trigger immediate PDF generation (default: False)\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n    profile_service: Profile service for accessing user preferences\n    portfolio_service: Portfolio service for getting active portfolio\n    generation_service: Cover letter generation service for PDF generation\n\nReturns:\n    CoverLetterResponse: Created cover letter with has_pdf=True if PDF was generated\n\nRaises:\n    HTTPException: If cover letter creation fails",
+        "description": "Create a cover letter for an existing resume and generate its content.",
         "operationId": "create_cover_letter_api_v1_cover_letters_post",
         "requestBody": {
           "content": {
@@ -8341,7 +7956,7 @@
     },
     "/api/v1/cover-letters/{cover_letter_id}": {
       "delete": {
-        "description": "Delete a cover letter.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service",
+        "description": "Delete a cover letter.",
         "operationId": "delete_cover_letter_api_v1_cover_letters__cover_letter_id__delete",
         "parameters": [
           {
@@ -8381,7 +7996,7 @@
         ]
       },
       "get": {
-        "description": "Get a cover letter by ID.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n\nReturns:\n    CoverLetterResponse: Cover letter data",
+        "description": "Get a cover letter by ID.",
         "operationId": "get_cover_letter_api_v1_cover_letters__cover_letter_id__get",
         "parameters": [
           {
@@ -8428,7 +8043,7 @@
         ]
       },
       "patch": {
-        "description": "Update a cover letter.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    cover_letter_data: Cover letter update data\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n\nReturns:\n    CoverLetterResponse: Updated cover letter",
+        "description": "Update a cover letter.",
         "operationId": "update_cover_letter_api_v1_cover_letters__cover_letter_id__patch",
         "parameters": [
           {
@@ -8488,7 +8103,7 @@
     },
     "/api/v1/cover-letters/{cover_letter_id}/generate": {
       "post": {
-        "description": "Generate cover letter content based on job description.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n    generation_service: Cover letter generation service\n\nReturns:\n    CoverLetterResponse: Updated cover letter with generated content",
+        "description": "Generate cover letter content based on job description.",
         "operationId": "generate_cover_letter_api_v1_cover_letters__cover_letter_id__generate_post",
         "parameters": [
           {
@@ -8535,58 +8150,9 @@
         ]
       }
     },
-    "/api/v1/cover-letters/{cover_letter_id}/llm-usage": {
-      "get": {
-        "description": "Get LLM usage statistics for a specific cover letter.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n    resume_service: Resume service\n\nReturns:\n    Cover letter LLM usage statistics\n\nRaises:\n    HTTPException: If cover letter is not found or access is denied",
-        "operationId": "get_cover_letter_llm_usage_api_v1_cover_letters__cover_letter_id__llm_usage_get",
-        "parameters": [
-          {
-            "description": "Cover Letter ID",
-            "in": "path",
-            "name": "cover_letter_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover Letter ID"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CoverLetterLLMUsageResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Cover Letter Llm Usage",
-        "tags": [
-          "cover-letters"
-        ]
-      }
-    },
     "/api/v1/cover-letters/{cover_letter_id}/pdf": {
       "delete": {
-        "description": "Delete the PDF file for a cover letter.\n\nArgs:\n    cover_letter_id: Cover Letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover Letter service\n\nReturns:\n    Empty PDF URL",
+        "description": "Delete the stored PDF file for a cover letter.",
         "operationId": "delete_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__pdf_delete",
         "parameters": [
           {
@@ -8633,7 +8199,7 @@
         ]
       },
       "get": {
-        "description": "Get the URL for a cover letter PDF.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    cover_letter_service: Cover letter service\n\nReturns:\n    CoverLetterPDFResponse: Object containing the PDF URL\n\nRaises:\n    HTTPException: If cover letter not found or PDF not available",
+        "description": "Get the stored PDF URL for a cover letter.",
         "operationId": "get_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__pdf_get",
         "parameters": [
           {
@@ -8683,7 +8249,7 @@
         ]
       },
       "post": {
-        "description": "Generate PDF for a cover letter and return its URL.\n\nNOTE: This endpoint returns a URL to the PDF file stored in S3, not the PDF content itself.\nClients should use the returned URL to download or display the PDF.\n\nThe PDF will be generated and stored in S3 before returning the URL.\n\nArgs:\n    cover_letter_id: Cover letter ID\n    current_user: Current authenticated user\n    timeout: Timeout in seconds for PDF generation\n    cover_letter_service: Cover letter service\n    generation_service: Cover letter generation service\n\nReturns:\n    CoverLetterPDFResponse: Object containing the PDF URL",
+        "description": "Generate and store PDF for a cover letter, returning its storage URL.",
         "operationId": "generate_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__pdf_post",
         "parameters": [
           {
@@ -8697,13 +8263,11 @@
             }
           },
           {
-            "description": "Timeout in seconds for PDF generation",
             "in": "query",
             "name": "timeout",
             "required": false,
             "schema": {
               "default": 30,
-              "description": "Timeout in seconds for PDF generation",
               "maximum": 60,
               "minimum": 5,
               "title": "Timeout",
@@ -8746,7 +8310,7 @@
     },
     "/api/v1/cover-letters/{cover_letter_id}/pdf/download": {
       "get": {
-        "description": "Download cover letter PDF bytes through the API (avoids CDN CORS in browsers).",
+        "description": "Download cover letter PDF bytes directly through the API.",
         "operationId": "download_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__pdf_download_get",
         "parameters": [
           {
@@ -8793,7 +8357,7 @@
     },
     "/api/v1/cover-letters/{cover_letter_id}/upload-pdf": {
       "post": {
-        "description": "Upload a PDF file for a cover letter directly instead of generating it.\n\nArgs:\n    cover_letter_id: Cover Letter ID\n    file: PDF file to upload\n    current_user: Current authenticated user\n    cover_letter_service: Cover Letter service\n\nReturns:\n    PDF URL",
+        "description": "Upload a PDF file directly for a cover letter.",
         "operationId": "upload_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__upload_pdf_post",
         "parameters": [
           {
@@ -9106,34 +8670,6 @@
           }
         ],
         "summary": "Get user's portfolio website",
-        "tags": [
-          "portfolio-websites",
-          "Portfolio Websites"
-        ]
-      }
-    },
-    "/api/v1/portfolio-websites/analytics": {
-      "get": {
-        "description": "Get analytics data for the user's portfolio website.",
-        "operationId": "get_website_analytics_api_v1_portfolio_websites_analytics_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebsiteAnalytics"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get website analytics",
         "tags": [
           "portfolio-websites",
           "Portfolio Websites"
@@ -9497,7 +9033,7 @@
     },
     "/api/v1/portfolios/": {
       "get": {
-        "description": "Get the portfolio for the current user.\n\nArgs:\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    The user's portfolio or raises 404 if not found",
+        "description": "Get the portfolio for the current user.",
         "operationId": "get_portfolios_api_v1_portfolios__get",
         "responses": {
           "200": {
@@ -9522,7 +9058,7 @@
         ]
       },
       "post": {
-        "description": "Create a new portfolio.\n\nArgs:\n    portfolio_data: Portfolio data\n    current_user: Current authenticated user\n    profile_repository: Profile repository\n\nReturns:\n    Created portfolio",
+        "description": "Create a new portfolio.",
         "operationId": "create_portfolio_api_v1_portfolios__post",
         "requestBody": {
           "content": {
@@ -9569,7 +9105,7 @@
     },
     "/api/v1/portfolios/by-profile/{profile_id}": {
       "get": {
-        "description": "Get a portfolio by profile ID.\n\nArgs:\n    profile_id: Profile ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Portfolio",
+        "description": "Get a portfolio by profile ID.",
         "operationId": "get_portfolio_by_profile_api_v1_portfolios_by_profile__profile_id__get",
         "parameters": [
           {
@@ -9619,7 +9155,7 @@
     },
     "/api/v1/portfolios/parse-document": {
       "post": {
-        "description": "Uploads a portfolio document (PDF, DOCX), parses its content,\nand returns a Portfolio data structure based on the parsed information.\nThis endpoint DOES NOT save the portfolio to the database.\nThe returned data can be used to subsequently create or update a portfolio.",
+        "description": "Parse an uploaded PDF or DOCX document into an unsaved Portfolio payload.",
         "operationId": "parse_portfolio_document_api_v1_portfolios_parse_document_post",
         "requestBody": {
           "content": {
@@ -9666,7 +9202,7 @@
     },
     "/api/v1/portfolios/{portfolio_id}": {
       "delete": {
-        "description": "Delete a portfolio.\n\nArgs:\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    uow: Unit of work\n\nReturns:\n    None",
+        "description": "Delete a portfolio.",
         "operationId": "delete_portfolio_api_v1_portfolios__portfolio_id__delete",
         "parameters": [
           {
@@ -9707,7 +9243,7 @@
         ]
       },
       "get": {
-        "description": "Get a portfolio by ID.\n\nArgs:\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Portfolio",
+        "description": "Get a portfolio by ID.",
         "operationId": "get_portfolio_api_v1_portfolios__portfolio_id__get",
         "parameters": [
           {
@@ -9755,7 +9291,7 @@
         ]
       },
       "patch": {
-        "description": "Partially update a portfolio (only specified fields).\n\nArgs:\n    portfolio_data: Portfolio data to patch\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
+        "description": "Partially update a portfolio (only specified fields).",
         "operationId": "patch_portfolio_api_v1_portfolios__portfolio_id__patch",
         "parameters": [
           {
@@ -9813,7 +9349,7 @@
         ]
       },
       "put": {
-        "description": "Update a portfolio.\n\nArgs:\n    portfolio_data: Portfolio data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
+        "description": "Update a portfolio.",
         "operationId": "update_portfolio_api_v1_portfolios__portfolio_id__put",
         "parameters": [
           {
@@ -9873,7 +9409,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/awards": {
       "patch": {
-        "description": "Update only the awards section of a portfolio.\n\nArgs:\n    awards: Awards data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_awards_api_v1_portfolios__portfolio_id__awards_patch",
         "parameters": [
           {
@@ -9937,7 +9472,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/career-summary": {
       "patch": {
-        "description": "Update only the career summary section of a portfolio.\n\nArgs:\n    career_summary: Career summary data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_career_summary_api_v1_portfolios__portfolio_id__career_summary_patch",
         "parameters": [
           {
@@ -9997,7 +9531,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/certifications": {
       "patch": {
-        "description": "Update only the certifications section of a portfolio.",
         "operationId": "patch_certifications_api_v1_portfolios__portfolio_id__certifications_patch",
         "parameters": [
           {
@@ -10059,7 +9592,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/education": {
       "patch": {
-        "description": "Update only the education section of a portfolio.\n\nArgs:\n    education: Education data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_education_api_v1_portfolios__portfolio_id__education_patch",
         "parameters": [
           {
@@ -10123,7 +9655,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/projects": {
       "patch": {
-        "description": "Update only the projects section of a portfolio.\n\nArgs:\n    projects: Projects data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_projects_api_v1_portfolios__portfolio_id__projects_patch",
         "parameters": [
           {
@@ -10187,7 +9718,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/publications": {
       "patch": {
-        "description": "Update only the publications section of a portfolio.\n\nArgs:\n    publications: Publications data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_publications_api_v1_portfolios__portfolio_id__publications_patch",
         "parameters": [
           {
@@ -10251,7 +9781,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/skills": {
       "patch": {
-        "description": "Update only the skills section of a portfolio.\n\nArgs:\n    skills: Skills data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_skills_api_v1_portfolios__portfolio_id__skills_patch",
         "parameters": [
           {
@@ -10315,7 +9844,6 @@
     },
     "/api/v1/portfolios/{portfolio_id}/work-experience": {
       "patch": {
-        "description": "Update only the work experience section of a portfolio.\n\nArgs:\n    work_experience: Work experience data\n    portfolio_id: Portfolio ID\n    current_user: Current authenticated user\n    portfolio_repository: Portfolio repository\n\nReturns:\n    Updated portfolio",
         "operationId": "patch_work_experience_api_v1_portfolios__portfolio_id__work_experience_patch",
         "parameters": [
           {
@@ -10379,7 +9907,7 @@
     },
     "/api/v1/profiles/": {
       "post": {
-        "description": "Create a new profile.\n\nArgs:\n    profile_data: Profile data\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Created profile",
+        "description": "Create a new profile for the current user.",
         "operationId": "create_profile_api_v1_profiles__post",
         "requestBody": {
           "content": {
@@ -10426,7 +9954,7 @@
     },
     "/api/v1/profiles/me": {
       "get": {
-        "description": "Get the current user's profile.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Profile",
+        "description": "Get or auto-create the current user's profile.",
         "operationId": "get_my_profile_api_v1_profiles_me_get",
         "responses": {
           "200": {
@@ -10451,7 +9979,7 @@
         ]
       },
       "patch": {
-        "description": "Patch specific fields of the current user's profile.\n\nArgs:\n    profile_data: Fields to update\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile",
+        "description": "Patch specific fields of the current user's profile.",
         "operationId": "patch_my_profile_api_v1_profiles_me_patch",
         "requestBody": {
           "content": {
@@ -10496,7 +10024,7 @@
         ]
       },
       "put": {
-        "description": "Update the current user's profile.\n\nArgs:\n    profile_data: Profile data\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile",
+        "description": "Update the current user's profile.",
         "operationId": "update_my_profile_api_v1_profiles_me_put",
         "requestBody": {
           "content": {
@@ -10825,33 +10353,8 @@
       }
     },
     "/api/v1/profiles/me/life-story": {
-      "get": {
-        "description": "Get only the life story field of the current user's profile.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Life story content",
-        "operationId": "get_my_life_story_api_v1_profiles_me_life_story_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LifeStoryResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get My Life Story",
-        "tags": [
-          "profiles"
-        ]
-      },
       "patch": {
-        "description": "Update only the life story field of the current user's profile.\n\nArgs:\n    life_story_data: Life story data\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile",
+        "description": "Update life story on the current user's profile.",
         "operationId": "patch_my_life_story_api_v1_profiles_me_life_story_patch",
         "requestBody": {
           "content": {
@@ -10896,63 +10399,9 @@
         ]
       }
     },
-    "/api/v1/profiles/me/llm-usage": {
-      "get": {
-        "description": "Get the current user's LLM usage statistics.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    LLM usage statistics",
-        "operationId": "get_my_llm_usage_api_v1_profiles_me_llm_usage_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LLMUsageResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get My Llm Usage",
-        "tags": [
-          "profiles"
-        ]
-      }
-    },
-    "/api/v1/profiles/me/llm-usage/summary": {
-      "get": {
-        "description": "Get a simplified summary of the current user's LLM usage statistics.\n\nThis endpoint provides a dashboard-friendly overview of LLM usage without detailed breakdowns.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Simplified LLM usage summary",
-        "operationId": "get_my_llm_usage_summary_api_v1_profiles_me_llm_usage_summary_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LLMUsageSummary"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get My Llm Usage Summary",
-        "tags": [
-          "profiles"
-        ]
-      }
-    },
     "/api/v1/profiles/me/personal-information": {
       "get": {
-        "description": "Get the personal information of the current user's profile.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Personal information",
+        "description": "Get personal information for the current user's profile.",
         "operationId": "get_my_personal_info_api_v1_profiles_me_personal_information_get",
         "responses": {
           "200": {
@@ -10977,7 +10426,7 @@
         ]
       },
       "patch": {
-        "description": "Patch specific personal information fields of the current user's profile.\n\nArgs:\n    personal_info_data: Personal information fields to update\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile",
+        "description": "Patch personal information on the current user's profile.",
         "operationId": "patch_my_personal_info_api_v1_profiles_me_personal_information_patch",
         "requestBody": {
           "content": {
@@ -11024,7 +10473,7 @@
     },
     "/api/v1/profiles/me/preferences/prompt": {
       "put": {
-        "description": "Update the current user's prompt preferences.\n\nArgs:\n    preferences_data: Prompt preferences data (partial updates allowed)\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile response",
+        "description": "Update the current user's prompt preferences.",
         "operationId": "update_my_prompt_preferences_api_v1_profiles_me_preferences_prompt_put",
         "requestBody": {
           "content": {
@@ -11071,7 +10520,7 @@
     },
     "/api/v1/profiles/me/preferences/system": {
       "put": {
-        "description": "Update the current user's system preferences.\n\nArgs:\n    preferences_data: System preferences data (partial updates allowed)\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Updated profile response",
+        "description": "Update the current user's system preferences.",
         "operationId": "update_my_system_preferences_api_v1_profiles_me_preferences_system_put",
         "requestBody": {
           "content": {
@@ -11118,7 +10567,7 @@
     },
     "/api/v1/profiles/me/profile-picture": {
       "delete": {
-        "description": "Delete the current user's profile picture.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Empty profile picture key",
+        "description": "Delete the current user's profile picture.",
         "operationId": "delete_my_profile_picture_api_v1_profiles_me_profile_picture_delete",
         "responses": {
           "200": {
@@ -11143,7 +10592,7 @@
         ]
       },
       "get": {
-        "description": "Get the current user's profile picture key.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Profile picture storage key",
+        "description": "Get the current user's profile picture key.",
         "operationId": "get_my_profile_picture_api_v1_profiles_me_profile_picture_get",
         "responses": {
           "200": {
@@ -11168,7 +10617,7 @@
         ]
       },
       "post": {
-        "description": "Upload a profile picture image.\n\nArgs:\n    file: Profile picture image file\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Profile picture storage key",
+        "description": "Upload a profile picture image.",
         "operationId": "upload_profile_picture_api_v1_profiles_me_profile_picture_post",
         "requestBody": {
           "content": {
@@ -11215,7 +10664,7 @@
     },
     "/api/v1/profiles/me/signature": {
       "delete": {
-        "description": "Delete the current user's signature.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Empty signature key and URL",
+        "description": "Delete the current user's signature.",
         "operationId": "delete_my_signature_api_v1_profiles_me_signature_delete",
         "responses": {
           "200": {
@@ -11240,7 +10689,7 @@
         ]
       },
       "get": {
-        "description": "Get the current user's signature key and URL.\n\nArgs:\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Signature storage key and URL",
+        "description": "Get the current user's signature key and URL.",
         "operationId": "get_my_signature_api_v1_profiles_me_signature_get",
         "responses": {
           "200": {
@@ -11265,7 +10714,7 @@
         ]
       },
       "post": {
-        "description": "Upload a signature image.\n\nArgs:\n    file: Signature image file\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Signature storage key and URL",
+        "description": "Upload a signature image.",
         "operationId": "upload_signature_api_v1_profiles_me_signature_post",
         "requestBody": {
           "content": {
@@ -11312,7 +10761,7 @@
     },
     "/api/v1/profiles/{profile_id}": {
       "get": {
-        "description": "Get a profile by ID.\n\nArgs:\n    profile_id: Profile ID\n    current_user: Current authenticated user\n    profile_service: Profile service\n\nReturns:\n    Profile",
+        "description": "Get a profile by ID (must be owner or public).",
         "operationId": "get_profile_api_v1_profiles__profile_id__get",
         "parameters": [
           {
@@ -11498,30 +10947,26 @@
     },
     "/api/v1/resumes": {
       "get": {
-        "description": "Get all resumes for the current user.\n\nArgs:\n    current_user: Current authenticated user\n    skip: Number of resumes to skip\n    limit: Number of resumes to return\n    sort_by: Sort field and direction\n    search_term: Optional search term\n    resume_service: Resume service\n\nReturns:\n    PaginatedResumeResponse: List of resumes and total count",
+        "description": "List paginated resumes for the current user.",
         "operationId": "get_resumes_api_v1_resumes_get",
         "parameters": [
           {
-            "description": "Number of resumes to skip",
             "in": "query",
             "name": "skip",
             "required": false,
             "schema": {
               "default": 0,
-              "description": "Number of resumes to skip",
               "minimum": 0,
               "title": "Skip",
               "type": "integer"
             }
           },
           {
-            "description": "Number of resumes to return",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
               "default": 10,
-              "description": "Number of resumes to return",
               "maximum": 100,
               "minimum": 1,
               "title": "Limit",
@@ -11529,19 +10974,16 @@
             }
           },
           {
-            "description": "Sort field and direction",
             "in": "query",
             "name": "sort_by",
             "required": false,
             "schema": {
               "default": "updated_desc",
-              "description": "Sort field and direction",
               "title": "Sort By",
               "type": "string"
             }
           },
           {
-            "description": "Search term for title, company_name, job_title, and job_description",
             "in": "query",
             "name": "search_term",
             "required": false,
@@ -11554,7 +10996,6 @@
                   "type": "null"
                 }
               ],
-              "description": "Search term for title, company_name, job_title, and job_description",
               "title": "Search Term"
             }
           }
@@ -11592,7 +11033,7 @@
         ]
       },
       "post": {
-        "description": "Create a new resume.\n\nArgs:\n    request: Resume creation request containing:\n        - job_description: Required description of the job being applied for\n        - compile_pdf: Optional boolean to trigger immediate PDF compilation (default: False)\n    current_user: Current authenticated user\n    resume_service: Resume service\n    resume_generation_service: Resume generation service\n    profile_service: Profile service\n    portfolio_service: Portfolio service\n\nReturns:\n    ResumeResponse: Created resume, with content and potentially a PDF link.\n\nRaises:\n    HTTPException: If resume creation or subsequent generation/compilation fails.",
+        "description": "Create a resume, generate tailored content via LLM, and optionally compile PDF.",
         "operationId": "create_resume_api_v1_resumes_post",
         "requestBody": {
           "content": {
@@ -11639,7 +11080,7 @@
     },
     "/api/v1/resumes/list-for-selection": {
       "get": {
-        "description": "Get a list of resumes for selection, containing only ID and formatted name.",
+        "description": "Get a compact list of resumes for dropdown selection.",
         "operationId": "list_resumes_for_selection_api_v1_resumes_list_for_selection_get",
         "parameters": [
           {
@@ -11690,7 +11131,7 @@
     },
     "/api/v1/resumes/templates": {
       "get": {
-        "description": "Get available resume templates.\n\nReturns:\n    List[Dict[str, str]]: List of available templates with id, name, and description",
+        "description": "Get available resume LaTeX templates.",
         "operationId": "get_available_templates_api_v1_resumes_templates_get",
         "responses": {
           "200": {
@@ -11724,7 +11165,7 @@
     },
     "/api/v1/resumes/{resume_id}": {
       "delete": {
-        "description": "Delete a resume.\n\nArgs:\n    resume_id: ID of the resume to delete\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    None\n\nRaises:\n    HTTPException: If resume deletion fails",
+        "description": "Delete a resume.",
         "operationId": "delete_resume_api_v1_resumes__resume_id__delete",
         "parameters": [
           {
@@ -11764,7 +11205,7 @@
         ]
       },
       "get": {
-        "description": "Get a resume by ID.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    ResumeResponse: Resume\n\nRaises:\n    HTTPException: If resume not found",
+        "description": "Get a resume by ID.",
         "operationId": "get_resume_api_v1_resumes__resume_id__get",
         "parameters": [
           {
@@ -11811,7 +11252,7 @@
         ]
       },
       "put": {
-        "description": "Update a resume.\n\nArgs:\n    resume_id: Resume ID\n    request: Resume update request\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    ResumeResponse: Updated resume\n\nRaises:\n    HTTPException: If resume not found or update fails",
+        "description": "Update a resume.",
         "operationId": "update_resume_api_v1_resumes__resume_id__put",
         "parameters": [
           {
@@ -11868,111 +11309,9 @@
         ]
       }
     },
-    "/api/v1/resumes/{resume_id}/cover-letters": {
-      "get": {
-        "description": "Get all cover letters associated with a resume.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    resume_service: Resume service\n    cover_letter_service: Cover letter service\n\nReturns:\n    List[CoverLetterResponse]: List of cover letters associated with the resume\n\nRaises:\n    HTTPException: If resume not found or doesn't belong to the user",
-        "operationId": "get_resume_cover_letters_api_v1_resumes__resume_id__cover_letters_get",
-        "parameters": [
-          {
-            "description": "Resume ID",
-            "in": "path",
-            "name": "resume_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CoverLetterResponse"
-                  },
-                  "title": "Response Get Resume Cover Letters Api V1 Resumes  Resume Id  Cover Letters Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get cover letters for a resume",
-        "tags": [
-          "resumes"
-        ]
-      }
-    },
-    "/api/v1/resumes/{resume_id}/llm-usage": {
-      "get": {
-        "description": "Get LLM usage statistics for a specific resume.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    Resume LLM usage statistics\n\nRaises:\n    HTTPException: If resume is not found or access is denied",
-        "operationId": "get_resume_llm_usage_api_v1_resumes__resume_id__llm_usage_get",
-        "parameters": [
-          {
-            "description": "Resume ID",
-            "in": "path",
-            "name": "resume_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResumeLLMUsageResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Resume Llm Usage",
-        "tags": [
-          "resumes"
-        ]
-      }
-    },
     "/api/v1/resumes/{resume_id}/pdf": {
       "delete": {
-        "description": "Delete the PDF file for a resume.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    Empty PDF URL",
+        "description": "Delete the stored PDF file for a resume.",
         "operationId": "delete_resume_pdf_api_v1_resumes__resume_id__pdf_delete",
         "parameters": [
           {
@@ -12019,7 +11358,7 @@
         ]
       },
       "get": {
-        "description": "Get resume PDF URL from S3.\n\nNOTE: This endpoint returns a URL to the PDF file stored in S3, not the PDF content itself.\nClients should use the returned URL to download or display the PDF.\n\nIf the PDF doesn't exist yet, it will be generated and stored in S3 before returning the URL.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    timeout: Timeout in seconds for PDF generation if needed\n    resume_service: Resume service\n    resume_generation_service: Resume generation service\n\nReturns:\n    ResumePDFResponse: Object containing the PDF URL",
+        "description": "Get or compile and store the resume PDF URL.",
         "operationId": "get_resume_pdf_api_v1_resumes__resume_id__pdf_get",
         "parameters": [
           {
@@ -12033,13 +11372,11 @@
             }
           },
           {
-            "description": "Timeout in seconds for PDF generation if needed",
             "in": "query",
             "name": "timeout",
             "required": false,
             "schema": {
               "default": 30,
-              "description": "Timeout in seconds for PDF generation if needed",
               "maximum": 60,
               "minimum": 5,
               "title": "Timeout",
@@ -12082,7 +11419,7 @@
     },
     "/api/v1/resumes/{resume_id}/pdf/download": {
       "get": {
-        "description": "Download resume PDF bytes through the API (avoids CDN CORS in browsers).",
+        "description": "Download resume PDF bytes directly through the API.",
         "operationId": "download_resume_pdf_api_v1_resumes__resume_id__pdf_download_get",
         "parameters": [
           {
@@ -12096,13 +11433,11 @@
             }
           },
           {
-            "description": "Timeout in seconds for PDF generation if needed",
             "in": "query",
             "name": "timeout",
             "required": false,
             "schema": {
               "default": 30,
-              "description": "Timeout in seconds for PDF generation if needed",
               "maximum": 60,
               "minimum": 5,
               "title": "Timeout",
@@ -12141,58 +11476,9 @@
         ]
       }
     },
-    "/api/v1/resumes/{resume_id}/populate-text-content": {
-      "post": {
-        "description": "Populate or update the complete textual content of an existing resume using LLM.\nThis focuses only on the textual content, not PDF generation.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    resume_generation_service: Resume generation service\n    resume_service: Resume service\n\nReturns:\n    ResumeResponse: Resume with updated textual content\n\nRaises:\n    HTTPException: If content population fails or resume is not found",
-        "operationId": "populate_resume_text_content_api_v1_resumes__resume_id__populate_text_content_post",
-        "parameters": [
-          {
-            "description": "Resume ID",
-            "in": "path",
-            "name": "resume_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResumeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Populate Resume Text Content",
-        "tags": [
-          "resumes"
-        ]
-      }
-    },
     "/api/v1/resumes/{resume_id}/regenerate": {
       "post": {
-        "description": "Regenerate a resume.\n\nArgs:\n    resume_id: Resume ID\n    current_user: Current authenticated user\n    generate_pdf: Whether to regenerate the PDF as well\n    resume_service: Resume service\n    resume_generation_service: Resume generation service\n    profile_service: Profile service\n\nReturns:\n    ResumeResponse: Regenerated resume\n\nRaises:\n    HTTPException: If resume regeneration fails",
+        "description": "Regenerate resume content and optionally recompile PDF.",
         "operationId": "regenerate_resume_api_v1_resumes__resume_id__regenerate_post",
         "parameters": [
           {
@@ -12206,13 +11492,11 @@
             }
           },
           {
-            "description": "Whether to regenerate the PDF as well",
             "in": "query",
             "name": "generate_pdf",
             "required": false,
             "schema": {
               "default": true,
-              "description": "Whether to regenerate the PDF as well",
               "title": "Generate Pdf",
               "type": "boolean"
             }
@@ -12246,65 +11530,6 @@
           }
         ],
         "summary": "Regenerate Resume",
-        "tags": [
-          "resumes"
-        ]
-      }
-    },
-    "/api/v1/resumes/{resume_id}/upload-pdf": {
-      "post": {
-        "description": "Upload a PDF file for a resume directly instead of generating it.\n\nArgs:\n    resume_id: Resume ID\n    file: PDF file to upload\n    current_user: Current authenticated user\n    resume_service: Resume service\n\nReturns:\n    PDF URL",
-        "operationId": "upload_resume_pdf_api_v1_resumes__resume_id__upload_pdf_post",
-        "parameters": [
-          {
-            "description": "Resume ID",
-            "in": "path",
-            "name": "resume_id",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_resume_pdf_api_v1_resumes__resume_id__upload_pdf_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResumePDFResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Upload Resume Pdf",
         "tags": [
           "resumes"
         ]

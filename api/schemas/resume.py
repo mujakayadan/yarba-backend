@@ -6,6 +6,12 @@ from typing import Any
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.schemas.resume_schemas import (  # noqa: F401
+    ResumeFilter,
+    ResumeSelectionItem,
+    SortOptions,
+)
+
 
 class ResumeBase(BaseModel):
     """Base class for resume schemas."""
@@ -52,40 +58,6 @@ class ResumeUpdate(BaseModel):
     content: dict[str, Any] | None = Field(None, description="Resume content")
 
 
-class SortOptions(str):
-    """Enum-like class for sorting options."""
-
-    UPDATED_DESC = "updated_desc"
-    UPDATED_ASC = "updated_asc"
-    CREATED_DESC = "created_desc"
-    CREATED_ASC = "created_asc"
-    TITLE_ASC = "title_asc"
-    TITLE_DESC = "title_desc"
-
-
-class ResumeFilter(BaseModel):
-    """Schema for API resume filtering and pagination.
-
-    This class is used for API request validation and represents
-    filtering parameters that users can specify in their requests.
-    It is different from the repository-level ResumeFilter.
-    """
-
-    title: str | None = Field(None, description="Filter by title")
-    template_id: str | None = Field(None, description="Filter by template ID")
-    is_cover_letter: bool | None = Field(None, description="Filter by document type")
-    search_term: str | None = Field(
-        None,
-        description="Search term for title, company_name, job_title, and job_description",
-    )
-    sort_by: str | None = Field(
-        SortOptions.UPDATED_DESC,
-        description="Sort field and direction (updated_desc, updated_asc, created_desc, created_asc, title_asc, title_desc)",
-    )
-    skip: int = Field(0, ge=0, description="Number of resumes to skip")
-    limit: int = Field(10, ge=1, le=100, description="Number of resumes to return")
-
-
 class ResumeResponse(BaseModel):
     """Response schema for resume."""
 
@@ -118,15 +90,6 @@ class PaginatedResumeResponse(BaseModel):
     total: int = Field(
         ..., description="Total number of resumes matching the filter criteria"
     )
-
-
-class ResumeSelectionItem(BaseModel):
-    """Schema for a single resume item in a selection list."""
-
-    id: PydanticObjectId = Field(..., description="Resume ID")
-    resume_name: str = Field(..., description="Formatted resume name for display")
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class ResumeSelectionList(BaseModel):
