@@ -1270,6 +1270,18 @@
             ],
             "title": "Template Id"
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cover letter title",
+            "title": "Title"
+          },
           "updated_at": {
             "description": "Last update timestamp",
             "format": "date-time",
@@ -1314,6 +1326,17 @@
               }
             ],
             "title": "Template Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           }
         },
         "title": "CoverLetterUpdate",
@@ -1855,6 +1878,17 @@
             "title": "Metadata",
             "type": "object"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "resume_id": {
             "anyOf": [
               {
@@ -1868,6 +1902,19 @@
           },
           "status": {
             "default": "draft",
+            "enum": [
+              "draft",
+              "preview_ready",
+              "submitted",
+              "failed",
+              "skipped",
+              "saved",
+              "applied",
+              "interviewing",
+              "offer",
+              "rejected",
+              "withdrawn"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -1947,6 +1994,17 @@
             "title": "Metadata",
             "type": "object"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "platform": {
             "anyOf": [
               {
@@ -1970,6 +2028,19 @@
             "title": "Resume Id"
           },
           "status": {
+            "enum": [
+              "draft",
+              "preview_ready",
+              "submitted",
+              "failed",
+              "skipped",
+              "saved",
+              "applied",
+              "interviewing",
+              "offer",
+              "rejected",
+              "withdrawn"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -2012,6 +2083,28 @@
       "JobApplicationUpdate": {
         "additionalProperties": false,
         "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "cover_letter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Letter Id"
+          },
           "error_message": {
             "anyOf": [
               {
@@ -2022,6 +2115,28 @@
               }
             ],
             "title": "Error Message"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          },
+          "job_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Url"
           },
           "metadata": {
             "anyOf": [
@@ -2035,14 +2150,53 @@
             ],
             "title": "Metadata"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "resume_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Id"
+          },
           "status": {
-            "title": "Status",
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "preview_ready",
+                  "submitted",
+                  "failed",
+                  "skipped",
+                  "saved",
+                  "applied",
+                  "interviewing",
+                  "offer",
+                  "rejected",
+                  "withdrawn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
-        "required": [
-          "status"
-        ],
         "title": "JobApplicationUpdate",
         "type": "object"
       },
@@ -2517,6 +2671,48 @@
           }
         },
         "title": "LogisticsPreferences",
+        "type": "object"
+      },
+      "MatchAnalysis": {
+        "additionalProperties": false,
+        "description": "ATS match score and missing-skills analysis against the target job description.",
+        "properties": {
+          "matched_keywords": {
+            "description": "Job description keywords and skills present in the candidate's tailored resume",
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Keywords",
+            "type": "array"
+          },
+          "missing_skills": {
+            "description": "Required or preferred skills from the job description missing from the candidate's portfolio",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Skills",
+            "type": "array"
+          },
+          "score": {
+            "description": "Estimated ATS match score from 0 to 100",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "tailoring_notes": {
+            "description": "Actionable notes explaining tailoring decisions or key skill gaps",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tailoring Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "MatchAnalysis",
         "type": "object"
       },
       "MessageResponse": {
@@ -5290,6 +5486,17 @@
             ],
             "description": "Job title",
             "title": "Job Title"
+          },
+          "match_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ATS match score and missing-skills analysis"
           },
           "portfolio_id": {
             "$ref": "#/components/schemas/PydanticObjectId",
@@ -8096,6 +8303,55 @@
           }
         ],
         "summary": "Update Cover Letter",
+        "tags": [
+          "cover-letters"
+        ]
+      }
+    },
+    "/api/v1/cover-letters/{cover_letter_id}/duplicate": {
+      "post": {
+        "description": "Duplicate an existing cover letter without copying its stored PDF.",
+        "operationId": "duplicate_cover_letter_api_v1_cover_letters__cover_letter_id__duplicate_post",
+        "parameters": [
+          {
+            "description": "Cover letter ID",
+            "in": "path",
+            "name": "cover_letter_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PydanticObjectId",
+              "description": "Cover letter ID"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverLetterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Duplicate Cover Letter",
         "tags": [
           "cover-letters"
         ]
@@ -11304,6 +11560,55 @@
           }
         ],
         "summary": "Update Resume",
+        "tags": [
+          "resumes"
+        ]
+      }
+    },
+    "/api/v1/resumes/{resume_id}/duplicate": {
+      "post": {
+        "description": "Duplicate an existing resume without copying its stored PDF.",
+        "operationId": "duplicate_resume_api_v1_resumes__resume_id__duplicate_post",
+        "parameters": [
+          {
+            "description": "Resume ID",
+            "in": "path",
+            "name": "resume_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PydanticObjectId",
+              "description": "Resume ID"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Duplicate Resume",
         "tags": [
           "resumes"
         ]

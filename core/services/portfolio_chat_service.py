@@ -120,6 +120,7 @@ class PortfolioChatService:
             user_id=str(website.user_id),
             tags=["operation:portfolio_chat"],
             temperature=0.7,
+            cache_system_prompt=True,
         )
         assistant_response = result["llm_output"]
         output_policy = await self.content_policy.review_text(

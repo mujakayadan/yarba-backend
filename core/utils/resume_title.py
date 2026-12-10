@@ -24,3 +24,14 @@ def generate_resume_title(company_name: str | None, job_title: str | None) -> st
     if formatted_company:
         return formatted_company
     return formatted_job
+
+
+def build_copy_title(
+    title: str | None, *, fallback: str = "My Resume", max_length: int = 200
+) -> str:
+    """Append ' (Copy)' to a document title while respecting max_length."""
+    base = (title or "").strip() or fallback
+    suffix = " (Copy)"
+    if len(base) + len(suffix) > max_length:
+        base = base[: max(0, max_length - len(suffix))].rstrip()
+    return f"{base}{suffix}"

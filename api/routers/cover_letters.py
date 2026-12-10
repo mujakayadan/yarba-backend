@@ -200,6 +200,24 @@ async def delete_cover_letter(
     )
 
 
+@router.post(
+    "/{cover_letter_id}/duplicate",
+    response_model=CoverLetterResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def duplicate_cover_letter(
+    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    current_user: CurrentUser,
+    cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
+) -> CoverLetterResponse:
+    """Duplicate an existing cover letter without copying its stored PDF."""
+    duplicated = await cover_letter_service.duplicate_cover_letter(
+        cover_letter_id=cover_letter_id,
+        user_id=PydanticObjectId(current_user.id),
+    )
+    return convert_cover_letter_to_response(duplicated)
+
+
 @router.post("/{cover_letter_id}/generate", response_model=CoverLetterResponse)
 async def generate_cover_letter(
     cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
@@ -297,7 +315,9 @@ async def download_cover_letter_pdf(
             detail="PDF not available for this cover letter. Generate PDF first.",
         )
     pdf_bytes = await get_storage_provider().get_file(cover_letter.cover_letter_pdf_key)
-    filename = f"{_sanitize_download_filename(cover_letter.title)}.pdf"
+    filename = (
+        f"{_sanitize_download_filename(cover_letter.title or 'cover-letter')}.pdf"
+    )
     return pdf_download_response(pdf_bytes, filename)
 
 

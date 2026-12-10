@@ -11,9 +11,10 @@ from ..exceptions.base import NotFoundException
 from ..models.cover_letter import CoverLetter
 from ..models.portfolio import Portfolio
 from ..models.profile import Profile
-from ..models.resume import Resume
+from ..models.resume import LLMUsageStats, Resume
 from ..models.user import User
 from ..services.job_service import JobService
+from ..utils.resume_title import build_copy_title
 
 logger = get_logger(__name__)
 
@@ -22,7 +23,7 @@ class CoverLetterService:
     """Service for cover letter operations."""
 
     MUTABLE_COVER_LETTER_FIELDS: frozenset[str] = frozenset(
-        {"template_id", "content", "cover_letter_pdf_key"}
+        {"title", "template_id", "content", "cover_letter_pdf_key"}
     )
 
     def __init__(self, job_service: JobService | None = None) -> None:
@@ -120,6 +121,36 @@ class CoverLetterService:
                 await resume.save()
         await cover_letter.delete()
         return True
+
+    async def duplicate_cover_letter(
+        self, cover_letter_id: PydanticObjectId, user_id: PydanticObjectId
+    ) -> CoverLetter:
+        """Clone an owned cover letter without copying its stored PDF key."""
+        source = await self.get_cover_letter_by_id(cover_letter_id, user_id)
+        now = datetime.now(UTC)
+        duplicated = CoverLetter(
+            user_id=source.user_id,
+            profile_id=source.profile_id,
+            portfolio_id=source.portfolio_id,
+            resume_id=source.resume_id,
+            title=build_copy_title(source.title, fallback="Cover Letter"),
+            template_id=source.template_id,
+            content=source.content,
+            cover_letter_pdf_key=None,
+            llm_usage=LLMUsageStats(),
+            created_at=now,
+            updated_at=now,
+        )
+        await duplicated.insert()
+
+        if duplicated.id and source.resume_id:
+            resume = await Resume.get(source.resume_id)
+            if resume and duplicated.id not in resume.cover_letter_ids:
+                resume.cover_letter_ids.append(duplicated.id)
+                resume.updated_at = now
+                await resume.save()
+
+        return duplicated
 
     def _build_filter_query(
         self, user_id: PydanticObjectId, filter_params: Any

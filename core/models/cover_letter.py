@@ -40,6 +40,7 @@ class CoverLetter(Document):
     resume_id: PydanticObjectId
     resume: Link["Resume"] | None = None
 
+    title: str | None = None
     template_id: str | None = "default"
 
     # Content - use a single field for the content

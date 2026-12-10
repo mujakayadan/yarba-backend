@@ -100,3 +100,75 @@ async def test_get_completion_json_mode(mock_litellm, mock_acompletion, sample_p
     )
 
     assert "llm_output" in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "model_name",
+    ["claude-sonnet-4-20250514", "claude-3-5-sonnet-20241022", "gpt-4.1"],
+)
+@patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
+@patch("core.services.llm_service.litellm")
+async def test_prompt_caching_enabled_for_supported_models(
+    mock_litellm, mock_acompletion, model_name
+):
+    mock_response = MagicMock()
+    mock_response.choices = [MagicMock(message=MagicMock(content="ok"))]
+    mock_response.usage = None
+    mock_acompletion.return_value = mock_response
+
+    llm = LLMService(model=model_name)
+    llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
+    await llm.get_completion(
+        prompt="User prompt",
+        system_prompt="System instructions",
+        cache_system_prompt=True,
+    )
+
+    sent_messages = mock_acompletion.await_args.kwargs["messages"]
+    assert sent_messages[0] == {
+        "role": "system",
+        "content": [
+            {
+                "type": "text",
+                "text": "System instructions",
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
+    }
+    assert sent_messages[1] == {"role": "user", "content": "User prompt"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("model_name", "cache_flag"),
+    [
+        ("gemini/gemini-2.5-flash", True),
+        ("mistral-large-latest", True),
+        ("custom-local-model", True),
+        ("claude-sonnet-4-20250514", False),
+    ],
+)
+@patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
+@patch("core.services.llm_service.litellm")
+async def test_prompt_caching_fallback_to_plain_strings(
+    mock_litellm, mock_acompletion, model_name, cache_flag
+):
+    mock_response = MagicMock()
+    mock_response.choices = [MagicMock(message=MagicMock(content="ok"))]
+    mock_response.usage = None
+    mock_acompletion.return_value = mock_response
+
+    llm = LLMService(model=model_name)
+    llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
+    original_messages = [
+        {"role": "system", "content": "System instructions"},
+        {"role": "user", "content": "User prompt"},
+    ]
+    await llm.get_chat_completion(
+        messages=original_messages,
+        cache_system_prompt=cache_flag,
+    )
+
+    sent_messages = mock_acompletion.await_args.kwargs["messages"]
+    assert sent_messages == original_messages

@@ -221,6 +221,7 @@ Candidate Name: {candidate_name}
                     "operation:generate_cover_letter",
                     f"cover_letter_id:{cover_letter_id}",
                 ],
+                cache_system_prompt=True,
             )
             self.logger.info(
                 f"LLM service response dictionary for cover letter {cover_letter_id}: {str(llm_response_dict)[:1000]}"

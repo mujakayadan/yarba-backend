@@ -118,6 +118,13 @@ Detailed Instructions for Awards:
 - Do not summarize, rephrase, or modify the award details.
 - Do not include awards not explicitly listed in the portfolio data.
 
+# MATCH ANALYSIS SECTION
+Include a `match_analysis` object evaluating how well the candidate's verified portfolio matches the target job description:
+- `score`: integer from 0 to 100 reflecting realistic ATS keyword and qualification alignment
+- `matched_keywords`: list of specific skills, technologies, and qualifications from the job description that are backed by the candidate's portfolio
+- `missing_skills`: list of important skills or requirements in the job description that are NOT present in the candidate's portfolio (report gaps honestly; never fabricate them into resume sections)
+- `tailoring_notes`: concise, actionable notes explaining prioritization choices or gaps to address
+
 Output Format:
 Your response should be a single valid JSON object following the structure below.
 IMPORTANT: Do not include any explanatory text, markdown formatting, code blocks, or any other content before or after the JSON.

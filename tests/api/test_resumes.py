@@ -210,3 +210,73 @@ async def test_download_resume_pdf(
     assert response.content == pdf_bytes
     assert response.headers["content-type"] == "application/pdf"
     assert "attachment" in response.headers["content-disposition"]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_resume_success(
+    async_client: AsyncClient,
+    auth_headers: dict,
+    test_resume: Resume,
+):
+    """Duplicating an owned resume clones content/match_analysis with (Copy) title and clears PDF key."""
+    from core.schemas.resume_schemas import MatchAnalysis
+
+    test_resume.title = "A" * 198
+    test_resume.template_id = "modern"
+    test_resume.company_name = "Acme Corp"
+    test_resume.job_title = "Staff Engineer"
+    test_resume.resume_pdf_key = "resumes/original.pdf"
+    test_resume.match_analysis = MatchAnalysis(
+        score=91,
+        matched_keywords=["Python"],
+        missing_skills=["Rust"],
+        tailoring_notes=["Keep concise"],
+    )
+    await test_resume.save()
+
+    response = await async_client.post(
+        f"/api/v1/resumes/{test_resume.id}/duplicate",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+    body = response.json()
+    assert body["id"] != str(test_resume.id)
+    assert body["title"].endswith(" (Copy)")
+    assert len(body["title"]) <= 200
+    assert body["template_id"] == "modern"
+    assert body["company_name"] == "Acme Corp"
+    assert body["job_title"] == "Staff Engineer"
+    assert body["content"] == test_resume.content
+    assert body["match_analysis"]["score"] == 91
+    assert body["has_pdf"] is False
+
+    copied = await Resume.get(PydanticObjectId(body["id"]))
+    assert copied is not None
+    assert copied.resume_pdf_key is None
+
+    original = await Resume.get(test_resume.id)
+    assert original is not None
+    assert original.resume_pdf_key == "resumes/original.pdf"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_resume_enforces_ownership(
+    async_client: AsyncClient,
+    auth_headers: dict,
+):
+    """Duplicating a resume owned by another user returns 404."""
+    other_resume = Resume(
+        user_id=PydanticObjectId(),
+        profile_id=PydanticObjectId(),
+        portfolio_id=PydanticObjectId(),
+        title="Secret Resume",
+    )
+    await other_resume.insert()
+
+    response = await async_client.post(
+        f"/api/v1/resumes/{other_resume.id}/duplicate",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND

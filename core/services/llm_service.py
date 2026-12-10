@@ -26,6 +26,7 @@ from litellm.exceptions import (
 from litellm.exceptions import (
     Timeout as LiteLLMTimeout,
 )
+from litellm.utils import supports_prompt_caching
 from pydantic import BaseModel
 
 from config.logging_config import get_logger
@@ -386,7 +387,7 @@ class LLMService:
     async def _complete(
         self,
         *,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
@@ -396,6 +397,7 @@ class LLMService:
         default_operation: str = "completion",
         resume_id: PydanticObjectId | None = None,
         cover_letter_id: PydanticObjectId | None = None,
+        cache_system_prompt: bool = False,
     ) -> tuple[litellm.ModelResponse, str, dict[str, Any]]:
         """Execute a LiteLLM call with limit checks, retries on transient errors, and usage tracking."""
         if user_id and settings.llm.enable_cost_tracking:
@@ -417,10 +419,15 @@ class LLMService:
         resolved_temp = temperature if temperature is not None else user_temp
         resolved_max = max_tokens if max_tokens is not None else self.max_tokens
         provider = self._get_provider_from_model(resolved_model)
+        effective_messages = (
+            self._apply_system_prompt_cache_control(messages, resolved_model)
+            if cache_system_prompt
+            else messages
+        )
 
         kwargs: dict[str, Any] = {
             "model": resolved_model,
-            "messages": messages,
+            "messages": effective_messages,
             "temperature": resolved_temp,
             "max_tokens": resolved_max,
             "timeout": 60,
@@ -477,6 +484,7 @@ class LLMService:
         json_response: bool = False,
         resume_id: PydanticObjectId | None = None,
         cover_letter_id: PydanticObjectId | None = None,
+        cache_system_prompt: bool = False,
     ) -> dict[str, str]:
         """Get a text or JSON-mode completion from the LLM."""
         substituted_prompt = prompt
@@ -490,7 +498,7 @@ class LLMService:
             except Exception as exc:
                 self.logger.error(f"Error rendering prompt template: {exc}")
 
-        messages: list[dict[str, str]] = []
+        messages: list[dict[str, Any]] = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": substituted_prompt})
@@ -510,17 +518,19 @@ class LLMService:
             default_operation="completion",
             resume_id=resume_id,
             cover_letter_id=cover_letter_id,
+            cache_system_prompt=cache_system_prompt,
         )
         return {"substituted_prompt": substituted_prompt, "llm_output": content}
 
     async def get_chat_completion(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
         user_id: str | None = None,
         tags: list[str] | None = None,
+        cache_system_prompt: bool = False,
     ) -> dict[str, str]:
         """Get a multi-turn chat completion from the LLM."""
         _, content, _ = await self._complete(
@@ -531,6 +541,7 @@ class LLMService:
             user_id=user_id,
             tags=tags,
             default_operation="chat_completion",
+            cache_system_prompt=cache_system_prompt,
         )
         return {"llm_output": content}
 
@@ -576,6 +587,7 @@ class LLMService:
         fallback_to_text: bool = True,
         user_id: str | None = None,
         tags: list[str] | None = None,
+        cache_system_prompt: bool = False,
     ) -> tuple[BaseModel | str, litellm.ModelResponse | None]:
         """Get a structured Pydantic model completion using LiteLLM response_format."""
         target_model = model or self.model
@@ -593,7 +605,7 @@ class LLMService:
                 else {"type": "json_object"}
             )
 
-        messages = [
+        messages: list[dict[str, Any]] = [
             {
                 "role": "system",
                 "content": system_prompt
@@ -611,6 +623,7 @@ class LLMService:
             tags=tags,
             response_format=response_format,
             default_operation="structured_completion",
+            cache_system_prompt=cache_system_prompt,
         )
         parsed = self._parse_structured_message(
             message=response.choices[0].message,
@@ -619,6 +632,52 @@ class LLMService:
             fallback_to_text=fallback_to_text,
         )
         return parsed, response
+
+    def _supports_prompt_caching(self, model: str) -> bool:
+        """Return True when the model supports ephemeral cache_control blocks."""
+        provider = self._get_provider_from_model(model)
+        if provider == "anthropic":
+            return True
+        if provider == "openai":
+            try:
+                return bool(
+                    supports_prompt_caching(model=model, custom_llm_provider=provider)
+                )
+            except Exception as exc:
+                self.logger.debug(
+                    f"Prompt caching support check failed for {model}: {exc}"
+                )
+                return False
+        return False
+
+    def _apply_system_prompt_cache_control(
+        self, messages: list[dict[str, Any]], model: str
+    ) -> list[dict[str, Any]]:
+        """Wrap system prompt strings with cache_control blocks on supported models."""
+        if not self._supports_prompt_caching(model):
+            return messages
+        formatted: list[dict[str, Any]] = []
+        for msg in messages:
+            if (
+                msg.get("role") == "system"
+                and isinstance(msg.get("content"), str)
+                and msg["content"]
+            ):
+                formatted.append(
+                    {
+                        **msg,
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": msg["content"],
+                                "cache_control": {"type": "ephemeral"},
+                            }
+                        ],
+                    }
+                )
+            else:
+                formatted.append(msg)
+        return formatted
 
     def _get_provider_from_model(self, model: str) -> str | None:
         model_lower = model.lower()

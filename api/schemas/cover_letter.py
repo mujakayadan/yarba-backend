@@ -34,6 +34,7 @@ class CoverLetterCreate(BaseModel):
 class CoverLetterUpdate(BaseModel):
     """Schema for updating a cover letter."""
 
+    title: str | None = None
     template_id: str | None = None
     content: str | None = None
 
@@ -43,6 +44,7 @@ class CoverLetterResponse(CoverLetterBase):
 
     id: PydanticObjectId = Field(..., description="Cover letter ID")
     user_id: PydanticObjectId = Field(..., description="User ID")
+    title: str | None = Field(default=None, description="Cover letter title")
     content: str | None = Field(default=None, description="Content data")
     has_pdf: bool = Field(default=False, description="Whether PDF is available")
     created_at: datetime = Field(..., description="Creation timestamp")
