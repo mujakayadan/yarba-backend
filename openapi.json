@@ -1016,6 +1016,42 @@
         "title": "Body_parse_portfolio_document_api_v1_portfolios_parse_document_post",
         "type": "object"
       },
+      "Body_parse_portfolio_documents_api_v1_portfolios_parse_documents_post": {
+        "properties": {
+          "files": {
+            "description": "One or more PDF or DOCX documents to merge and parse into a portfolio.",
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_parse_portfolio_documents_api_v1_portfolios_parse_documents_post",
+        "type": "object"
+      },
+      "Body_parse_transcript_documents_api_v1_portfolios_parse_transcript_post": {
+        "properties": {
+          "files": {
+            "description": "One or more academic transcript documents (PDF or DOCX) to extract education and courses.",
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_parse_transcript_documents_api_v1_portfolios_parse_transcript_post",
+        "type": "object"
+      },
       "Body_upload_cover_letter_pdf_api_v1_cover_letters__cover_letter_id__upload_pdf_post": {
         "properties": {
           "file": {
@@ -5883,6 +5919,31 @@
         "title": "SystemPreferencesUpdate",
         "type": "object"
       },
+      "TranscriptParseResponse": {
+        "description": "Parsed academic transcript payload.",
+        "properties": {
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/Education"
+            },
+            "title": "Education",
+            "type": "array"
+          },
+          "source_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "education",
+          "source_files"
+        ],
+        "title": "TranscriptParseResponse",
+        "type": "object"
+      },
       "UpdateSetupProgressRequest": {
         "description": "Request schema for updating user setup progress.",
         "properties": {
@@ -9451,6 +9512,100 @@
           }
         ],
         "summary": "Parse Portfolio Document",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/parse-documents": {
+      "post": {
+        "description": "Parse and merge multiple PDF or DOCX documents into an unsaved Portfolio payload.",
+        "operationId": "parse_portfolio_documents_api_v1_portfolios_parse_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_parse_portfolio_documents_api_v1_portfolios_parse_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Parse Portfolio Documents",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/parse-transcript": {
+      "post": {
+        "description": "Parse one or more academic transcript files into structured Education entries.",
+        "operationId": "parse_transcript_documents_api_v1_portfolios_parse_transcript_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_parse_transcript_documents_api_v1_portfolios_parse_transcript_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptParseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Parse Transcript Documents",
         "tags": [
           "portfolios"
         ]
