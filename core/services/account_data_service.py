@@ -42,7 +42,7 @@ from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
 from core.services.aws_deployment_service import AWSDeploymentService
 from core.utils.field_encryption import decrypt_json
-from utils.storage import StorageProvider, get_storage_provider
+from core.utils.storage import StorageProvider, get_storage_provider
 
 EXPORT_RETENTION_DAYS = 7
 DELETION_GRACE_DAYS = 7

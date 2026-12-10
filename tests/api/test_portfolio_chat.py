@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from httpx import AsyncClient
 
-from api.dependencies.services import get_llm_service
+from api.deps import get_llm_service
 from api.main import app as fastapi_app
 from core.models.portfolio_website import PortfolioWebsite, WebsiteConfig
 from core.services.llm_service import LLMService

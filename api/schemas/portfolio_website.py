@@ -112,20 +112,3 @@ class SubdomainAvailabilityResponse(BaseModel):
     subdomain: str
     available: bool
     suggested_alternatives: list[str] = Field(default=[])
-
-
-class WebsiteAnalytics(BaseModel):
-    """Website analytics data."""
-
-    page_views: int = Field(default=0)
-    unique_visitors: int = Field(default=0)
-    bounce_rate: float = Field(default=0.0)
-    avg_session_duration: float = Field(default=0.0)  # in seconds
-    top_pages: list[dict[str, int]] = Field(default=[])
-    traffic_sources: dict[str, int] = Field(default={})
-
-    # Time period
-    period_start: datetime
-    period_end: datetime
-
-    model_config = NESTED_MODEL_CONFIG

@@ -3,15 +3,14 @@
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-from beanie import PydanticObjectId
+from beanie import PydanticObjectId, SortDirection
 
 from config.logging_config import get_logger
 from core.exceptions.base import NotFoundException
 from core.models.job_application import APPLICATION_STATUSES, JobApplication
+from core.models.portfolio import Portfolio
+from core.models.profile import Profile
 from core.models.resume import Resume
-from core.repositories.job_application_repository import JobApplicationRepository
-from core.repositories.portfolio_repository import PortfolioRepository
-from core.repositories.profile_repository import ProfileRepository
 from core.schemas.application_schemas import ApplicationProfile
 from core.services.application_profile_service import ApplicationProfileService
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
@@ -39,20 +38,14 @@ class JobApplicationService:
 
     def __init__(
         self,
-        application_repository: JobApplicationRepository,
         application_profile_service: ApplicationProfileService,
-        profile_repository: ProfileRepository,
-        portfolio_repository: PortfolioRepository,
         resume_service: ResumeService,
         resume_generation_service: ResumeGenerationService,
         job_service: JobService,
         cover_letter_service: CoverLetterService | None = None,
         cover_letter_generation_service: CoverLetterGenerationService | None = None,
     ) -> None:
-        self.application_repository = application_repository
         self.application_profile_service = application_profile_service
-        self.profile_repository = profile_repository
-        self.portfolio_repository = portfolio_repository
         self.resume_service = resume_service
         self.resume_generation_service = resume_generation_service
         self.job_service = job_service
@@ -85,12 +78,13 @@ class JobApplicationService:
             status=status,
             metadata=metadata or {},
         )
-        return await self.application_repository.create(record)
+        await record.insert()
+        return record
 
     async def get(
         self, application_id: PydanticObjectId, user_id: PydanticObjectId
     ) -> JobApplication:
-        record = await self.application_repository.get_by_id(application_id)
+        record = await JobApplication.get(application_id)
         if not record or record.user_id != user_id:
             raise NotFoundException(f"Application {application_id} not found")
         return record
@@ -103,10 +97,14 @@ class JobApplicationService:
         skip: int = 0,
         limit: int = 20,
     ) -> tuple[list[JobApplication], int]:
-        items = await self.application_repository.list_by_user(
-            user_id, status=status, skip=skip, limit=limit
+        query: dict = {"user_id": user_id}
+        if status:
+            query["status"] = status
+        cursor = JobApplication.find(query).sort(
+            [("created_at", SortDirection.DESCENDING)]
         )
-        total = await self.application_repository.count_by_user(user_id, status=status)
+        total = await JobApplication.find(query).count()
+        items = await cursor.skip(skip).limit(limit).to_list()
         return items, total
 
     async def update_status(
@@ -144,10 +142,10 @@ class JobApplicationService:
         if not job_url and not job_description:
             raise ValueError("job_url or job_description is required")
 
-        profile = await self.profile_repository.get_by_user_id(user_id)
+        profile = await Profile.find_one(Profile.user_id == user_id)
         if not profile:
             raise NotFoundException("Profile not found")
-        portfolio = await self.portfolio_repository.get_by_user_id(user_id)
+        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
         if not portfolio:
             raise NotFoundException("Portfolio not found")
 

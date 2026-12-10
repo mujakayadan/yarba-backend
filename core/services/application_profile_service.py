@@ -5,11 +5,9 @@ from pydantic import ValidationError
 
 from config.logging_config import get_logger
 from core.exceptions.base import NotFoundException
+from core.models.cover_letter import CoverLetter
 from core.models.profile import Profile
 from core.models.resume import Resume
-from core.repositories.cover_letter_repository import CoverLetterRepository
-from core.repositories.profile_repository import ProfileRepository
-from core.repositories.resume_repository import ResumeRepository
 from core.schemas.application_preferences import Demographics
 from core.schemas.application_schemas import ApplicationContact, ApplicationProfile
 from core.schemas.resume_schemas import (
@@ -30,15 +28,7 @@ CREDENTIALS_READ_SCOPE = "applications:credentials:read"
 class ApplicationProfileService:
     """Assemble autofill payloads from Profile (PII) and Resume (narrative)."""
 
-    def __init__(
-        self,
-        resume_repository: ResumeRepository,
-        profile_repository: ProfileRepository,
-        cover_letter_repository: CoverLetterRepository,
-    ) -> None:
-        self.resume_repository = resume_repository
-        self.profile_repository = profile_repository
-        self.cover_letter_repository = cover_letter_repository
+    def __init__(self) -> None:
         self.logger = get_logger(self.__class__.__name__)
 
     async def build(
@@ -50,11 +40,11 @@ class ApplicationProfileService:
         job_url: str | None = None,
         scopes: set[str] | None = None,
     ) -> ApplicationProfile:
-        resume = await self.resume_repository.get_by_id(resume_id)
+        resume = await Resume.get(resume_id)
         if not resume or resume.user_id != user_id:
             raise NotFoundException(f"Resume {resume_id} not found")
 
-        profile = await self.profile_repository.get_by_user_id(user_id)
+        profile = await Profile.find_one(Profile.user_id == user_id)
         if not profile:
             raise NotFoundException("Profile not found")
 
@@ -139,7 +129,7 @@ class ApplicationProfileService:
     ) -> str | None:
         if cover_letter_id is None:
             return None
-        cover_letter = await self.cover_letter_repository.get_by_id(cover_letter_id)
+        cover_letter = await CoverLetter.get(cover_letter_id)
         if not cover_letter or cover_letter.user_id != user_id:
             return None
         return cover_letter.content

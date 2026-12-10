@@ -5,8 +5,8 @@ from typing import cast
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import HttpUrl
 
-from api.dependencies.auth import CurrentUser
-from api.dependencies.services import (
+from api.deps import (
+    CurrentUser,
     get_portfolio_chat_conversation_service,
     get_portfolio_website_service,
 )
@@ -20,7 +20,6 @@ from api.schemas.portfolio_website import (
     PortfolioWebsiteRequest,
     PortfolioWebsiteResponse,
     SubdomainAvailabilityResponse,
-    WebsiteAnalytics,
 )
 from core.exceptions.base import (
     ConflictException,
@@ -311,38 +310,6 @@ async def get_deployment_status(
         response.headers["X-Recommended-Poll-Interval"] = "5"
 
     return _build_deployment_status(website)
-
-
-@router.get(
-    "/analytics",
-    response_model=WebsiteAnalytics,
-    summary="Get website analytics",
-    description="Get analytics data for the user's portfolio website.",
-)
-async def get_website_analytics(
-    current_user: CurrentUser,
-    website_service: PortfolioWebsiteService = Depends(get_portfolio_website_service),
-):
-    """Get website analytics."""
-    website = await website_service.get_portfolio_website(
-        require_object_id(current_user.id)
-    )
-
-    if not website:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio website not found"
-        )
-
-    return WebsiteAnalytics(
-        page_views=website.analytics.page_views,
-        unique_visitors=website.analytics.unique_visitors,
-        bounce_rate=website.analytics.bounce_rate,
-        avg_session_duration=website.analytics.avg_session_duration,
-        top_pages=website.analytics.top_pages,
-        traffic_sources=website.analytics.traffic_sources,
-        period_start=website.analytics.period_start,
-        period_end=website.analytics.period_end,
-    )
 
 
 @router.get(

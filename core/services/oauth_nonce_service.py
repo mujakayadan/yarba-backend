@@ -10,11 +10,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from pydantic import SecretStr
+from pymongo import ReturnDocument
 
 from core.auth.types import IdentityProvider
 from core.exceptions.base import UnauthorizedException
 from core.models.oauth_nonce import OAuthNonce, OAuthProvider
-from core.repositories.oauth_nonce_repository import OAuthNonceRepository
 
 
 class InvalidOAuthNonceException(UnauthorizedException):
@@ -41,12 +41,10 @@ class OAuthNonceService:
 
     def __init__(
         self,
-        repository: OAuthNonceRepository | None = None,
         *,
         signing_key: str,
         lifetime_seconds: int,
     ) -> None:
-        self.repository = repository or OAuthNonceRepository()
         self.signing_key = signing_key.encode("utf-8")
         self.lifetime_seconds = lifetime_seconds
 
@@ -71,15 +69,13 @@ class OAuthNonceService:
         )
         signature = _sign(payload, self.signing_key)
         cookie = f"{payload}.{signature}"
-        await self.repository.create(
-            OAuthNonce(
-                cookie_hash=_sha256(cookie),
-                nonce_hash=_sha256(raw_nonce),
-                provider=cast(OAuthProvider, provider),
-                expires_at=expires_at,
-                created_at=issued_at,
-            )
-        )
+        await OAuthNonce(
+            cookie_hash=_sha256(cookie),
+            nonce_hash=_sha256(raw_nonce),
+            provider=cast(OAuthProvider, provider),
+            expires_at=expires_at,
+            created_at=issued_at,
+        ).insert()
         return IssuedOAuthNonce(
             nonce=SecretStr(raw_nonce),
             cookie=SecretStr(cookie),
@@ -118,10 +114,22 @@ class OAuthNonceService:
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise InvalidOAuthNonceException() from exc
 
-        consumed = await self.repository.consume(
-            cookie_hash=_sha256(cookie),
-            provider=bound_provider,
-            now=consumed_at,
+        document: (
+            dict[str, Any] | None
+        ) = await OAuthNonce.get_pymongo_collection().find_one_and_update(
+            {
+                "cookie_hash": _sha256(cookie),
+                "provider": bound_provider,
+                "expires_at": {"$gt": consumed_at},
+                "consumed_at": None,
+            },
+            {"$set": {"consumed_at": consumed_at}},
+            return_document=ReturnDocument.AFTER,
+        )
+        consumed = (
+            cast(OAuthNonce, OAuthNonce.model_validate(document))
+            if document is not None
+            else None
         )
         if consumed is None or bound_provider is not provider:
             raise InvalidOAuthNonceException()

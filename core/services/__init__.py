@@ -1,7 +1,6 @@
 """Services module initialization."""
 
 from .auth_service import AuthService
-from .base_service import BaseService
 from .cover_letter_generation_service import CoverLetterGenerationService
 from .cover_letter_service import CoverLetterService
 from .job_service import JobService
@@ -15,7 +14,6 @@ from .resume_service import ResumeService
 
 __all__ = [
     "AuthService",
-    "BaseService",
     "CoverLetterGenerationService",
     "CoverLetterService",
     "JobService",

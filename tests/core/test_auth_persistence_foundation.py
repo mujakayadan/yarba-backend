@@ -26,7 +26,7 @@ from core.services.refresh_token_service import (
     RefreshTokenService,
     RevokedRefreshTokenError,
 )
-from core.utils.refresh_token import hash_refresh_token
+from core.utils.tokens import hash_token
 
 
 @pytest.mark.asyncio
@@ -119,7 +119,7 @@ async def test_refresh_token_creation_hashes_plaintext_at_rest(
     stored = await beanie_db["test_db"]["refresh_token_sessions"].find_one(
         {"_id": issued.session.id}
     )
-    assert stored["token_hash"] == hash_refresh_token(raw_token)
+    assert stored["token_hash"] == hash_token(raw_token)
     assert raw_token not in repr(stored)
     assert stored["device"]["device_name"] == "Test browser"
 
@@ -140,8 +140,8 @@ async def test_refresh_token_rotation_replaces_hash_atomically(
 
     assert stored is not None
     assert replacement != original
-    assert stored.token_hash == hash_refresh_token(replacement)
-    assert stored.used_token_hashes == [hash_refresh_token(original)]
+    assert stored.token_hash == hash_token(replacement)
+    assert stored.used_token_hashes == [hash_token(original)]
     assert stored.rotation_count == 1
     assert stored.expires_at.replace(tzinfo=UTC) == issued_at + timedelta(days=7)
     assert original not in repr(

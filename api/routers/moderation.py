@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from api.dependencies.validation import parse_object_id
+from api.deps import parse_object_id
 from api.middleware.auth import CurrentSuperuser
 from api.schemas.safety import (
     AbuseReportAdminResponse,

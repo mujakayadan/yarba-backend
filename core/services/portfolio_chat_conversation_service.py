@@ -2,33 +2,22 @@
 
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId
+from beanie import PydanticObjectId, SortDirection
 
-from api.schemas.portfolio_chat_conversations import (
+from core.exceptions.base import NotFoundException
+from core.models.portfolio_chat_conversation import PortfolioChatConversation
+from core.models.portfolio_website import PortfolioWebsite
+from core.schemas.portfolio_chat import (
     PortfolioChatConversationDetailResponse,
     PortfolioChatConversationListResponse,
     PortfolioChatConversationSummary,
     PortfolioChatMessageResponse,
     PortfolioChatStats,
 )
-from core.exceptions.base import NotFoundException
-from core.models.portfolio_chat_conversation import PortfolioChatConversation
-from core.repositories.portfolio_chat_conversation_repository import (
-    PortfolioChatConversationRepository,
-)
-from core.repositories.portfolio_website_repository import PortfolioWebsiteRepository
 
 
 class PortfolioChatConversationService:
     """List and retrieve stored visitor chat conversations."""
-
-    def __init__(
-        self,
-        conversation_repository: PortfolioChatConversationRepository,
-        website_repository: PortfolioWebsiteRepository,
-    ) -> None:
-        self.conversation_repository = conversation_repository
-        self.website_repository = website_repository
 
     async def list_conversations(
         self,
@@ -37,13 +26,15 @@ class PortfolioChatConversationService:
         limit: int = 50,
         offset: int = 0,
     ) -> PortfolioChatConversationListResponse:
-        website = await self.website_repository.get_by_user_id(user_id)
+        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
         if not website:
             raise NotFoundException(message="Portfolio website not found")
 
-        conversations, total = await self.conversation_repository.list_for_user(
-            user_id, limit=limit, offset=offset
-        )
+        query = PortfolioChatConversation.find(
+            PortfolioChatConversation.user_id == user_id
+        ).sort([("last_message_at", SortDirection.DESCENDING)])
+        total = await query.count()
+        conversations = await query.skip(offset).limit(limit).to_list()
         stats = await self._build_stats(user_id)
 
         return PortfolioChatConversationListResponse(
@@ -59,8 +50,9 @@ class PortfolioChatConversationService:
         user_id: PydanticObjectId,
         conversation_id: str,
     ) -> PortfolioChatConversationDetailResponse:
-        conversation = await self.conversation_repository.get_for_user(
-            user_id, conversation_id
+        conversation = await PortfolioChatConversation.find_one(
+            PortfolioChatConversation.user_id == user_id,
+            PortfolioChatConversation.conversation_id == conversation_id,
         )
         if not conversation:
             raise NotFoundException(message="Conversation not found")

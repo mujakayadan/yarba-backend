@@ -5,16 +5,16 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from beanie import PydanticObjectId
 
+from core.models.cover_letter import CoverLetter
+from core.models.portfolio import Portfolio
+from core.models.profile import Profile
+from core.models.resume import Resume
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 
 
 @pytest.fixture
 def generation_service():
     return CoverLetterGenerationService(
-        cover_letter_repository=AsyncMock(),
-        portfolio_repository=AsyncMock(),
-        profile_repository=AsyncMock(),
-        resume_repository=AsyncMock(),
         llm_service=AsyncMock(),
         prompt_service=AsyncMock(),
         latex_service=AsyncMock(),
@@ -34,20 +34,16 @@ def _cover_letter_mock(**kwargs):
 
 
 @pytest.mark.asyncio
-async def test_get_cover_letter_data_success(generation_service):
+async def test_get_cover_letter_data_success(generation_service, monkeypatch):
     cover_letter = _cover_letter_mock()
     profile = MagicMock()
     portfolio = MagicMock()
     resume = MagicMock()
 
-    generation_service.cover_letter_repository.get_by_id = AsyncMock(
-        return_value=cover_letter
-    )
-    generation_service.profile_repository.get_by_id = AsyncMock(return_value=profile)
-    generation_service.portfolio_repository.get_by_id = AsyncMock(
-        return_value=portfolio
-    )
-    generation_service.resume_repository.get_by_id = AsyncMock(return_value=resume)
+    monkeypatch.setattr(CoverLetter, "get", AsyncMock(return_value=cover_letter))
+    monkeypatch.setattr(Profile, "get", AsyncMock(return_value=profile))
+    monkeypatch.setattr(Portfolio, "get", AsyncMock(return_value=portfolio))
+    monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
 
     result = await generation_service.get_cover_letter_data(cover_letter.id)
     assert result[0] == cover_letter
@@ -117,7 +113,7 @@ async def test_generate_pdf_skips_content_generation_when_present(
         save_cover_letter_pdf=AsyncMock(return_value="cover-letters/key.pdf")
     )
     monkeypatch.setattr(
-        "utils.storage.get_storage_provider",
+        "core.utils.storage.get_storage_provider",
         lambda: storage,
     )
     pdf_bytes = await generation_service.generate_pdf(cover_letter.id)

@@ -29,7 +29,7 @@ from core.models.resume import Resume
 from core.models.safety import AbuseReport, ModerationAuditEvent
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
-from utils.text import sanitize_mongodb_uri
+from core.utils.text import sanitize_mongodb_uri
 
 logger = get_logger(__name__)
 

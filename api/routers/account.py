@@ -1,14 +1,18 @@
-"""Authenticated account export and deletion endpoints."""
+"""Authenticated account export, deletion, and user session endpoints."""
 
-from fastapi import APIRouter, Depends, Response
+from typing import Any
 
-from api.dependencies.auth import CurrentUser
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+
+from api.deps import CurrentActiveUser, CurrentUser, get_auth_service
 from api.schemas.account import (
     AccountDeletionRequestBody,
     AccountDeletionStatus,
     AccountExportStatus,
 )
+from api.schemas.auth import UpdateSetupProgressRequest, UserSetupProgressResponse
 from config.settings import settings
+from core.exceptions.base import NotFoundException
 from core.models.data_rights import (
     AccountDeletionRequest,
     AccountExportRequest,
@@ -16,9 +20,11 @@ from core.models.data_rights import (
     ExportStatus,
 )
 from core.services.account_data_service import AccountDataService
+from core.services.auth_service import AuthService
 from core.utils.object_id import require_object_id
 
 router = APIRouter(prefix="/account", tags=["account"])
+auth_me_router = APIRouter(tags=["auth"])
 
 
 def get_account_data_service() -> AccountDataService:
@@ -122,3 +128,49 @@ async def cancel_account_deletion(
 ) -> AccountDeletionStatus:
     deletion = await service.cancel_deletion(current_user)
     return _deletion_status(deletion)
+
+
+@auth_me_router.get("/me", response_model=dict[str, Any])
+async def get_current_user_info(current_user: CurrentActiveUser) -> dict[str, Any]:
+    """Get current authenticated user summary."""
+    return {
+        "id": str(current_user.id),
+        "username": current_user.username,
+        "email": current_user.email,
+        "is_active": current_user.is_active,
+        "is_superuser": current_user.is_superuser,
+        "email_verified": current_user.email_verified,
+        "auth_provider": current_user.auth_provider,
+        "last_login": current_user.last_login,
+        "last_active": current_user.last_active,
+        "is_new_user": current_user.is_new_user,
+        "current_setup_step": current_user.current_setup_step,
+    }
+
+
+@auth_me_router.put(
+    "/users/me/setup-progress", response_model=UserSetupProgressResponse
+)
+async def update_setup_progress(
+    request: UpdateSetupProgressRequest,
+    current_user: CurrentActiveUser,
+    auth_service: AuthService = Depends(get_auth_service),
+) -> UserSetupProgressResponse:
+    """Update the current user's onboarding setup progress."""
+    try:
+        updated_user = await auth_service.update_user_setup_progress(
+            user_id=current_user.id,
+            current_setup_step=request.current_setup_step,
+            setup_completed=request.setup_completed,
+        )
+    except NotFoundException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.message)
+        ) from exc
+    return UserSetupProgressResponse(
+        id=str(updated_user.id),
+        email=updated_user.email,
+        is_new_user=updated_user.is_new_user,
+        current_setup_step=updated_user.current_setup_step,
+        message="User setup progress updated successfully.",
+    )

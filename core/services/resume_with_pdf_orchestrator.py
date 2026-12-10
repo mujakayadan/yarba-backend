@@ -9,7 +9,7 @@ from core.models.resume import Resume
 from core.services.resume_generation_service import ResumeGenerationService
 from core.services.resume_service import ResumeService
 from core.utils.object_id import require_object_id
-from utils.storage import get_storage_provider
+from core.utils.storage import get_storage_provider
 
 logger = get_logger(__name__)
 

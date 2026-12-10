@@ -7,7 +7,7 @@ from httpx import AsyncClient
 
 from core.models.portfolio import Portfolio, WorkExperience
 from core.models.portfolio_site_token import PortfolioSiteToken
-from core.utils.portfolio_site_token import generate_raw_token, hash_token
+from core.utils.tokens import PORTFOLIO_SITE_TOKEN_PREFIX, generate_token, hash_token
 
 CONTENT_URL = "/api/v1/public/portfolio/content"
 TOKEN_HEADER = "X-Portfolio-Site-Token"
@@ -15,7 +15,7 @@ TOKEN_HEADER = "X-Portfolio-Site-Token"
 
 @pytest.fixture
 async def portfolio_site_token(test_user, test_portfolio, beanie_db):
-    raw_token = generate_raw_token()
+    raw_token = generate_token(PORTFOLIO_SITE_TOKEN_PREFIX)
     now = datetime.now(UTC)
     record = PortfolioSiteToken(
         token_hash=hash_token(raw_token),
@@ -120,7 +120,7 @@ async def test_public_portfolio_content_no_portfolio(
     test_user,
     beanie_db,
 ):
-    raw_token = generate_raw_token()
+    raw_token = generate_token(PORTFOLIO_SITE_TOKEN_PREFIX)
     now = datetime.now(UTC)
     record = PortfolioSiteToken(
         token_hash=hash_token(raw_token),

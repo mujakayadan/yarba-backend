@@ -4,12 +4,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from api.dependencies.auth import require_scopes
-from api.dependencies.services import (
+from api.deps import (
     get_application_profile_service,
     get_job_application_service,
+    parse_object_id,
+    require_scopes,
 )
-from api.dependencies.validation import parse_object_id
 from api.schemas.application import (
     ApplicationPrepareRequest,
     ApplicationPrepareResponse,
