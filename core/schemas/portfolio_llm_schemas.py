@@ -135,3 +135,11 @@ class PortfolioLLMSchema(BaseModel):
     # professional_title: Optional[str] = None # If this is distinct from career_summary.job_title
 
     model_config = ConfigDict(extra="forbid")
+
+
+class TranscriptLLMSchema(BaseModel):
+    """Pydantic schema for LLM output when parsing academic transcripts."""
+
+    education: list[EducationLLMSchema] = Field(default_factory=list)
+
+    model_config = ConfigDict(extra="forbid")
