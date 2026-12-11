@@ -75,6 +75,39 @@ For each institution or degree program found, create one item in `section.entrie
 Output ONLY valid JSON matching the schema.
 """
 
+GENERATE_SKILLS_FROM_PORTFOLIO_TEMPLATE = """
+You are an expert, domain-agnostic career analyst. You will receive the full contents of a
+candidate's career portfolio (experience, education, coursework, projects, summary, certifications,
+languages, and any existing skills).
+
+Your task is to synthesize a comprehensive, well-organized Skills section (`title` + `groups`)
+directly evidenced by the portfolio.
+
+Portfolio Content:
+```text
+{{ portfolio_text }}
+```
+
+### Critical Rules
+1. **No hard cap**: Extract ALL genuine, evidenced skills, tools, methods, domain knowledge,
+   languages, software, and competencies shown across the entire portfolio. Do NOT artificially
+   truncate categories or skills per category — downstream resume tailoring will rank and select
+   the best subset for each job.
+2. **Domain-accurate categories**: Organize skills into natural, clear category names that fit
+   the candidate's actual profession (for example, Economics & Trade, Operations & Administration,
+   Office & Analytical Tools, Languages, Client Relations — or Programming Languages, Frameworks,
+   Cloud & Infrastructure for software engineers). Never force IT/software category names onto a
+   non-IT portfolio.
+3. **Evidence only**: Every skill must be genuinely supported by the portfolio's roles, projects,
+   coursework, achievements, summary, or existing skills. Never invent unrelated skills.
+4. **Merge & deduplicate**: Keep all valid existing skills already listed in the portfolio and
+   merge newly discovered ones cleanly without duplicates across or within categories.
+5. **Concise skill labels**: Keep each tag crisp and resume-ready (e.g., `"MS Excel"`,
+   `"Foreign Trade"`, `"Structured Reporting"`, `"English (B2)"`), not full sentences.
+
+Output ONLY valid JSON matching the schema.
+"""
+
 
 class MapDocumentToPortfolioPrompt(BasePrompt):
     """Prompt to map extracted document text into dynamic portfolio sections."""
@@ -100,3 +133,16 @@ class MapTranscriptToEducationPrompt(BasePrompt):
         if not isinstance(document_text, str):
             raise TypeError("document_text must be a str")
         return super().format(document_text=document_text)
+
+
+class GenerateSkillsFromPortfolioPrompt(BasePrompt):
+    """Prompt to generate comprehensive uncapped skill categories from a portfolio."""
+
+    def __init__(self):
+        super().__init__(template=GENERATE_SKILLS_FROM_PORTFOLIO_TEMPLATE)
+
+    def format(self, **kwargs: Any) -> str:
+        portfolio_text = kwargs.get("portfolio_text")
+        if not isinstance(portfolio_text, str):
+            raise TypeError("portfolio_text must be a str")
+        return super().format(portfolio_text=portfolio_text)

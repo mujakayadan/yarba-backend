@@ -66,3 +66,12 @@ class TranscriptLLMSchema(BaseModel):
     section: PortfolioSectionLLMSchema
 
     model_config = ConfigDict(extra="forbid")
+
+
+class SkillGroupsLLMSchema(BaseModel):
+    """LLM output schema for generating comprehensive skill categories from a portfolio."""
+
+    title: str = "Skills"
+    groups: list[TagGroupLLMSchema] = Field(default_factory=list)
+
+    model_config = ConfigDict(extra="forbid")
