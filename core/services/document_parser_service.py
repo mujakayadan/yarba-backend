@@ -17,6 +17,7 @@ from core.models.portfolio import (
     normalize_sections,
 )
 from core.schemas.portfolio_llm_schemas import (
+    PersonalInfoLLMSchema,
     PortfolioLLMSchema,
     PortfolioSectionLLMSchema,
     SkillGroupsLLMSchema,
@@ -148,6 +149,24 @@ def _sanitize_section(raw: PortfolioSectionLLMSchema, order: int) -> PortfolioSe
     )
 
 
+def _sanitize_personal_info(
+    raw: PersonalInfoLLMSchema | None,
+) -> dict[str, str]:
+    """Return non-empty, sanitized contact fields extracted from documents."""
+    if raw is None:
+        return {}
+    result: dict[str, str] = {}
+    for field in ("full_name", "email", "phone", "address"):
+        val = (getattr(raw, field, "") or "").strip()
+        if val:
+            result[field] = val
+    for url_field in ("linkedin", "github", "website"):
+        cleaned_url = _sanitize_url(getattr(raw, url_field, None))
+        if cleaned_url:
+            result[url_field] = cleaned_url
+    return result
+
+
 def sanitize_llm_sections(
     sections: list[PortfolioSectionLLMSchema],
 ) -> list[dict[str, Any]]:
@@ -248,7 +267,15 @@ class DocumentParserService:
                 raise ValueError(
                     "LLM failed to produce a valid dynamic Portfolio structure."
                 )
-            return {"sections": sanitize_llm_sections(llm_output_model.sections)}
+            payload: dict[str, Any] = {
+                "sections": sanitize_llm_sections(llm_output_model.sections)
+            }
+            personal_info = _sanitize_personal_info(
+                llm_output_model.personal_information
+            )
+            if personal_info:
+                payload["personal_information"] = personal_info
+            return payload
         except ValueError:
             raise
         except Exception as e:

@@ -243,6 +243,41 @@ async def _close_uploads(files: list[UploadFile]) -> None:
         await file.close()
 
 
+async def _backfill_profile_personal_info(
+    user_id: PydanticObjectId, extracted: dict[str, str]
+) -> None:
+    """Fill blank personal_information fields on the user's Profile from parsed CV data."""
+    if not extracted:
+        return
+    try:
+        profile = await Profile.find_one(Profile.user_id == user_id)
+        if not profile:
+            return
+        personal = profile.personal_information
+        changed = False
+        for field in (
+            "full_name",
+            "email",
+            "phone",
+            "address",
+            "linkedin",
+            "github",
+            "website",
+        ):
+            new_val = (extracted.get(field) or "").strip()
+            current_val = (getattr(personal, field, None) or "").strip()
+            if new_val and not current_val:
+                setattr(personal, field, new_val)
+                changed = True
+        if changed:
+            profile.updated_at = datetime.now(UTC)
+            await profile.save()
+    except Exception as exc:
+        logger.warning(
+            "Could not backfill personal_information for user %s: %s", user_id, exc
+        )
+
+
 async def _parse_portfolio_uploads(
     files: list[UploadFile],
     user_id: PydanticObjectId,
@@ -251,10 +286,13 @@ async def _parse_portfolio_uploads(
 ) -> Portfolio:
     """Validate uploaded portfolio documents and convert parsed data to a Portfolio."""
     try:
-        parsed_data_dict = await parse_coro
+        parsed_data_dict = dict(await parse_coro or {})
+        extracted_personal = parsed_data_dict.pop("personal_information", None)
+        if isinstance(extracted_personal, dict):
+            await _backfill_profile_personal_info(user_id, extracted_personal)
         return Portfolio(
             user_id=user_id,
-            **(parsed_data_dict or {}),
+            **parsed_data_dict,
         )
     except ValueError as ve:
         raise HTTPException(

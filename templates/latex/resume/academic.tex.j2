@@ -85,21 +85,10 @@
 \newcommand{\resumeItemListStart}{\begin{itemize}\setlength{\leftskip}{-8pt}}
 \newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-4pt}}
 
-\newcommand{\personalInformation}[7]{
+\newcommand{\personalInformation}[2]{
     \begin{flushleft}
         \textbf{\LARGE \color{primarycolor}\scshape #1} \\ \vspace{4pt}
-        \small\color{mutedcolor}
-        \faAt \hspace{.5pt} \href{mailto:#3}{#3}
-        \hspace{8pt}$|$\hspace{8pt}
-        \faMobile \hspace{.5pt} \href{mobile:#2}{#2}
-        \hspace{8pt}$|$\hspace{8pt}
-        \faGlobe \hspace{.5pt} \href{#6}{Website}
-        \hspace{8pt}$|$\hspace{8pt}
-        \faLinkedin \hspace{.5pt} \href{#4}{LinkedIn}
-        \hspace{8pt}$|$\hspace{8pt}
-        \faGithub \hspace{.5pt} \href{#5}{GitHub}
-        \hspace{8pt}$|$\hspace{8pt}
-        \faMapMarker \hspace{.5pt} #7
+        {\small\color{mutedcolor} #2}
         \\[4pt]
         {\color{primarycolor}\rule{\textwidth}{1pt}}
     \end{flushleft}
@@ -107,7 +96,7 @@
 \newcommand{\careerSummary}[1]{{#1}}
 
 \begin{document}
-<< render_personal_info(personal_information) >>
+<< render_personal_info(personal_information, " \\hspace{8pt}$|$\\hspace{8pt} ") >>
 <% for section in sections %>
 << render_section(section) >>
 <% endfor %>

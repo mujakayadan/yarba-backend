@@ -52,9 +52,24 @@ class PortfolioSectionLLMSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class PersonalInfoLLMSchema(BaseModel):
+    """Contact and personal details extracted from uploaded resume/CV documents."""
+
+    full_name: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    linkedin: str = ""
+    github: str = ""
+    website: str = ""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class PortfolioLLMSchema(BaseModel):
     """LLM output schema for parsing documents into ordered dynamic sections."""
 
+    personal_information: PersonalInfoLLMSchema | None = None
     sections: list[PortfolioSectionLLMSchema] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid")

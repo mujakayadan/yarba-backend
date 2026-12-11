@@ -81,27 +81,16 @@
 \newcommand{\resumeItemListStart}{\begin{itemize}\setlength{\leftskip}{-10pt}}
 \newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
 
-\newcommand{\personalInformation}[7]{
+\newcommand{\personalInformation}[2]{
     \begin{center}
         \textbf{\Huge \MakeUppercase{\scshape #1}} \\ \vspace{3pt}
-        \small
-        \faMobile \hspace{.5pt} \href{mobile:#2}{#2}
-        $|$
-        \faAt \hspace{.5pt} \href{mailto:#3}{#3}
-        $|$
-        \faLinkedin \hspace{.5pt} \href{#4}{LinkedIn}
-        $|$
-        \faGithub \hspace{.5pt} \href{#5}{GitHub}
-        $|$
-        \faGlobe \hspace{.5pt} \href{#6}{Website}
-        $|$
-        \faMapMarker \hspace{.5pt} #7
+        \small #2
     \end{center}
 }
 \newcommand{\careerSummary}[1]{{#1}}
 
 \begin{document}
-<< render_personal_info(personal_information) >>
+<< render_personal_info(personal_information, " $|$ ") >>
 <% for section in sections %>
 << render_section(section) >>
 <% endfor %>

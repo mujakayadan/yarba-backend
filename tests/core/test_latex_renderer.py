@@ -118,6 +118,32 @@ def test_resume_templates_are_distinct_and_escape_latex() -> None:
         assert "Should never appear." not in tex
 
 
+def test_resume_templates_omit_empty_contact_fields() -> None:
+    resume = {
+        "personal_information": {
+            "full_name": "Alex Rivera",
+            "email": "alex@example.com",
+            "phone": "+1 555-0199",
+            "linkedin": "",
+            "github": "",
+            "website": "",
+            "address": "Istanbul, Turkey",
+        },
+        "sections": [],
+    }
+    for tid in ("classic", "modern", "academic"):
+        tex = render_resume_tex(resume, template_id=tid)
+        assert "alex@example.com" in tex
+        assert "+1 555-0199" in tex
+        assert "Istanbul, Turkey" in tex
+        assert r"\faLinkedin" not in tex
+        assert r"\faGithub" not in tex
+        assert r"\faGlobe" not in tex
+        assert "{LinkedIn}" not in tex
+        assert "{GitHub}" not in tex
+        assert "{Website}" not in tex
+
+
 def test_non_it_dynamic_sections_render_verbatim_in_order() -> None:
     resume = {
         "personal_information": {
