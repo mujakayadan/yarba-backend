@@ -41,6 +41,11 @@ section heading in `title` (e.g., "Career Summary", "Skills", "Work Experience",
 4. `bullets` — Compact items such as Projects, Certifications, Licenses, Awards, Publications, Exhibitions:
    - Populate `entries` with `title`, optional `subtitle` (issuer/publisher), `period`, `url` (ONLY real http/https URLs from the text; omit/null otherwise), `meta`, `description`, and `bullets`.
 
+### Personal Information
+Also populate `personal_information` with any contact details explicitly present in the document(s):
+- `full_name`, `email`, `phone`, `address` (city/country or street address), `linkedin`, `github`, `website`.
+- Leave any field not present in the document as `""`. Never fabricate URLs, phone numbers, or placeholders.
+
 ### Critical Rules
 - Auto-discover sections from the text — do NOT invent empty sections that are not in the document(s).
 - Merge complementary details across multiple documents into unified sections without duplicating entries.

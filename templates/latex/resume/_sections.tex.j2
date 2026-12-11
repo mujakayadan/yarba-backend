@@ -1,6 +1,25 @@
-<% macro render_personal_info(personal_information) %>
+<% macro render_personal_info(personal_information, sep=" $|$ ") %>
 <% if personal_information %>
-\personalInformation{<< personal_information["full_name"] | latex >>}{<< personal_information["phone"] | latex >>}{<< personal_information["email"] | latex >>}{<< personal_information["linkedin"] | latex >>}{<< personal_information["github"] | latex >>}{<< personal_information["website"] | latex >>}{<< personal_information["address"] | latex >>}
+<% set contact_items = [] %>
+<% if personal_information["phone"] and personal_information["phone"].strip() %>
+<% set _ = contact_items.append('\\faMobile \\hspace{.5pt} \\href{tel:' ~ (personal_information["phone"].strip() | latex) ~ '}{' ~ (personal_information["phone"].strip() | latex) ~ '}') %>
+<% endif %>
+<% if personal_information["email"] and personal_information["email"].strip() %>
+<% set _ = contact_items.append('\\faAt \\hspace{.5pt} \\href{mailto:' ~ (personal_information["email"].strip() | latex) ~ '}{' ~ (personal_information["email"].strip() | latex) ~ '}') %>
+<% endif %>
+<% if personal_information["linkedin"] and personal_information["linkedin"].strip() %>
+<% set _ = contact_items.append('\\faLinkedin \\hspace{.5pt} \\href{' ~ (personal_information["linkedin"].strip() | latex) ~ '}{LinkedIn}') %>
+<% endif %>
+<% if personal_information["github"] and personal_information["github"].strip() %>
+<% set _ = contact_items.append('\\faGithub \\hspace{.5pt} \\href{' ~ (personal_information["github"].strip() | latex) ~ '}{GitHub}') %>
+<% endif %>
+<% if personal_information["website"] and personal_information["website"].strip() %>
+<% set _ = contact_items.append('\\faGlobe \\hspace{.5pt} \\href{' ~ (personal_information["website"].strip() | latex) ~ '}{Website}') %>
+<% endif %>
+<% if personal_information["address"] and personal_information["address"].strip() %>
+<% set _ = contact_items.append('\\faMapMarker \\hspace{.5pt} ' ~ (personal_information["address"].strip() | latex)) %>
+<% endif %>
+\personalInformation{<< personal_information["full_name"] | latex >>}{<< contact_items | join(sep) >>}
 <% endif %>
 <% endmacro %>
 

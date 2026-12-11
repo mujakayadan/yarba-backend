@@ -262,3 +262,44 @@ async def test_generate_skills_from_sections_requires_content() -> None:
 
     with pytest.raises(ValueError, match="Add portfolio content"):
         await service.generate_skills_from_sections([], user_id="user-123")
+
+
+@pytest.mark.asyncio
+async def test_parse_files_extracts_sanitized_personal_information() -> None:
+    from core.schemas.portfolio_llm_schemas import PersonalInfoLLMSchema
+
+    resume_docx = _make_docx_bytes(
+        paragraphs=[
+            "Alex Rivera",
+            "+90 555 010 2030",
+            "Izmir, Turkey",
+            "alex@example.com",
+        ]
+    )
+    llm_schema = PortfolioLLMSchema(
+        personal_information=PersonalInfoLLMSchema(
+            full_name="Alex Rivera",
+            email="alex@example.com",
+            phone="+90 555 010 2030",
+            address="Izmir, Turkey",
+            linkedin="not-a-url",
+            github="",
+            website="",
+        ),
+        sections=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.get_structured_completion = AsyncMock(return_value=(llm_schema, None))
+
+    service = DocumentParserService(mock_llm)
+    result = await service.parse_files_to_portfolio_data(
+        [_upload("cv.docx", resume_docx, DOCX_CONTENT_TYPE)],
+        user_id="user-123",
+    )
+
+    assert result["personal_information"] == {
+        "full_name": "Alex Rivera",
+        "email": "alex@example.com",
+        "phone": "+90 555 010 2030",
+        "address": "Izmir, Turkey",
+    }
