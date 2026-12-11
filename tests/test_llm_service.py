@@ -80,9 +80,7 @@ async def test_get_completion_json_mode(mock_litellm, mock_acompletion, sample_p
         MagicMock(
             message=MagicMock(
                 content='{"personal_information": {"full_name": "Test", "email": "a@b.com"}, '
-                '"career_summary": {"job_title": "Engineer", "default_summary": "Summary"}, '
-                '"skills": [], "work_experience": [], "education": [], '
-                '"projects": [], "publications": [], "awards": []}'
+                '"sections": [{"title": "Summary", "layout": "summary", "text": "Summary"}]}'
             )
         )
     ]

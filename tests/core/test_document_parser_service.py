@@ -1,4 +1,4 @@
-"""Unit tests for DocumentParserService."""
+"""Unit tests for DocumentParserService with dynamic sections."""
 
 from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock
@@ -9,16 +9,16 @@ from fastapi import UploadFile
 from starlette.datastructures import Headers
 
 from core.schemas.portfolio_llm_schemas import (
-    EducationLLMSchema,
     PortfolioLLMSchema,
-    ProjectLLMSchema,
+    PortfolioSectionLLMSchema,
+    SectionEntryLLMSchema,
+    TagGroupLLMSchema,
     TranscriptLLMSchema,
-    WorkExperienceLLMSchema,
 )
 from core.services.document_parser_service import (
     DOCX_CONTENT_TYPE,
     DocumentParserService,
-    _sanitize_portfolio_dict,
+    sanitize_llm_sections,
 )
 
 
@@ -47,7 +47,7 @@ def _upload(filename: str, content: bytes, content_type: str) -> UploadFile:
 @pytest.mark.asyncio
 async def test_extract_docx_reads_paragraphs_tables_and_octet_stream() -> None:
     docx_bytes = _make_docx_bytes(
-        paragraphs=["Jane Doe", "Software Engineer"],
+        paragraphs=["Jane Doe", "Educator"],
         table_rows=[["CS 101", "Algorithms", "A"], ["CS 201", "Systems", "A-"]],
     )
     mock_llm = MagicMock()
@@ -64,66 +64,67 @@ async def test_extract_docx_reads_paragraphs_tables_and_octet_stream() -> None:
     assert "CS 201 | Systems | A-" in extracted
 
 
-def test_sanitize_portfolio_dict_cleans_invalid_urls_dates_and_custom_sections() -> (
-    None
-):
-    cleaned = _sanitize_portfolio_dict(
-        {
-            "user_id": "abc",
-            "custom_sections": {"sections": [{"title": "Notes", "content": "hi"}]},
-            "projects": [
-                {"name": "Valid", "bullet_points": ["x"], "link": "https://yarba.app"},
-                {"name": "Broken", "bullet_points": ["y"], "link": "not a url"},
-            ],
-            "work_experience": [
-                {
-                    "job_title": "Engineer",
-                    "company": "Acme",
-                    "start_date": "2024-01",
-                    "end_date": None,
-                    "current": False,
-                    "time": "Jan 2024 - 2024",
-                    "responsibilities": ["Built things"],
-                }
-            ],
-        }
+def test_sanitize_llm_sections_cleans_invalid_urls_and_dedupes() -> None:
+    cleaned = sanitize_llm_sections(
+        [
+            PortfolioSectionLLMSchema(
+                title="Projects",
+                layout="bullets",
+                entries=[
+                    SectionEntryLLMSchema(
+                        title="Valid",
+                        url="https://yarba.app",
+                        bullets=["Built it", "built it"],
+                    ),
+                    SectionEntryLLMSchema(
+                        title="Broken URL",
+                        url="not a url",
+                        bullets=["Shipped"],
+                    ),
+                ],
+            )
+        ]
     )
 
-    assert "user_id" not in cleaned
-    assert "custom_sections" not in cleaned
-    assert cleaned["projects"][0]["link"] == "https://yarba.app/"
-    assert cleaned["projects"][1]["link"] is None
-    assert cleaned["work_experience"][0]["start_date"] is None
-    assert cleaned["work_experience"][0]["time"] == "Jan 2024 - 2024"
+    assert len(cleaned) == 1
+    assert cleaned[0]["entries"][0]["url"] == "https://yarba.app/"
+    assert cleaned[0]["entries"][0]["bullets"] == ["Built it"]
+    assert cleaned[0]["entries"][1]["url"] is None
 
 
 @pytest.mark.asyncio
 async def test_parse_files_to_portfolio_data_merges_multiple_files() -> None:
     resume_docx = _make_docx_bytes(
-        paragraphs=["Resume: Senior Backend Engineer"], table_rows=[]
+        paragraphs=["Resume: Bilingual Teacher"], table_rows=[]
     )
     notes_docx = _make_docx_bytes(
         paragraphs=[],
-        table_rows=[["CS 301", "Distributed Systems", "A"]],
+        table_rows=[["EDU 301", "Literacy", "A"]],
     )
     llm_schema = PortfolioLLMSchema(
-        skills=[],
-        work_experience=[
-            WorkExperienceLLMSchema(
-                job_title="Senior Backend Engineer",
-                company="Yarba",
-                start_date="2023-01",
-                current=True,
-            )
-        ],
-        projects=[ProjectLLMSchema(name="Demo", link="not-a-valid-url")],
-        education=[
-            EducationLLMSchema(
-                degree="Computer Science",
-                university_name="State University",
-                transcript=["CS 301: Distributed Systems (A)"],
-            )
-        ],
+        sections=[
+            PortfolioSectionLLMSchema(
+                title="Skills",
+                layout="grouped_tags",
+                groups=[
+                    TagGroupLLMSchema(
+                        label="Computer",
+                        tags=["MS Office", "ms office", "Google Classroom"],
+                    )
+                ],
+            ),
+            PortfolioSectionLLMSchema(
+                title="Education",
+                layout="timeline",
+                entries=[
+                    SectionEntryLLMSchema(
+                        title="B.A. in Education",
+                        subtitle="State University",
+                        bullets=["EDU 301: Literacy (A)"],
+                    )
+                ],
+            ),
+        ]
     )
     mock_llm = MagicMock()
     mock_llm.get_structured_completion = AsyncMock(return_value=(llm_schema, None))
@@ -140,45 +141,52 @@ async def test_parse_files_to_portfolio_data_merges_multiple_files() -> None:
     prompt_sent = mock_llm.get_structured_completion.await_args.kwargs["prompt"]
     assert "=== Document 1: resume.docx ===" in prompt_sent
     assert "=== Document 2: courses.docx ===" in prompt_sent
-    assert "CS 301 | Distributed Systems | A" in prompt_sent
-    assert result["projects"][0]["link"] is None
-    assert result["education"][0]["transcript"] == ["CS 301: Distributed Systems (A)"]
+    assert "EDU 301 | Literacy | A" in prompt_sent
+    assert len(result["sections"]) == 2
+    assert result["sections"][0]["groups"][0]["tags"] == [
+        "MS Office",
+        "Google Classroom",
+    ]
 
 
 @pytest.mark.asyncio
-async def test_parse_transcript_files_dedupes_courses() -> None:
+async def test_parse_transcript_files_returns_education_section() -> None:
     transcript_docx = _make_docx_bytes(
         paragraphs=["Official Transcript - State University"],
         table_rows=[["MATH 241", "Calculus III", "A"], ["CS 101", "Intro CS", "A"]],
     )
     llm_schema = TranscriptLLMSchema(
-        education=[
-            EducationLLMSchema(
-                degree_type="Bachelor of Science",
-                degree="Computer Science",
-                university_name="State University",
-                GPA="3.92",
-                transcript=[
-                    "MATH 241: Calculus III (A)",
-                    "math 241: calculus iii (a)",
-                    "CS 101: Intro CS (A)",
-                ],
-            )
-        ]
+        section=PortfolioSectionLLMSchema(
+            title="Education",
+            layout="timeline",
+            entries=[
+                SectionEntryLLMSchema(
+                    title="Bachelor of Science in Computer Science",
+                    subtitle="State University",
+                    meta="GPA: 3.92",
+                    bullets=[
+                        "MATH 241: Calculus III (A)",
+                        "math 241: calculus iii (a)",
+                        "CS 101: Intro CS (A)",
+                    ],
+                )
+            ],
+        )
     )
     mock_llm = MagicMock()
     mock_llm.get_structured_completion = AsyncMock(return_value=(llm_schema, None))
 
     service = DocumentParserService(mock_llm)
-    education = await service.parse_transcript_files(
+    section = await service.parse_transcript_files(
         [_upload("transcript.docx", transcript_docx, DOCX_CONTENT_TYPE)],
         user_id="user-123",
     )
 
-    assert len(education) == 1
-    assert education[0]["university_name"] == "State University"
-    assert education[0]["GPA"] == "3.92"
-    assert education[0]["transcript"] == [
+    assert section["title"] == "Education"
+    assert section["layout"] == "timeline"
+    assert section["entries"][0]["subtitle"] == "State University"
+    assert section["entries"][0]["meta"] == "GPA: 3.92"
+    assert section["entries"][0]["bullets"] == [
         "MATH 241: Calculus III (A)",
         "CS 101: Intro CS (A)",
     ]

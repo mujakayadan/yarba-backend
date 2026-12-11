@@ -55,7 +55,7 @@ async def test_create_portfolio_blocks_foreign_profile_and_allows_own(
 
     created = await async_client.post(
         "/api/v1/portfolios/",
-        json={"profile_id": str(test_profile.id), "skills": []},
+        json={"profile_id": str(test_profile.id), "sections": []},
         headers=auth_headers,
     )
     assert created.status_code == status.HTTP_201_CREATED
@@ -79,13 +79,22 @@ async def test_portfolio_crud_sections_and_ownership(
     )
     assert by_profile.status_code == status.HTTP_200_OK
 
-    skills_resp = await async_client.patch(
-        f"/api/v1/portfolios/{test_portfolio.id}/skills",
-        json=[{"category": "Backend", "skills": ["Python", "FastAPI"]}],
+    sections_resp = await async_client.put(
+        f"/api/v1/portfolios/{test_portfolio.id}/sections",
+        json=[
+            {
+                "id": "sec-skills",
+                "title": "Skills",
+                "layout": "grouped_tags",
+                "order": 0,
+                "enabled": True,
+                "groups": [{"label": "Backend", "tags": ["Python", "FastAPI"]}],
+            }
+        ],
         headers=auth_headers,
     )
-    assert skills_resp.status_code == status.HTTP_200_OK
-    assert skills_resp.json()["skills"][0]["category"] == "Backend"
+    assert sections_resp.status_code == status.HTTP_200_OK
+    assert sections_resp.json()["sections"][0]["groups"][0]["label"] == "Backend"
 
     other = make_user(email="stranger@example.com", username="strangeruser")
     await other.insert()
@@ -120,7 +129,18 @@ async def test_parse_portfolio_document_validates_and_parses(
 
     mock_parser = AsyncMock()
     mock_parser.parse_to_portfolio_data = AsyncMock(
-        return_value={"skills": [{"category": "Langs", "skills": ["Python"]}]}
+        return_value={
+            "sections": [
+                {
+                    "id": "sec-1",
+                    "title": "Skills",
+                    "layout": "grouped_tags",
+                    "order": 0,
+                    "enabled": True,
+                    "groups": [{"label": "Langs", "tags": ["Python"]}],
+                }
+            ]
+        }
     )
     fastapi_app.dependency_overrides[get_document_parser_service] = lambda: mock_parser
 
@@ -130,7 +150,7 @@ async def test_parse_portfolio_document_validates_and_parses(
         files={"file": ("resume.pdf", BytesIO(b"%PDF-1.4 sample"), "application/pdf")},
     )
     assert parsed.status_code == status.HTTP_200_OK
-    assert parsed.json()["skills"][0]["category"] == "Langs"
+    assert parsed.json()["sections"][0]["groups"][0]["label"] == "Langs"
 
     # Browsers sometimes send DOCX as application/octet-stream; PK magic bytes must still pass.
     docx_octet = await async_client.post(
@@ -167,20 +187,37 @@ async def test_parse_portfolio_documents_and_transcript_endpoints(
 ) -> None:
     mock_parser = AsyncMock()
     mock_parser.parse_files_to_portfolio_data = AsyncMock(
-        return_value={"skills": [{"category": "Core", "skills": ["FastAPI", "React"]}]}
+        return_value={
+            "sections": [
+                {
+                    "id": "sec-core",
+                    "title": "Skills",
+                    "layout": "grouped_tags",
+                    "order": 0,
+                    "enabled": True,
+                    "groups": [{"label": "Core", "tags": ["FastAPI", "React"]}],
+                }
+            ]
+        }
     )
     mock_parser.parse_transcript_files = AsyncMock(
-        return_value=[
-            {
-                "degree_type": "BS",
-                "degree": "Computer Science",
-                "university_name": "State University",
-                "time": "2020 - 2024",
-                "location": "Austin, TX",
-                "GPA": "3.9",
-                "transcript": ["CS 101: Algorithms (A)"],
-            }
-        ]
+        return_value={
+            "id": "sec-edu",
+            "title": "Education",
+            "layout": "timeline",
+            "order": 0,
+            "enabled": True,
+            "entries": [
+                {
+                    "title": "BS in Computer Science",
+                    "subtitle": "State University",
+                    "period": "2020 - 2024",
+                    "location": "Austin, TX",
+                    "meta": "GPA: 3.9",
+                    "bullets": ["CS 101: Algorithms (A)"],
+                }
+            ],
+        }
     )
     fastapi_app.dependency_overrides[get_document_parser_service] = lambda: mock_parser
 
@@ -200,7 +237,7 @@ async def test_parse_portfolio_documents_and_transcript_endpoints(
         ],
     )
     assert multi_resp.status_code == status.HTTP_200_OK
-    assert multi_resp.json()["skills"][0]["skills"] == ["FastAPI", "React"]
+    assert multi_resp.json()["sections"][0]["groups"][0]["tags"] == ["FastAPI", "React"]
 
     too_many = await async_client.post(
         "/api/v1/portfolios/parse-documents",
@@ -225,5 +262,6 @@ async def test_parse_portfolio_documents_and_transcript_endpoints(
     assert transcript_resp.status_code == status.HTTP_200_OK
     body = transcript_resp.json()
     assert body["source_files"] == ["transcript.pdf"]
-    assert body["education"][0]["university_name"] == "State University"
-    assert body["education"][0]["transcript"] == ["CS 101: Algorithms (A)"]
+    assert body["section"]["title"] == "Education"
+    assert body["section"]["entries"][0]["subtitle"] == "State University"
+    assert body["section"]["entries"][0]["bullets"] == ["CS 101: Algorithms (A)"]

@@ -13,7 +13,7 @@ from config.logging_config import get_logger
 from config.settings import settings
 from core.utils.storage import get_storage_provider
 
-from ..models.portfolio import Portfolio, sort_work_experience
+from ..models.portfolio import Portfolio, PortfolioSection
 from ..models.portfolio_website import WebsiteConfig
 from ..models.profile import Profile
 from ..models.user import User
@@ -133,98 +133,110 @@ class WebsiteGeneratorService:
                 "profile_picture_key": profile_picture_url,
             }
 
-        # Prepare sections based on enabled sections
-        sections: dict[str, Any] = {}
+        # Derive website template context cleanly from dynamic portfolio.sections
+        enabled_dynamic = [s for s in portfolio.sections if s.enabled]
+
+        def _first_by_layout_or_title(
+            layout: str, keywords: tuple[str, ...]
+        ) -> PortfolioSection | None:
+            for s in enabled_dynamic:
+                lower = s.title.lower()
+                if any(kw in lower for kw in keywords):
+                    return s
+            for s in enabled_dynamic:
+                if s.layout == layout:
+                    return s
+            return None
+
+        sections: dict[str, Any] = {
+            "dynamic": [s.model_dump(mode="json") for s in enabled_dynamic]
+        }
 
         if "about" in config.enabled_sections:
+            summary_sec = _first_by_layout_or_title(
+                "summary", ("summary", "about", "profile")
+            )
             sections["about"] = {
-                "career_summary": (
-                    portfolio.career_summary.default_summary
-                    if portfolio.career_summary
-                    else ""
-                ),
-                "job_title": (
-                    portfolio.career_summary.default_job_title
-                    if portfolio.career_summary
-                    else "Professional"
-                ),
-                "job_titles": (
-                    portfolio.career_summary.job_titles
-                    if portfolio.career_summary
-                    else []
-                ),
-                "years_experience": (
-                    portfolio.career_summary.years_of_experience
-                    if portfolio.career_summary
-                    else ""
-                ),
+                "career_summary": summary_sec.text if summary_sec else "",
+                "job_title": "Professional",
+                "job_titles": [],
+                "years_experience": "",
             }
 
         if "experience" in config.enabled_sections:
+            exp_sec = _first_by_layout_or_title(
+                "timeline", ("experience", "work", "employment")
+            )
             sections["experience"] = [
                 {
-                    "job_title": exp.job_title,
-                    "company": exp.company,
-                    "location": exp.location,
-                    "time": exp.time,
-                    "start_date": exp.start_date,
-                    "end_date": exp.end_date,
-                    "current": exp.current,
-                    "responsibilities": exp.responsibilities,
+                    "job_title": entry.title,
+                    "company": entry.subtitle,
+                    "location": entry.location,
+                    "time": entry.period,
+                    "start_date": entry.start_date,
+                    "end_date": entry.end_date,
+                    "current": entry.current,
+                    "responsibilities": entry.bullets,
                 }
-                for exp in sort_work_experience(portfolio.work_experience)
+                for entry in (exp_sec.entries if exp_sec else [])
             ]
 
         if "education" in config.enabled_sections:
+            edu_sec = _first_by_layout_or_title("timeline", ("education", "academic"))
             sections["education"] = [
                 {
-                    "degree_type": edu.degree_type,
-                    "degree": edu.degree,
-                    "university_name": edu.university_name,
-                    "time": edu.time,
-                    "location": edu.location,
-                    "gpa": edu.GPA,
-                    "transcript": edu.transcript,
+                    "degree_type": "",
+                    "degree": entry.title,
+                    "university_name": entry.subtitle,
+                    "time": entry.period,
+                    "location": entry.location,
+                    "gpa": entry.meta,
+                    "transcript": entry.bullets,
                 }
-                for edu in portfolio.education
+                for entry in (edu_sec.entries if edu_sec else [])
             ]
 
         if "skills" in config.enabled_sections:
+            skills_sec = _first_by_layout_or_title(
+                "grouped_tags", ("skill", "competenc", "language")
+            )
             sections["skills"] = [
-                {
-                    "category": skill.category,
-                    "skills": skill.skills,
-                }
-                for skill in portfolio.skills
+                {"category": grp.label, "skills": grp.tags}
+                for grp in (skills_sec.groups if skills_sec else [])
             ]
 
         if "projects" in config.enabled_sections:
+            proj_sec = _first_by_layout_or_title("bullets", ("project",))
             sections["projects"] = [
                 {
-                    "name": proj.name,
-                    "bullet_points": proj.bullet_points,
-                    "date": proj.date,
-                    "link": str(proj.link) if proj.link else None,
+                    "name": entry.title,
+                    "bullet_points": entry.bullets,
+                    "date": entry.period,
+                    "link": entry.url,
                 }
-                for proj in portfolio.projects
+                for entry in (proj_sec.entries if proj_sec else [])
             ]
 
-        # Awards and publications if enabled
         if "awards" in config.enabled_sections:
+            award_sec = _first_by_layout_or_title("bullets", ("award", "honor"))
             sections["awards"] = [
-                {"name": award.name, "explanation": award.explanation}
-                for award in portfolio.awards
+                {
+                    "name": entry.title,
+                    "explanation": entry.description or entry.subtitle,
+                }
+                for entry in (award_sec.entries if award_sec else [])
             ]
 
         if "publications" in config.enabled_sections:
+            pub_sec = _first_by_layout_or_title("bullets", ("publication", "paper"))
             sections["publications"] = [
                 {
-                    "name": pub.name,
-                    "publisher": pub.publisher,
-                    "link": pub.link,
-                    "time": pub.time,
+                    "name": entry.title,
+                    "publisher": entry.subtitle,
+                    "link": entry.url or "",
+                    "time": entry.period,
                 }
-                for pub in portfolio.publications
+                for entry in (pub_sec.entries if pub_sec else [])
             ]
 
         return {

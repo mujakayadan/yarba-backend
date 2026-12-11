@@ -1,4 +1,4 @@
-"""Service for parsing documents (PDF, DOCX) into Portfolio and Education objects."""
+"""Service for parsing documents (PDF, DOCX) into dynamic Portfolio sections."""
 
 import io
 from pathlib import Path
@@ -10,8 +10,17 @@ from pdfminer.high_level import extract_text as extract_text_from_pdf
 from pydantic import HttpUrl, TypeAdapter, ValidationError
 
 from config.logging_config import get_logger
-from core.models.portfolio import Education, WorkExperience
-from core.schemas.portfolio_llm_schemas import PortfolioLLMSchema, TranscriptLLMSchema
+from core.models.portfolio import (
+    PortfolioSection,
+    SectionEntry,
+    TagGroup,
+    normalize_sections,
+)
+from core.schemas.portfolio_llm_schemas import (
+    PortfolioLLMSchema,
+    PortfolioSectionLLMSchema,
+    TranscriptLLMSchema,
+)
 from core.services.llm_service import LLMService
 from prompts.portfolio_parser_prompts import (
     MapDocumentToPortfolioPrompt,
@@ -75,11 +84,11 @@ def _extract_docx_text(file_content: bytes) -> str:
     return "\n".join(lines)
 
 
-def _dedupe_courses(courses: list[str]) -> list[str]:
-    """Preserve order while removing blank and case-insensitive duplicate courses."""
+def _dedupe_strings(values: list[str]) -> list[str]:
+    """Preserve order while removing blank and case-insensitive duplicate strings."""
     seen: set[str] = set()
     result: list[str] = []
-    for raw in courses:
+    for raw in values:
         cleaned = raw.strip()
         if not cleaned:
             continue
@@ -91,90 +100,66 @@ def _dedupe_courses(courses: list[str]) -> list[str]:
     return result
 
 
-def _sanitize_project_link(raw_link: Any) -> str | None:
-    if not isinstance(raw_link, str):
+def _sanitize_url(raw_url: Any) -> str | None:
+    if not isinstance(raw_url, str):
         return None
-    candidate = raw_link.strip()
+    candidate = raw_url.strip()
     if not candidate:
         return None
     try:
-        validated = _HTTP_URL_ADAPTER.validate_python(candidate)
+        return str(_HTTP_URL_ADAPTER.validate_python(candidate))
     except ValidationError:
         return None
-    return str(validated)
 
 
-def _sanitize_work_experience(items: Any) -> list[dict[str, Any]]:
-    if not isinstance(items, list):
-        return []
-    sanitized: list[dict[str, Any]] = []
-    for raw in items:
-        if not isinstance(raw, dict):
-            continue
-        item = dict(raw)
-        try:
-            WorkExperience.model_validate(item)
-            sanitized.append(item)
-        except ValidationError:
-            item["start_date"] = None
-            item["end_date"] = None
-            item["current"] = False
-            sanitized.append(item)
-    return sanitized
-
-
-def _sanitize_education(items: Any) -> list[dict[str, Any]]:
-    if not isinstance(items, list):
-        return []
-    sanitized: list[dict[str, Any]] = []
-    for raw in items:
-        if not isinstance(raw, dict):
-            continue
-        item = dict(raw)
-        transcript = item.get("transcript")
-        if isinstance(transcript, list):
-            item["transcript"] = _dedupe_courses(
-                [str(entry) for entry in transcript if entry is not None]
-            )
-        else:
-            item["transcript"] = []
-        sanitized.append(Education(**item).model_dump())
-    return sanitized
-
-
-def _sanitize_portfolio_dict(data: dict[str, Any]) -> dict[str, Any]:
-    """Normalize LLM portfolio output so constructing Portfolio(...) cannot fail on optional fields."""
-    cleaned = dict(data)
-    cleaned.pop("user_id", None)
-    cleaned.pop("id", None)
-    cleaned.pop("created_at", None)
-    cleaned.pop("updated_at", None)
-    cleaned.pop("custom_sections", None)
-
-    projects = cleaned.get("projects")
-    if isinstance(projects, list):
-        sanitized_projects: list[dict[str, Any]] = []
-        for raw_project in projects:
-            if not isinstance(raw_project, dict):
-                continue
-            project = dict(raw_project)
-            project["link"] = _sanitize_project_link(project.get("link"))
-            sanitized_projects.append(project)
-        cleaned["projects"] = sanitized_projects
-
-    if "work_experience" in cleaned:
-        cleaned["work_experience"] = _sanitize_work_experience(
-            cleaned.get("work_experience")
+def _sanitize_section(raw: PortfolioSectionLLMSchema, order: int) -> PortfolioSection:
+    title = raw.title.strip() or "Section"
+    groups = [
+        TagGroup(label=g.label.strip(), tags=_dedupe_strings(g.tags))
+        for g in raw.groups
+        if g.label.strip() or g.tags
+    ]
+    entries = [
+        SectionEntry(
+            title=e.title.strip(),
+            subtitle=e.subtitle.strip(),
+            location=e.location.strip(),
+            period=e.period.strip(),
+            start_date=e.start_date.strip() if e.start_date else None,
+            end_date=e.end_date.strip() if e.end_date else None,
+            current=bool(e.current),
+            url=_sanitize_url(e.url),
+            meta=e.meta.strip(),
+            description=e.description.strip(),
+            bullets=_dedupe_strings(e.bullets),
         )
+        for e in raw.entries
+    ]
+    return PortfolioSection(
+        title=title,
+        layout=raw.layout,
+        order=order,
+        enabled=True,
+        text=raw.text.strip(),
+        groups=groups,
+        entries=entries,
+    )
 
-    if "education" in cleaned:
-        cleaned["education"] = _sanitize_education(cleaned.get("education"))
 
-    return cleaned
+def sanitize_llm_sections(
+    sections: list[PortfolioSectionLLMSchema],
+) -> list[dict[str, Any]]:
+    """Sanitize and normalize LLM sections into PortfolioSection dictionaries."""
+    cleaned = [
+        _sanitize_section(section, idx)
+        for idx, section in enumerate(sections)
+        if section.title.strip()
+    ]
+    return [section.model_dump() for section in normalize_sections(cleaned)]
 
 
 class DocumentParserService:
-    """Service to parse uploaded documents (PDF, DOCX) into Portfolio and Education payloads."""
+    """Service to parse uploaded documents (PDF, DOCX) into dynamic Portfolio sections."""
 
     def __init__(self, llm_service: LLMService):
         self.llm_service = llm_service
@@ -234,57 +219,33 @@ class DocumentParserService:
 
         return "\n\n".join(sections), file_names
 
-    async def _map_text_to_portfolio_dict_via_llm(
-        self, document_text: str, user_id_str: str, file_label: str
-    ) -> dict[str, Any]:
-        """Use LLMService to map extracted text to a dictionary matching PortfolioLLMSchema."""
-        logger.info(
-            f"Attempting to map extracted text from '{file_label}' to Portfolio structure via LLM for user {user_id_str}."
-        )
-
-        prompt_text = self.map_to_portfolio_prompt.format(document_text=document_text)
-        (
-            llm_output_model,
-            llm_response,
-        ) = await self.llm_service.get_structured_completion(
-            prompt=prompt_text,
-            schema_model=PortfolioLLMSchema,
-            user_id=user_id_str,
-            tags=[
-                "portfolio_parsing_to_llm_schema",
-                f"user_id:{user_id_str}",
-                f"file:{file_label}",
-            ],
-            fallback_to_text=False,
-        )
-
-        if isinstance(llm_output_model, PortfolioLLMSchema):
-            return _sanitize_portfolio_dict(
-                llm_output_model.model_dump(exclude_none=True)
-            )
-
-        error_detail = (
-            "LLM failed to produce valid Portfolio structure using LLM schema."
-        )
-        if llm_response and hasattr(llm_response, "choices") and llm_response.choices:
-            first_choice = llm_response.choices[0]
-            message = getattr(first_choice, "message", None)
-            message_content = getattr(message, "content", None) if message else None
-            if message_content:
-                error_detail += f" LLM Message: {message_content[:200]}"
-        raise ValueError(error_detail)
-
     async def parse_files_to_portfolio_data(
         self, files: list[UploadFile], user_id: str
     ) -> dict[str, Any]:
-        """Parse one or more uploaded PDF/DOCX documents into a merged Portfolio data dict."""
+        """Parse one or more uploaded PDF/DOCX documents into a dynamic Portfolio payload."""
         if not files:
             raise ValueError("At least one document file is required.")
         try:
             combined_text, file_names = await self._extract_combined_documents(files)
-            return await self._map_text_to_portfolio_dict_via_llm(
-                combined_text, user_id, ", ".join(file_names)
+            prompt_text = self.map_to_portfolio_prompt.format(
+                document_text=combined_text
             )
+            llm_output_model, _ = await self.llm_service.get_structured_completion(
+                prompt=prompt_text,
+                schema_model=PortfolioLLMSchema,
+                user_id=user_id,
+                tags=[
+                    "portfolio_parsing_to_dynamic_sections",
+                    f"user_id:{user_id}",
+                    f"files:{', '.join(file_names)}",
+                ],
+                fallback_to_text=False,
+            )
+            if not isinstance(llm_output_model, PortfolioLLMSchema):
+                raise ValueError(
+                    "LLM failed to produce a valid dynamic Portfolio structure."
+                )
+            return {"sections": sanitize_llm_sections(llm_output_model.sections)}
         except ValueError:
             raise
         except Exception as e:
@@ -299,13 +260,13 @@ class DocumentParserService:
     async def parse_to_portfolio_data(
         self, file: UploadFile, user_id: str
     ) -> dict[str, Any]:
-        """Parse a single uploaded PDF or DOCX document into a Portfolio data dict."""
+        """Parse a single uploaded PDF or DOCX document into a dynamic Portfolio payload."""
         return await self.parse_files_to_portfolio_data([file], user_id)
 
     async def parse_transcript_files(
         self, files: list[UploadFile], user_id: str
-    ) -> list[dict[str, Any]]:
-        """Parse one or more academic transcript documents into Education entries."""
+    ) -> dict[str, Any]:
+        """Parse one or more academic transcript documents into an Education section dict."""
         if not files:
             raise ValueError("At least one transcript file is required.")
         try:
@@ -316,7 +277,7 @@ class DocumentParserService:
                 schema_model=TranscriptLLMSchema,
                 user_id=user_id,
                 tags=[
-                    "transcript_parsing_to_education",
+                    "transcript_parsing_to_education_section",
                     f"user_id:{user_id}",
                     f"files:{', '.join(file_names)}",
                 ],
@@ -324,10 +285,13 @@ class DocumentParserService:
             )
             if not isinstance(llm_output_model, TranscriptLLMSchema):
                 raise ValueError(
-                    "LLM failed to produce a valid transcript education list."
+                    "LLM failed to produce a valid transcript Education section."
                 )
-            dumped = llm_output_model.model_dump(exclude_none=True)
-            return _sanitize_education(dumped.get("education", []))
+            sanitized = _sanitize_section(llm_output_model.section, order=0)
+            sanitized = sanitized.model_copy(
+                update={"title": sanitized.title or "Education", "layout": "timeline"}
+            )
+            return sanitized.model_dump()
         except ValueError:
             raise
         except Exception as e:

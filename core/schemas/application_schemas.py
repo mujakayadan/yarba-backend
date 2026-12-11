@@ -2,15 +2,9 @@
 
 from pydantic import BaseModel, ConfigDict
 
+from core.models.portfolio import PortfolioSection
 from core.schemas.application_preferences import Demographics, WorkEligibility
 from core.schemas.application_preferences import LogisticsPreferences as LogisticsPrefs
-from core.schemas.resume_schemas import (
-    CareerSummarySchema,
-    EducationSchema,
-    ProjectSchema,
-    SkillCategorySchema,
-    WorkExperienceSchema,
-)
 
 
 class ApplicationContact(BaseModel):
@@ -31,11 +25,7 @@ class ApplicationProfile(BaseModel):
     """Aggregated payload an apply client uses to fill a job form."""
 
     contact: ApplicationContact
-    career_summary: CareerSummarySchema | None = None
-    work_experience: list[WorkExperienceSchema] = []
-    education: list[EducationSchema] = []
-    skills: list[SkillCategorySchema] = []
-    projects: list[ProjectSchema] = []
+    sections: list[PortfolioSection] = []
     cover_letter_text: str | None = None
     resume_id: str
     resume_pdf_download_path: str

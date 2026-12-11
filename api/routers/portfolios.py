@@ -1,4 +1,4 @@
-"""Portfolio router for the API."""
+"""Portfolio router for dynamic section-based portfolios."""
 
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -9,18 +9,7 @@ from pydantic import BaseModel
 
 from config.logging_config import get_logger
 from config.settings import settings
-from core.models.portfolio import (
-    Award,
-    CareerSummary,
-    CustomSections,
-    Education,
-    Portfolio,
-    Project,
-    Publication,
-    Skill,
-    WorkExperience,
-    sort_work_experience,
-)
+from core.models.portfolio import Portfolio, PortfolioSection, normalize_sections
 from core.models.profile import Profile
 from core.services.document_parser_service import DocumentParserService
 
@@ -41,50 +30,33 @@ logger = get_logger(__name__)
 
 
 class PortfolioCreate(BaseModel):
-    """Portfolio creation model."""
+    """Portfolio creation payload."""
 
     profile_id: str | None = None
-    career_summary: CareerSummary | None = None
-    skills: list[Skill] | None = None
-    work_experience: list[WorkExperience] | None = None
-    education: list[Education] | None = None
-    projects: list[Project] | None = None
-    awards: list[Award] | None = None
-    publications: list[Publication] | None = None
-    certifications: list[Any] | None = None
-    custom_sections: CustomSections | None = None
+    sections: list[PortfolioSection] = []
 
 
 class PortfolioUpdate(BaseModel):
-    """Portfolio update model."""
+    """Portfolio update payload."""
 
-    career_summary: CareerSummary | None = None
-    skills: list[Skill] | None = None
-    work_experience: list[WorkExperience] | None = None
-    education: list[Education] | None = None
-    projects: list[Project] | None = None
-    awards: list[Award] | None = None
-    publications: list[Publication] | None = None
-    certifications: list[Any] | None = None
-    custom_sections: CustomSections | None = None
+    sections: list[PortfolioSection] | None = None
     is_active: bool | None = None
     version: str | None = None
 
 
 class PortfolioPatchOperation(BaseModel):
-    """Schema for a portfolio patch operation."""
+    """Schema for partial portfolio updates."""
 
-    career_summary: CareerSummary | None = None
-    skills: list[Skill] | None = None
-    work_experience: list[WorkExperience] | None = None
-    education: list[Education] | None = None
-    projects: list[Project] | None = None
-    awards: list[Award] | None = None
-    publications: list[Publication] | None = None
-    certifications: list[Any] | None = None
-    custom_sections: CustomSections | None = None
+    sections: list[PortfolioSection] | None = None
     is_active: bool | None = None
     version: str | None = None
+
+
+class TranscriptParseResponse(BaseModel):
+    """Parsed academic transcript payload."""
+
+    section: PortfolioSection
+    source_files: list[str]
 
 
 async def _get_owned_portfolio(
@@ -97,18 +69,6 @@ async def _get_owned_portfolio(
         "Portfolio",
         forbidden_on_mismatch=True,
     )
-
-
-async def _update_section(
-    portfolio_id: str, user_id: PydanticObjectId, field: str, value: Any
-) -> Portfolio:
-    portfolio = await _get_owned_portfolio(portfolio_id, user_id)
-    if field == "work_experience":
-        value = sort_work_experience(value)
-    setattr(portfolio, field, value)
-    portfolio.updated_at = datetime.now(UTC)
-    await portfolio.save()
-    return portfolio
 
 
 @router.get("/", response_model=Portfolio)
@@ -139,12 +99,10 @@ async def create_portfolio(
                 detail="Not authorized to link this profile",
             )
 
-    create_kwargs = portfolio_data.model_dump(exclude_unset=True, exclude_none=False)
-    create_kwargs.pop("profile_id", None)
     portfolio = Portfolio(
         user_id=current_user.id,
         profile_id=db_profile_id,
-        **create_kwargs,
+        sections=normalize_sections(portfolio_data.sections),
     )
     await portfolio.create()
     return portfolio
@@ -167,18 +125,9 @@ async def update_portfolio(
 ) -> Portfolio:
     """Update a portfolio."""
     portfolio = await _get_owned_portfolio(portfolio_id, current_user.id)
-    if portfolio_data.career_summary:
-        portfolio.career_summary = portfolio_data.career_summary
-
-    for field, value in portfolio_data.model_dump(exclude_unset=True).items():
-        if field == "career_summary":
-            continue
-        if field == "work_experience":
-            value = sort_work_experience(
-                [WorkExperience.model_validate(item) for item in value]
-            )
-        setattr(portfolio, field, value)
-
+    if portfolio_data.sections is not None:
+        portfolio.sections = normalize_sections(portfolio_data.sections)
+    portfolio.updated_at = datetime.now(UTC)
     await portfolio.save()
     return portfolio
 
@@ -189,105 +138,27 @@ async def patch_portfolio(
     portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
     current_user: CurrentActiveUser,
 ) -> Portfolio:
-    """Partially update a portfolio (only specified fields)."""
+    """Partially update a portfolio."""
     portfolio = await _get_owned_portfolio(portfolio_id, current_user.id)
-    patch_data = portfolio_data.model_dump(exclude_unset=True)
-
-    if "career_summary" in patch_data:
-        portfolio.career_summary = CareerSummary.model_validate(
-            patch_data.pop("career_summary")
-        )
-
-    for field, value in patch_data.items():
-        if field == "work_experience":
-            value = sort_work_experience(
-                [WorkExperience.model_validate(item) for item in value]
-            )
-        setattr(portfolio, field, value)
-
+    if portfolio_data.sections is not None:
+        portfolio.sections = normalize_sections(portfolio_data.sections)
     portfolio.updated_at = datetime.now(UTC)
     await portfolio.save()
     return portfolio
 
 
-@router.patch("/{portfolio_id}/career-summary", response_model=Portfolio)
-async def patch_career_summary(
-    career_summary: CareerSummary,
+@router.put("/{portfolio_id}/sections", response_model=Portfolio)
+async def replace_portfolio_sections(
+    sections: list[PortfolioSection],
     portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
     current_user: CurrentActiveUser,
 ) -> Portfolio:
-    return await _update_section(
-        portfolio_id, current_user.id, "career_summary", career_summary
-    )
-
-
-@router.patch("/{portfolio_id}/skills", response_model=Portfolio)
-async def patch_skills(
-    skills: list[Skill],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(portfolio_id, current_user.id, "skills", skills)
-
-
-@router.patch("/{portfolio_id}/work-experience", response_model=Portfolio)
-async def patch_work_experience(
-    work_experience: list[WorkExperience],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(
-        portfolio_id, current_user.id, "work_experience", work_experience
-    )
-
-
-@router.patch("/{portfolio_id}/education", response_model=Portfolio)
-async def patch_education(
-    education: list[Education],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(portfolio_id, current_user.id, "education", education)
-
-
-@router.patch("/{portfolio_id}/projects", response_model=Portfolio)
-async def patch_projects(
-    projects: list[Project],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(portfolio_id, current_user.id, "projects", projects)
-
-
-@router.patch("/{portfolio_id}/awards", response_model=Portfolio)
-async def patch_awards(
-    awards: list[Award],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(portfolio_id, current_user.id, "awards", awards)
-
-
-@router.patch("/{portfolio_id}/publications", response_model=Portfolio)
-async def patch_publications(
-    publications: list[Publication],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(
-        portfolio_id, current_user.id, "publications", publications
-    )
-
-
-@router.patch("/{portfolio_id}/certifications", response_model=Portfolio)
-async def patch_certifications(
-    certifications: list[Any],
-    portfolio_id: Annotated[str, Path(..., description="Portfolio ID")],
-    current_user: CurrentActiveUser,
-) -> Portfolio:
-    return await _update_section(
-        portfolio_id, current_user.id, "certifications", certifications
-    )
+    """Replace and reorder the sections list on a portfolio."""
+    portfolio = await _get_owned_portfolio(portfolio_id, current_user.id)
+    portfolio.sections = normalize_sections(sections)
+    portfolio.updated_at = datetime.now(UTC)
+    await portfolio.save()
+    return portfolio
 
 
 @router.delete("/{portfolio_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -320,13 +191,6 @@ async def get_portfolio_by_profile(
             detail="Not authorized to access this portfolio",
         )
     return portfolio
-
-
-class TranscriptParseResponse(BaseModel):
-    """Parsed academic transcript payload."""
-
-    education: list[Education]
-    source_files: list[str]
 
 
 async def _validate_document_uploads(files: list[UploadFile]) -> None:
@@ -409,7 +273,7 @@ async def parse_portfolio_document(
     ),
     parser_service: DocumentParserService = Depends(get_document_parser_service),
 ) -> Portfolio:
-    """Parse an uploaded PDF or DOCX document into an unsaved Portfolio payload."""
+    """Parse an uploaded PDF or DOCX document into an unsaved dynamic Portfolio payload."""
     await _validate_document_uploads([file])
     return await _parse_portfolio_uploads(
         [file],
@@ -426,11 +290,11 @@ async def parse_portfolio_documents(
     current_user: CurrentActiveUser,
     files: list[UploadFile] = File(
         ...,
-        description="One or more PDF or DOCX documents to merge and parse into a portfolio.",
+        description="One or more PDF or DOCX documents to merge and parse into dynamic portfolio sections.",
     ),
     parser_service: DocumentParserService = Depends(get_document_parser_service),
 ) -> Portfolio:
-    """Parse and merge multiple PDF or DOCX documents into an unsaved Portfolio payload."""
+    """Parse and merge multiple PDF or DOCX documents into an unsaved dynamic Portfolio payload."""
     await _validate_document_uploads(files)
     return await _parse_portfolio_uploads(
         files,
@@ -451,20 +315,20 @@ async def parse_transcript_documents(
     current_user: CurrentActiveUser,
     files: list[UploadFile] = File(
         ...,
-        description="One or more academic transcript documents (PDF or DOCX) to extract education and courses.",
+        description="One or more academic transcript documents (PDF or DOCX) to extract an Education section.",
     ),
     parser_service: DocumentParserService = Depends(get_document_parser_service),
 ) -> TranscriptParseResponse:
-    """Parse one or more academic transcript files into structured Education entries."""
+    """Parse one or more academic transcript files into a timeline Education section."""
     await _validate_document_uploads(files)
     source_files = [file.filename or "transcript" for file in files]
 
     try:
-        parsed_education = await parser_service.parse_transcript_files(
+        parsed_section = await parser_service.parse_transcript_files(
             files, user_id=str(current_user.id)
         )
         return TranscriptParseResponse(
-            education=[Education(**entry) for entry in parsed_education],
+            section=PortfolioSection(**parsed_section),
             source_files=source_files,
         )
     except ValueError as ve:

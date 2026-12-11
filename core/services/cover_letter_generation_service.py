@@ -119,11 +119,11 @@ class CoverLetterGenerationService:
                 "github": getattr(personal_info, "github", "") or "",
                 "website": getattr(personal_info, "website", "") or "",
             },
-            "career_summary": getattr(portfolio, "career_summary", {}),
-            "skills": getattr(portfolio, "skills", []),
-            "work_experience": getattr(portfolio, "work_experience", []),
-            "education": getattr(portfolio, "education", []),
-            "projects": getattr(portfolio, "projects", []),
+            "sections": [
+                section.model_dump(mode="json")
+                for section in getattr(portfolio, "sections", [])
+                if getattr(section, "enabled", True)
+            ],
         }
 
     async def generate_cover_letter_content(

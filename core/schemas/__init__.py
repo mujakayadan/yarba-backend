@@ -1,28 +1,25 @@
 """Schemas module initialization."""
 
-# Export schemas from the consolidated resume_schemas file
+from .portfolio_llm_schemas import (
+    PortfolioLLMSchema,
+    PortfolioSectionLLMSchema,
+    SectionEntryLLMSchema,
+    TagGroupLLMSchema,
+    TranscriptLLMSchema,
+)
 from .resume_schemas import (
-    AwardSchema,
-    CareerSummarySchema,
-    EducationSchema,
     MatchAnalysis,
     PersonalInformationSchema,
-    ProjectSchema,
-    PublicationSchema,
     ResumeOutputSchema,
-    SkillCategorySchema,
-    WorkExperienceSchema,
 )
 
 __all__ = [
-    "AwardSchema",
-    "CareerSummarySchema",
-    "EducationSchema",
     "MatchAnalysis",
     "PersonalInformationSchema",
-    "ProjectSchema",
-    "PublicationSchema",
+    "PortfolioLLMSchema",
+    "PortfolioSectionLLMSchema",
     "ResumeOutputSchema",
-    "SkillCategorySchema",
-    "WorkExperienceSchema",
+    "SectionEntryLLMSchema",
+    "TagGroupLLMSchema",
+    "TranscriptLLMSchema",
 ]

@@ -75,6 +75,10 @@ async def test_get_resume_data_success(generation_service, monkeypatch):
 
 
 def _sample_resume_output(with_match: bool = True):
+    from core.schemas.portfolio_llm_schemas import (
+        PortfolioSectionLLMSchema,
+        TagGroupLLMSchema,
+    )
     from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 
     return ResumeOutputSchema(
@@ -82,16 +86,18 @@ def _sample_resume_output(with_match: bool = True):
             "full_name": "Test User",
             "email": "test@example.com",
         },
-        career_summary={
-            "job_title": "Backend Engineer",
-            "default_summary": "Experienced in Python and distributed systems.",
-        },
-        skills=[{"category": "Languages", "skills": ["Python"]}],
-        work_experience=[],
-        education=[],
-        projects=[],
-        publications=[],
-        awards=[],
+        sections=[
+            PortfolioSectionLLMSchema(
+                title="Career Summary",
+                layout="summary",
+                text="Experienced in Python and distributed systems.",
+            ),
+            PortfolioSectionLLMSchema(
+                title="Skills",
+                layout="grouped_tags",
+                groups=[TagGroupLLMSchema(label="Languages", tags=["Python"])],
+            ),
+        ],
         match_analysis=(
             MatchAnalysis(
                 score=88,

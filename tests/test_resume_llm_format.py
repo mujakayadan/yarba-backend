@@ -14,54 +14,36 @@ def test_resume_output_schema_validates_minimal_payload():
             "full_name": "Test User",
             "email": "test@example.com",
         },
-        "career_summary": {
-            "job_title": "Software Engineer",
-            "default_summary": "Five years of backend development.",
-        },
-        "skills": [{"category": "Languages", "skills": ["Python", "Go"]}],
-        "work_experience": [
+        "sections": [
             {
-                "job_title": "Engineer",
-                "company": "Acme",
-                "location": "Remote",
-                "time": "2020 - Present",
-                "responsibilities": ["Built APIs"],
-            }
-        ],
-        "education": [
+                "title": "Career Summary",
+                "layout": "summary",
+                "text": "Five years of backend development.",
+            },
             {
-                "degree_type": "B.S.",
-                "degree": "Computer Science",
-                "university_name": "State University",
-                "time": "2016 - 2020",
-                "location": "Iowa",
-            }
-        ],
-        "projects": [
+                "title": "Skills",
+                "layout": "grouped_tags",
+                "groups": [{"label": "Languages", "tags": ["Python", "Go"]}],
+            },
             {
-                "name": "Yarba",
-                "bullet_points": ["Resume automation"],
-                "date": "2024",
-            }
-        ],
-        "publications": [
-            {
-                "name": "Paper",
-                "publisher": "Journal",
-                "time": "2023",
-            }
-        ],
-        "awards": [
-            {
-                "name": "Hackathon Winner",
-                "explanation": "First place at local hackathon.",
-            }
+                "title": "Work Experience",
+                "layout": "timeline",
+                "entries": [
+                    {
+                        "title": "Engineer",
+                        "subtitle": "Acme",
+                        "location": "Remote",
+                        "period": "2020 - Present",
+                        "bullets": ["Built APIs"],
+                    }
+                ],
+            },
         ],
     }
 
     model = ResumeOutputSchema.model_validate(payload)
     assert model.personal_information.full_name == "Test User"
-    assert model.skills[0].skills == ["Python", "Go"]
+    assert model.sections[1].groups[0].tags == ["Python", "Go"]
     assert model.match_analysis is None
 
 
