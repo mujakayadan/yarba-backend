@@ -274,7 +274,8 @@ async def test_parse_files_extracts_sanitized_personal_information() -> None:
             "+90 555 010 2030",
             "Izmir, Turkey",
             "alex@example.com",
-        ]
+        ],
+        table_rows=[],
     )
     llm_schema = PortfolioLLMSchema(
         personal_information=PersonalInfoLLMSchema(
