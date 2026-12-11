@@ -37,7 +37,8 @@ Create a concise career summary description following these guidelines:
 - SELECT ONE single job title from the portfolio that best matches the target position in the job description.
 - This single selected job title should be provided as "job_title" in your response JSON.
 - Your response JSON should also include a "default_summary" field.
-- CRITICAL: The value for "default_summary" MUST ONLY contain the descriptive part of the summary. It should describe the candidate's expertise (e.g., "in Python development, machine learning, and computer vision.").
+- CRITICAL: The value for "default_summary" MUST ONLY contain the descriptive part of the summary reflecting the candidate's actual field and strengths (e.g., "in curriculum design, classroom instruction, and student assessment.").
+- Preserve the candidate's actual profession, domain, and skill categories verbatim; never translate non-technical profiles into IT or software engineering terminology.
 - DO NOT include the prefix "A [Job Title] with X years of experience" in the "default_summary" field value.
 - DO NOT include the "years_of_experience" field in your JSON response; it will be added later from the database.
 - The summary description should be between {{ preferences.career_summary.min_words }} and {{ preferences.career_summary.max_words }} words.
@@ -59,6 +60,7 @@ Detailed Instructions for Skills:
 - Ensure you select enough skills to meet the minimum requirement of {{ preferences.skills.min_per_category }} per category. If a category has fewer than {{ preferences.skills.min_per_category }} skills listed in the portfolio, include ALL of them for that category.
 - Do NOT exceed the maximum limit of {{ preferences.skills.max_per_category }} skills per category.
 - Preserve the EXACT category names from the portfolio.
+- Never rewrite, rename, or replace the candidate's skill categories with generic IT labels (such as "Technical Skills" or "Programming Languages") unless those exact categories exist in the portfolio.
 - Order the skills within each selected category by relevance to the Job Description.
 - Do not split skills into different categories than they appear in the portfolio.
 
