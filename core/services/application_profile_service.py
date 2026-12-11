@@ -6,17 +6,11 @@ from pydantic import ValidationError
 from config.logging_config import get_logger
 from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
+from core.models.portfolio import PortfolioSection
 from core.models.profile import Profile
 from core.models.resume import Resume
 from core.schemas.application_preferences import Demographics
 from core.schemas.application_schemas import ApplicationContact, ApplicationProfile
-from core.schemas.resume_schemas import (
-    CareerSummarySchema,
-    EducationSchema,
-    ProjectSchema,
-    SkillCategorySchema,
-    WorkExperienceSchema,
-)
 from core.utils.field_encryption import decrypt_json
 
 logger = get_logger(__name__)
@@ -59,11 +53,7 @@ class ApplicationProfileService:
 
         return ApplicationProfile(
             contact=contact,
-            career_summary=narrative.get("career_summary"),
-            work_experience=narrative.get("work_experience", []),
-            education=narrative.get("education", []),
-            skills=narrative.get("skills", []),
-            projects=narrative.get("projects", []),
+            sections=narrative.get("sections", []),
             cover_letter_text=cover_letter_text,
             resume_id=str(resume_id),
             resume_pdf_download_path=f"/api/v1/resumes/{resume_id}/pdf/download",
@@ -90,39 +80,17 @@ class ApplicationProfileService:
 
     def _narrative_from_resume(self, resume: Resume) -> dict:
         content = resume.content or {}
-        result: dict = {
-            "work_experience": [],
-            "education": [],
-            "skills": [],
-            "projects": [],
-        }
-        if summary_raw := content.get("career_summary"):
-            try:
-                result["career_summary"] = CareerSummarySchema.model_validate(
-                    summary_raw
-                )
-            except ValidationError:
-                self.logger.warning("Invalid career_summary on resume %s", resume.id)
-
-        for key, schema in (
-            ("work_experience", WorkExperienceSchema),
-            ("education", EducationSchema),
-            ("skills", SkillCategorySchema),
-            ("projects", ProjectSchema),
-        ):
-            items = content.get(key) or []
-            if not isinstance(items, list):
-                continue
-            parsed = []
-            for item in items:
+        raw_sections = content.get("sections") or []
+        parsed: list[PortfolioSection] = []
+        if isinstance(raw_sections, list):
+            for item in raw_sections:
                 try:
-                    parsed.append(schema.model_validate(item))
+                    parsed.append(PortfolioSection.model_validate(item))
                 except ValidationError:
                     self.logger.warning(
-                        "Skipping invalid %s item on resume %s", key, resume.id
+                        "Skipping invalid section item on resume %s", resume.id
                     )
-            result[key] = parsed
-        return result
+        return {"sections": parsed}
 
     async def _cover_letter_text(
         self, user_id: PydanticObjectId, cover_letter_id: PydanticObjectId | None

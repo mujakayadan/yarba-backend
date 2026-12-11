@@ -1,4 +1,4 @@
-<% from "resume/_sections.tex.j2" import render_section with context %>
+<% from "resume/_sections.tex.j2" import render_personal_info, render_section with context %>
 \documentclass[letterpaper,11pt]{article}
 \usepackage{latexsym}
 \usepackage[empty]{fullpage}
@@ -107,7 +107,8 @@
 \newcommand{\careerSummary}[1]{{#1}}
 
 \begin{document}
-<% for section in ["personal_information", "career_summary", "education", "publications", "awards", "projects", "work_experience", "skills", "certifications"] %>
+<< render_personal_info(personal_information) >>
+<% for section in sections %>
 << render_section(section) >>
 <% endfor %>
 \end{document}

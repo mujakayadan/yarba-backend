@@ -18,17 +18,6 @@ from .profile import Profile
 from .user import User
 
 
-class ResumeSection(BaseModel):
-    """Base class for resume sections."""
-
-    title: str
-    content: str
-    order: int = 0
-    is_visible: bool = True
-
-    model_config = NESTED_MODEL_CONFIG
-
-
 class LLMSettings(BaseModel):
     """LLM settings for resume generation."""
 
@@ -114,11 +103,8 @@ class Resume(Document):
     job_description: str = Field(default="")
     job_description_url: str | None = None
 
-    # Content can be either structured data or LaTeX string
+    # Tailored resume payload: {"personal_information": {...}, "sections": [...]}
     content: dict[str, Any] = Field(default_factory=dict)
-
-    # Custom sections
-    custom_sections: list[ResumeSection] = Field(default_factory=list)
 
     # ATS match analysis against target job description
     match_analysis: MatchAnalysis | None = None

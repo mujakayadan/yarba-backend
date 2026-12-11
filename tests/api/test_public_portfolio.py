@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from httpx import AsyncClient
 
-from core.models.portfolio import Portfolio, WorkExperience
+from core.models.portfolio import Portfolio, PortfolioSection, SectionEntry
 from core.models.portfolio_site_token import PortfolioSiteToken
 from core.utils.tokens import PORTFOLIO_SITE_TOKEN_PREFIX, generate_token, hash_token
 
@@ -38,17 +38,26 @@ async def test_public_portfolio_content_success(
     test_profile,
     test_portfolio,
 ):
-    test_portfolio.work_experience = [
-        WorkExperience(
-            job_title="Older role",
-            start_date="2019-01",
-            end_date="2020-01",
-        ),
-        WorkExperience(
-            job_title="Newer role",
-            start_date="2024-01",
-            end_date="2025-01",
-        ),
+    test_portfolio.sections = [
+        PortfolioSection(
+            id="exp-1",
+            title="Work Experience",
+            layout="timeline",
+            order=0,
+            enabled=True,
+            entries=[
+                SectionEntry(
+                    title="Newer role",
+                    start_date="2024-01",
+                    end_date="2025-01",
+                ),
+                SectionEntry(
+                    title="Older role",
+                    start_date="2019-01",
+                    end_date="2020-01",
+                ),
+            ],
+        )
     ]
     await test_portfolio.save()
 
@@ -60,20 +69,15 @@ async def test_public_portfolio_content_success(
     assert response.status_code == 200
     body = response.json()
     assert body["personal"]["full_name"] == test_profile.personal_information.full_name
-    assert "career_summary" in body
-    assert "work_experience" in body
-    assert [job["job_title"] for job in body["work_experience"]] == [
+    assert "sections" in body
+    assert body["sections"][0]["title"] == "Work Experience"
+    assert [entry["title"] for entry in body["sections"][0]["entries"]] == [
         "Newer role",
         "Older role",
     ]
-    assert body["work_experience"][0]["start_date"] == "2024-01"
-    assert body["work_experience"][0]["end_date"] == "2025-01"
-    assert body["work_experience"][0]["current"] is False
-    assert "education" in body
-    assert "skills" in body
-    assert "projects" in body
-    assert "awards" in body
-    assert "publications" in body
+    assert body["sections"][0]["entries"][0]["start_date"] == "2024-01"
+    assert body["sections"][0]["entries"][0]["end_date"] == "2025-01"
+    assert body["sections"][0]["entries"][0]["current"] is False
     assert "api_keys" not in body
     assert "llm_usage" not in body
 
