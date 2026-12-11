@@ -80,6 +80,8 @@ def test_resume_templates_are_distinct_and_escape_latex() -> None:
         assert r"\$50K to \$10K" in tex
         assert r"Acme \& Co" in tex
         assert "5 years of experience" in tex
+        assert "Python, SQL" in tex
+        assert "<built-in method" not in tex
 
     # Academic puts Education and Publications before Work Experience
     academic_tex = rendered["academic"]
@@ -89,6 +91,54 @@ def test_resume_templates_are_distinct_and_escape_latex() -> None:
     assert academic_tex.index(r"\section{Publications}") < academic_tex.index(
         r"\section{Work Experience}"
     )
+
+
+def test_non_it_resume_renders_skill_items_without_it_fallbacks() -> None:
+    resume = {
+        "personal_information": {
+            "full_name": "Alex Rivera",
+            "email": "alex@example.com",
+        },
+        "career_summary": {
+            "summary": "Experienced classroom educator specializing in bilingual instruction.",
+        },
+        "skills": [
+            {"category": "Computer", "skills": ["MS Office", "Google Classroom"]},
+            {"category": "Work Skills", "skills": ["Curriculum Design", "Mentoring"]},
+            {"category": "Languages", "skills": ["English", "Spanish"]},
+        ],
+        "work_experience": [],
+        "education": [],
+        "projects": [],
+        "awards": [],
+        "publications": [],
+        "certifications": [],
+    }
+
+    for tid in ("classic", "modern", "academic"):
+        tex = render_resume_tex(resume, template_id=tid)
+        assert "MS Office, Google Classroom" in tex
+        assert "Curriculum Design, Mentoring" in tex
+        assert "English, Spanish" in tex
+        assert "<built-in method" not in tex
+        assert "Software Engineer" not in tex
+        assert "Technical Skills" not in tex
+        assert "Placeholder skills" not in tex
+        assert "Publication Title" not in tex
+        assert r"\section{Projects}" not in tex
+        assert r"\section{Publications}" not in tex
+
+
+def test_empty_skills_omits_skills_section_instead_of_placeholder() -> None:
+    tex = render_resume_tex(
+        {
+            "personal_information": {"full_name": "Alex Rivera"},
+            "skills": [],
+        }
+    )
+    assert r"\section{Skills}" not in tex
+    assert "Technical Skills" not in tex
+    assert "Placeholder skills" not in tex
 
 
 def test_cover_letter_templates_are_distinct_and_sanitize_signature() -> None:

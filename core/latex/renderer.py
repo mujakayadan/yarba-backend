@@ -169,35 +169,45 @@ def _normalize_career_summary(
 
     job_titles = merged.get("job_titles")
     first_title = job_titles[0] if isinstance(job_titles, list) and job_titles else None
-    job_title = (
-        merged.get("job_title")
-        or merged.get("default_job_title")
-        or first_title
-        or "Software Engineer"
-    )
+    job_title = str(
+        merged.get("job_title") or merged.get("default_job_title") or first_title or ""
+    ).strip()
     years_raw = merged.get("years_of_experience")
     years = (
-        str(years_raw)
-        if isinstance(years_raw, str | int | float) and not isinstance(years_raw, bool)
-        else "some"
+        str(years_raw).strip()
+        if isinstance(years_raw, str | int | float)
+        and not isinstance(years_raw, bool)
+        and str(years_raw).strip()
+        else ""
     )
-    description = (
-        merged.get("default_summary")
-        or merged.get("summary")
-        or "expertise in relevant fields."
-    )
-    return {
-        "raw_text": f"A {job_title} with {years} years of experience {str(description).strip()}"
-    }
+    description = str(
+        merged.get("default_summary") or merged.get("summary") or ""
+    ).strip()
+
+    if not job_title and not description:
+        return None
+
+    if job_title and years and description:
+        raw_text = f"A {job_title} with {years} years of experience {description}"
+    elif job_title and years:
+        raw_text = f"{job_title} with {years} years of experience."
+    elif job_title and description:
+        raw_text = f"{job_title} {description}"
+    elif job_title:
+        raw_text = job_title
+    else:
+        raw_text = description
+
+    return {"raw_text": raw_text}
 
 
 def _skill_item(cat: Any) -> dict[str, str] | None:
     if not isinstance(cat, dict):
         return None
-    name = str(cat.get("category") or "")
+    name = str(cat.get("category") or "").strip()
     items = cat.get("skills") or []
     if name and isinstance(items, list) and items:
-        return {"category": name, "items": ", ".join(str(s) for s in items)}
+        return {"category": name, "skills_text": ", ".join(str(s) for s in items)}
     return None
 
 
@@ -215,7 +225,7 @@ def _normalize_skills(raw: Any) -> dict[str, Any] | None:
             categories = [c for cat in items if (c := _skill_item(cat))]
         else:
             categories = [
-                {"category": str(k), "items": ", ".join(str(s) for s in v)}
+                {"category": str(k), "skills_text": ", ".join(str(s) for s in v)}
                 for k, v in data.items()
                 if isinstance(v, list) and v
             ]
@@ -223,9 +233,7 @@ def _normalize_skills(raw: Any) -> dict[str, Any] | None:
         categories = [c for item in data if (c := _skill_item(item))]
 
     if not categories:
-        categories.append(
-            {"category": "Technical Skills", "items": "Placeholder skills"}
-        )
+        return None
     return {"raw_text": "", "categories": categories}
 
 
@@ -258,25 +266,20 @@ def _normalize_education(raw: Any) -> list[dict[str, str]]:
     entries = _extract_entries(data, "education") if data else []
     normalized: list[dict[str, str]] = []
     for edu in entries:
-        university = (
-            str(
-                edu.get("university")
-                or edu.get("university_name")
-                or edu.get("school")
-                or ""
-            )
-            or "University Name"
+        university = str(
+            edu.get("university")
+            or edu.get("university_name")
+            or edu.get("school")
+            or ""
         )
-        location = str(edu.get("location") or "") or "Location"
+        location = str(edu.get("location") or "")
         degree_type = str(edu.get("degree_type") or "")
         degree_val = str(edu.get("degree") or "")
         if degree_type and degree_val:
             degree = f"{degree_type} in {degree_val}"
         else:
-            degree = (
-                degree_type or degree_val or str(edu.get("field_of_study") or "")
-            ) or "Degree"
-        time = str(edu.get("time") or edu.get("graduation_date") or "") or "Time Period"
+            degree = degree_type or degree_val or str(edu.get("field_of_study") or "")
+        time = str(edu.get("time") or edu.get("graduation_date") or "")
         courses_raw = edu.get("key_courses") or edu.get("transcript")
         if isinstance(courses_raw, list):
             key_courses = ", ".join(str(c) for c in courses_raw)
@@ -284,6 +287,8 @@ def _normalize_education(raw: Any) -> list[dict[str, str]]:
             key_courses = courses_raw
         else:
             key_courses = ""
+        if not any((university, degree, time, location, key_courses)):
+            continue
         normalized.append(
             {
                 "university": university,
@@ -307,12 +312,15 @@ def _normalize_projects(raw: Any) -> list[dict[str, Any]]:
         elif isinstance(bp, str) and bp:
             bullets = [bp]
         else:
-            bullets = ["Project description"]
+            bullets = []
+        name = str(proj.get("name") or "")
+        if not name and not bullets:
+            continue
         normalized.append(
             {
-                "name": str(proj.get("name") or "") or "Project",
+                "name": name,
                 "technologies": str(proj.get("technologies") or ""),
-                "date": str(proj.get("date") or "") or "01/2023 - Present",
+                "date": str(proj.get("date") or ""),
                 "link": str(proj["link"]) if proj.get("link") else "",
                 "bullet_points": bullets,
             }
@@ -325,16 +333,13 @@ def _normalize_awards(raw: Any) -> list[dict[str, str]]:
     if not data:
         return []
     entries = _extract_entries(data, "awards")
-    items = [
+    return [
         {
             "name": str(e.get("name") or ""),
             "explanation": str(e.get("explanation") or ""),
         }
         for e in entries
         if e.get("name")
-    ]
-    return items or [
-        {"name": "Achievement", "explanation": "Notable achievement or award"}
     ]
 
 
@@ -343,23 +348,15 @@ def _normalize_publications(raw: Any) -> list[dict[str, str]]:
     if not data:
         return []
     entries = _extract_entries(data, "publications")
-    items = [
+    return [
         {
             "name": str(e.get("name") or ""),
             "publisher": str(e.get("publisher") or ""),
             "time": str(e.get("time") or ""),
-            "link": str(e.get("link") or "") or "#",
+            "link": str(e.get("link") or ""),
         }
         for e in entries
         if e.get("name")
-    ]
-    return items or [
-        {
-            "name": "Publication Title",
-            "publisher": "Journal or Conference",
-            "time": "YYYY-MM",
-            "link": "#",
-        }
     ]
 
 

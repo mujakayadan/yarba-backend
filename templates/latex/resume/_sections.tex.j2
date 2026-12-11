@@ -13,7 +13,7 @@
 << skills.raw_text | latex >>
 <% else %>
 <% for cat in skills.categories %>
-\resumeSkillHeading{<< cat.category | latex >>}{<< cat.items | latex >>}
+\resumeSkillHeading{<< cat["category"] | latex >>}{<< cat["skills_text"] | latex >>}
 <% endfor %>
 <% endif %>
 \resumeSubHeadingListEnd
