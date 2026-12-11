@@ -6,20 +6,13 @@ from beanie import PydanticObjectId
 
 from config.settings import settings
 from core.exceptions.base import NotFoundException, UnauthorizedException
-from core.models.portfolio import Portfolio, sort_work_experience
+from core.models.portfolio import Portfolio
 from core.models.portfolio_site_token import PortfolioSiteToken
 from core.models.portfolio_website import PortfolioWebsite
 from core.models.profile import Profile
 from core.schemas.public_portfolio import (
-    PublicAward,
-    PublicCareerSummary,
-    PublicEducation,
     PublicPersonalInfo,
     PublicPortfolioContent,
-    PublicProject,
-    PublicPublication,
-    PublicSkillCategory,
-    PublicWorkExperience,
 )
 from core.utils.tokens import hash_token
 
@@ -85,7 +78,6 @@ class PublicPortfolioService:
         profile: Profile | None,
     ) -> PublicPortfolioContent:
         personal_info = profile.personal_information if profile else None
-        career = portfolio.career_summary
 
         return PublicPortfolioContent(
             personal=PublicPersonalInfo(
@@ -97,62 +89,6 @@ class PublicPortfolioService:
                 website=personal_info.website if personal_info else None,
                 profile_picture_url=self._build_profile_picture_url(profile),
             ),
-            career_summary=PublicCareerSummary(
-                job_titles=career.job_titles if career else [],
-                default_job_title=career.default_job_title if career else "",
-                default_summary=career.default_summary if career else "",
-                years_of_experience=career.years_of_experience if career else "",
-            ),
             life_story=profile.life_story if profile else None,
-            work_experience=[
-                PublicWorkExperience(
-                    job_title=exp.job_title,
-                    company=exp.company,
-                    location=exp.location,
-                    time=exp.time,
-                    start_date=exp.start_date,
-                    end_date=exp.end_date,
-                    current=exp.current,
-                    responsibilities=exp.responsibilities,
-                )
-                for exp in sort_work_experience(portfolio.work_experience)
-            ],
-            education=[
-                PublicEducation(
-                    degree_type=edu.degree_type,
-                    degree=edu.degree,
-                    university_name=edu.university_name,
-                    time=edu.time,
-                    location=edu.location,
-                    gpa=edu.GPA,
-                    transcript=edu.transcript,
-                )
-                for edu in portfolio.education
-            ],
-            skills=[
-                PublicSkillCategory(category=skill.category, skills=skill.skills)
-                for skill in portfolio.skills
-            ],
-            projects=[
-                PublicProject(
-                    name=proj.name,
-                    bullet_points=proj.bullet_points,
-                    date=proj.date,
-                    link=str(proj.link) if proj.link else None,
-                )
-                for proj in portfolio.projects
-            ],
-            awards=[
-                PublicAward(name=award.name, explanation=award.explanation)
-                for award in portfolio.awards
-            ],
-            publications=[
-                PublicPublication(
-                    name=pub.name,
-                    publisher=pub.publisher,
-                    link=pub.link,
-                    time=pub.time,
-                )
-                for pub in portfolio.publications
-            ],
+            sections=[section for section in portfolio.sections if section.enabled],
         )

@@ -19,7 +19,7 @@ from ..exceptions.base import (
     NotFoundException,
     ValidationException,
 )
-from ..models.portfolio import CareerSummary, Portfolio
+from ..models.portfolio import Portfolio
 from ..models.portfolio_chat_conversation import PortfolioChatConversation
 from ..models.portfolio_website import ModerationStatus, PortfolioWebsite, WebsiteConfig
 from ..models.profile import Profile
@@ -103,10 +103,7 @@ class PortfolioWebsiteService:
 
         portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
         if not portfolio:
-            portfolio = Portfolio(
-                user_id=user_id,
-                career_summary=CareerSummary(job_title="", default_summary=""),
-            )
+            portfolio = Portfolio(user_id=user_id, sections=[])
             await portfolio.insert()
 
         profile = await Profile.find_one(Profile.user_id == user_id)

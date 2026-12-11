@@ -109,27 +109,6 @@ def _parse_content(content: Any) -> Any:
     return str(content)
 
 
-def _extract_entries(data: Any, nested_key: str) -> list[dict[str, Any]]:
-    if isinstance(data, dict):
-        nested = data.get(nested_key)
-        if isinstance(nested, list):
-            return [item for item in nested if isinstance(item, dict)]
-        return [data]
-    if isinstance(data, list):
-        if all(isinstance(item, list) for item in data):
-            dicts: list[dict[str, Any]] = []
-            for pairs in data:
-                entry: dict[str, Any] = {}
-                for pair in pairs:
-                    if isinstance(pair, list) and len(pair) == 2:
-                        entry[pair[0]] = pair[1]
-                if entry:
-                    dicts.append(entry)
-            return dicts
-        return [item for item in data if isinstance(item, dict)]
-    return []
-
-
 def _normalize_personal_info(raw: Any) -> dict[str, str] | None:
     data = _parse_content(raw)
     if not isinstance(data, dict):
@@ -148,240 +127,104 @@ def _normalize_personal_info(raw: Any) -> dict[str, str] | None:
     }
 
 
-def _normalize_career_summary(
-    raw: Any, portfolio_career_summary: dict[str, Any] | None
-) -> dict[str, str] | None:
+def _normalize_sections(raw: Any) -> list[dict[str, Any]]:
     data = _parse_content(raw)
-    if not data:
-        return None
-    if isinstance(data, str):
-        return {"raw_text": data}
-    if not isinstance(data, dict):
-        return None
+    if not isinstance(data, list):
+        return []
 
-    merged = dict(data)
-    if (
-        portfolio_career_summary
-        and "years_of_experience" in portfolio_career_summary
-        and portfolio_career_summary["years_of_experience"] is not None
-    ):
-        merged["years_of_experience"] = portfolio_career_summary["years_of_experience"]
-
-    job_titles = merged.get("job_titles")
-    first_title = job_titles[0] if isinstance(job_titles, list) and job_titles else None
-    job_title = str(
-        merged.get("job_title") or merged.get("default_job_title") or first_title or ""
-    ).strip()
-    years_raw = merged.get("years_of_experience")
-    years = (
-        str(years_raw).strip()
-        if isinstance(years_raw, str | int | float)
-        and not isinstance(years_raw, bool)
-        and str(years_raw).strip()
-        else ""
+    normalized: list[dict[str, Any]] = []
+    ordered = sorted(
+        enumerate(data),
+        key=lambda pair: (
+            int(pair[1].get("order", pair[0]))
+            if isinstance(pair[1], dict)
+            else pair[0],
+            pair[0],
+        ),
     )
-    description = str(
-        merged.get("default_summary") or merged.get("summary") or ""
-    ).strip()
 
-    if not job_title and not description:
-        return None
+    for _, raw_section in ordered:
+        if not isinstance(raw_section, dict):
+            continue
+        if raw_section.get("enabled") is False:
+            continue
 
-    if job_title and years and description:
-        raw_text = f"A {job_title} with {years} years of experience {description}"
-    elif job_title and years:
-        raw_text = f"{job_title} with {years} years of experience."
-    elif job_title and description:
-        raw_text = f"{job_title} {description}"
-    elif job_title:
-        raw_text = job_title
-    else:
-        raw_text = description
+        title = str(raw_section.get("title") or "").strip()
+        layout = str(raw_section.get("layout") or "").strip()
+        if not title or layout not in {
+            "summary",
+            "grouped_tags",
+            "timeline",
+            "bullets",
+        }:
+            continue
 
-    return {"raw_text": raw_text}
+        if layout == "summary":
+            text = str(raw_section.get("text") or "").strip()
+            if not text:
+                continue
+            normalized.append({"title": title, "layout": "summary", "text": text})
+            continue
 
+        if layout == "grouped_tags":
+            groups: list[dict[str, str]] = []
+            for raw_group in raw_section.get("groups") or []:
+                if not isinstance(raw_group, dict):
+                    continue
+                label = str(raw_group.get("label") or "").strip()
+                raw_tags = raw_group.get("tags") or []
+                tags = [str(t).strip() for t in raw_tags if str(t).strip()]
+                if label and tags:
+                    groups.append({"label": label, "tags_text": ", ".join(tags)})
+            if not groups:
+                continue
+            normalized.append(
+                {"title": title, "layout": "grouped_tags", "groups": groups}
+            )
+            continue
 
-def _skill_item(cat: Any) -> dict[str, str] | None:
-    if not isinstance(cat, dict):
-        return None
-    name = str(cat.get("category") or "").strip()
-    items = cat.get("skills") or []
-    if name and isinstance(items, list) and items:
-        return {"category": name, "skills_text": ", ".join(str(s) for s in items)}
-    return None
-
-
-def _normalize_skills(raw: Any) -> dict[str, Any] | None:
-    data = _parse_content(raw)
-    if not data:
-        return None
-    if isinstance(data, str):
-        return {"raw_text": data, "categories": []}
-
-    categories: list[dict[str, str]] = []
-    if isinstance(data, dict):
-        items = data.get("skills")
-        if isinstance(items, list):
-            categories = [c for cat in items if (c := _skill_item(cat))]
-        else:
-            categories = [
-                {"category": str(k), "skills_text": ", ".join(str(s) for s in v)}
-                for k, v in data.items()
-                if isinstance(v, list) and v
+        entries: list[dict[str, Any]] = []
+        for raw_entry in raw_section.get("entries") or []:
+            if not isinstance(raw_entry, dict):
+                continue
+            entry_title = str(raw_entry.get("title") or "").strip()
+            subtitle = str(raw_entry.get("subtitle") or "").strip()
+            location = str(raw_entry.get("location") or "").strip()
+            period = str(raw_entry.get("period") or "").strip()
+            url = str(raw_entry.get("url") or "").strip()
+            meta = str(raw_entry.get("meta") or "").strip()
+            description = str(raw_entry.get("description") or "").strip()
+            bullets = [
+                str(b).strip()
+                for b in (raw_entry.get("bullets") or [])
+                if str(b).strip()
             ]
-    elif isinstance(data, list):
-        categories = [c for item in data if (c := _skill_item(item))]
-
-    if not categories:
-        return None
-    return {"raw_text": "", "categories": categories}
-
-
-def _normalize_work_experience(raw: Any) -> list[dict[str, Any]]:
-    data = _parse_content(raw)
-    entries = _extract_entries(data, "work_experience") if data else []
-    normalized: list[dict[str, Any]] = []
-    for entry in entries:
-        resps_raw = entry.get("responsibilities", [])
-        if isinstance(resps_raw, list):
-            resps = [str(r) for r in resps_raw]
-        elif isinstance(resps_raw, str):
-            resps = [line.strip() for line in resps_raw.split("\n") if line.strip()]
-        else:
-            resps = []
-        normalized.append(
-            {
-                "job_title": str(entry.get("job_title") or ""),
-                "company": str(entry.get("company") or ""),
-                "location": str(entry.get("location") or ""),
-                "time": str(entry.get("time") or ""),
-                "responsibilities": resps,
-            }
-        )
-    return normalized
-
-
-def _normalize_education(raw: Any) -> list[dict[str, str]]:
-    data = _parse_content(raw)
-    entries = _extract_entries(data, "education") if data else []
-    normalized: list[dict[str, str]] = []
-    for edu in entries:
-        university = str(
-            edu.get("university")
-            or edu.get("university_name")
-            or edu.get("school")
-            or ""
-        )
-        location = str(edu.get("location") or "")
-        degree_type = str(edu.get("degree_type") or "")
-        degree_val = str(edu.get("degree") or "")
-        if degree_type and degree_val:
-            degree = f"{degree_type} in {degree_val}"
-        else:
-            degree = degree_type or degree_val or str(edu.get("field_of_study") or "")
-        time = str(edu.get("time") or edu.get("graduation_date") or "")
-        courses_raw = edu.get("key_courses") or edu.get("transcript")
-        if isinstance(courses_raw, list):
-            key_courses = ", ".join(str(c) for c in courses_raw)
-        elif isinstance(courses_raw, str):
-            key_courses = courses_raw
-        else:
-            key_courses = ""
-        if not any((university, degree, time, location, key_courses)):
+            if not any((entry_title, subtitle, description, bullets)):
+                continue
+            entries.append(
+                {
+                    "title": entry_title,
+                    "subtitle": subtitle,
+                    "location": location,
+                    "period": period,
+                    "url": url,
+                    "meta": meta,
+                    "description": description,
+                    "bullets": bullets,
+                }
+            )
+        if not entries:
             continue
-        normalized.append(
-            {
-                "university": university,
-                "location": location,
-                "degree": degree,
-                "time": time,
-                "key_courses": key_courses,
-            }
-        )
+        normalized.append({"title": title, "layout": layout, "entries": entries})
+
     return normalized
-
-
-def _normalize_projects(raw: Any) -> list[dict[str, Any]]:
-    data = _parse_content(raw)
-    entries = _extract_entries(data, "projects") if data else []
-    normalized: list[dict[str, Any]] = []
-    for proj in entries:
-        bp = proj.get("bullet_points", [])
-        if isinstance(bp, list) and bp:
-            bullets = [str(p) for p in bp]
-        elif isinstance(bp, str) and bp:
-            bullets = [bp]
-        else:
-            bullets = []
-        name = str(proj.get("name") or "")
-        if not name and not bullets:
-            continue
-        normalized.append(
-            {
-                "name": name,
-                "technologies": str(proj.get("technologies") or ""),
-                "date": str(proj.get("date") or ""),
-                "link": str(proj["link"]) if proj.get("link") else "",
-                "bullet_points": bullets,
-            }
-        )
-    return normalized
-
-
-def _normalize_awards(raw: Any) -> list[dict[str, str]]:
-    data = _parse_content(raw)
-    if not data:
-        return []
-    entries = _extract_entries(data, "awards")
-    return [
-        {
-            "name": str(e.get("name") or ""),
-            "explanation": str(e.get("explanation") or ""),
-        }
-        for e in entries
-        if e.get("name")
-    ]
-
-
-def _normalize_publications(raw: Any) -> list[dict[str, str]]:
-    data = _parse_content(raw)
-    if not data:
-        return []
-    entries = _extract_entries(data, "publications")
-    return [
-        {
-            "name": str(e.get("name") or ""),
-            "publisher": str(e.get("publisher") or ""),
-            "time": str(e.get("time") or ""),
-            "link": str(e.get("link") or ""),
-        }
-        for e in entries
-        if e.get("name")
-    ]
-
-
-def _normalize_certifications(raw: Any) -> list[dict[str, str]]:
-    data = _parse_content(raw)
-    if not data:
-        return []
-    entries = _extract_entries(data, "certifications")
-    return [
-        {
-            "name": str(e.get("name") or ""),
-            "issuer": str(e.get("issuer") or ""),
-            "date": str(e.get("date") or ""),
-        }
-        for e in entries
-        if e.get("name")
-    ]
 
 
 def render_resume_tex(
     resume_content: dict[str, Any],
-    portfolio_career_summary: dict[str, Any] | None = None,
     template_id: str | None = None,
 ) -> str:
-    """Render a resume `.tex.j2` template with normalized and sanitized sections."""
+    """Render a resume `.tex.j2` template with normalized and sanitized dynamic sections."""
     meta = RESUME_TEMPLATES.get(
         template_id or DEFAULT_RESUME_TEMPLATE_ID,
         RESUME_TEMPLATES[DEFAULT_RESUME_TEMPLATE_ID],
@@ -390,20 +233,7 @@ def render_resume_tex(
         "personal_information": _normalize_personal_info(
             resume_content.get("personal_information")
         ),
-        "career_summary": _normalize_career_summary(
-            resume_content.get("career_summary"), portfolio_career_summary
-        ),
-        "skills": _normalize_skills(resume_content.get("skills")),
-        "work_experience": _normalize_work_experience(
-            resume_content.get("work_experience")
-        ),
-        "education": _normalize_education(resume_content.get("education")),
-        "projects": _normalize_projects(resume_content.get("projects")),
-        "awards": _normalize_awards(resume_content.get("awards")),
-        "publications": _normalize_publications(resume_content.get("publications")),
-        "certifications": _normalize_certifications(
-            resume_content.get("certifications")
-        ),
+        "sections": _normalize_sections(resume_content.get("sections")),
     }
     return _get_jinja_env().get_template(meta["file"]).render(**context)
 

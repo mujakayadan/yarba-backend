@@ -302,18 +302,33 @@ async def test_cover_letter_pdf_upload_and_delete_pass_flat_kwargs(
 
 
 @pytest.mark.asyncio
-async def test_patch_portfolio_certifications(
+async def test_replace_portfolio_sections(
     async_client: AsyncClient,
     auth_headers: dict[str, str],
     test_portfolio: Portfolio,
 ) -> None:
-    response = await async_client.patch(
-        f"/api/v1/portfolios/{test_portfolio.id}/certifications",
-        json=["AWS Solutions Architect", "CKA"],
+    response = await async_client.put(
+        f"/api/v1/portfolios/{test_portfolio.id}/sections",
+        json=[
+            {
+                "id": "certs-1",
+                "title": "Certifications",
+                "layout": "bullets",
+                "order": 0,
+                "enabled": True,
+                "entries": [
+                    {"title": "AWS Solutions Architect"},
+                    {"title": "CKA"},
+                ],
+            }
+        ],
         headers=auth_headers,
     )
     assert response.status_code == status.HTTP_200_OK
-    assert response.json()["certifications"] == ["AWS Solutions Architect", "CKA"]
+    assert [entry["title"] for entry in response.json()["sections"][0]["entries"]] == [
+        "AWS Solutions Architect",
+        "CKA",
+    ]
 
 
 @pytest.mark.asyncio

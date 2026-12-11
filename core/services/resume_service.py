@@ -115,7 +115,6 @@ class ResumeService:
             job_description=job_description or "",
             job_description_url=job_description_url,
             content={},
-            custom_sections=[],
         )
         await resume.insert()
         self.logger.info("Resume created: %s for user %s", resume.id, user_id)
@@ -180,9 +179,6 @@ class ResumeService:
             job_description=source.job_description,
             job_description_url=source.job_description_url,
             content=copy.deepcopy(source.content),
-            custom_sections=[
-                section.model_copy(deep=True) for section in source.custom_sections
-            ],
             match_analysis=(
                 source.match_analysis.model_copy(deep=True)
                 if source.match_analysis is not None

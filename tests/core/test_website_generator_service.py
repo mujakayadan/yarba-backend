@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from PIL import Image
 
-from core.models.portfolio import WorkExperience
+from core.models.portfolio import PortfolioSection, SectionEntry
 from core.models.portfolio_website import WebsiteConfig
 from core.services.website_generator_service import WebsiteGeneratorService
 from tests.factories import make_portfolio, make_profile, make_user
@@ -66,15 +66,23 @@ async def test_generator_omits_chatbot_assets_when_disabled(beanie_db):
 
 
 @pytest.mark.anyio
-async def test_generator_orders_work_experience_newest_first(beanie_db):
+async def test_generator_renders_dynamic_experience_entries(beanie_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(
         user_id=user.id,
         profile_id=profile.id,
-        work_experience=[
-            WorkExperience(job_title="Older role", time="03/2024 - 03/2025"),
-            WorkExperience(job_title="Newest role", time="08/25 - 08/26"),
+        sections=[
+            PortfolioSection(
+                id="sec-exp",
+                title="Work Experience",
+                layout="timeline",
+                order=0,
+                entries=[
+                    SectionEntry(title="Newest role", period="08/25 - 08/26"),
+                    SectionEntry(title="Older role", period="03/2024 - 03/2025"),
+                ],
+            )
         ],
     )
 

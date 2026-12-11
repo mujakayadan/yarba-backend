@@ -807,16 +807,6 @@
             ],
             "title": "Apply Account Password"
           },
-          "career_summary": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CareerSummarySchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "company_name": {
             "anyOf": [
               {
@@ -852,14 +842,6 @@
               }
             ]
           },
-          "education": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/EducationSchema"
-            },
-            "title": "Education",
-            "type": "array"
-          },
           "job_title": {
             "anyOf": [
               {
@@ -892,14 +874,6 @@
               }
             ]
           },
-          "projects": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ProjectSchema"
-            },
-            "title": "Projects",
-            "type": "array"
-          },
           "resume_id": {
             "title": "Resume Id",
             "type": "string"
@@ -908,12 +882,12 @@
             "title": "Resume Pdf Download Path",
             "type": "string"
           },
-          "skills": {
+          "sections": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/SkillCategorySchema"
+              "$ref": "#/components/schemas/PortfolioSection"
             },
-            "title": "Skills",
+            "title": "Sections",
             "type": "array"
           },
           "work_eligibility": {
@@ -925,14 +899,6 @@
                 "type": "null"
               }
             ]
-          },
-          "work_experience": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/WorkExperienceSchema"
-            },
-            "title": "Work Experience",
-            "type": "array"
           }
         },
         "required": [
@@ -984,23 +950,6 @@
         "title": "AuthMigrationState",
         "type": "string"
       },
-      "Award": {
-        "description": "Award entry.",
-        "properties": {
-          "explanation": {
-            "default": "",
-            "title": "Explanation",
-            "type": "string"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "title": "Award",
-        "type": "object"
-      },
       "Body_parse_portfolio_document_api_v1_portfolios_parse_document_post": {
         "properties": {
           "file": {
@@ -1019,7 +968,7 @@
       "Body_parse_portfolio_documents_api_v1_portfolios_parse_documents_post": {
         "properties": {
           "files": {
-            "description": "One or more PDF or DOCX documents to merge and parse into a portfolio.",
+            "description": "One or more PDF or DOCX documents to merge and parse into dynamic portfolio sections.",
             "items": {
               "contentMediaType": "application/octet-stream",
               "type": "string"
@@ -1037,7 +986,7 @@
       "Body_parse_transcript_documents_api_v1_portfolios_parse_transcript_post": {
         "properties": {
           "files": {
-            "description": "One or more academic transcript documents (PDF or DOCX) to extract education and courses.",
+            "description": "One or more academic transcript documents (PDF or DOCX) to extract an Education section.",
             "items": {
               "contentMediaType": "application/octet-stream",
               "type": "string"
@@ -1093,62 +1042,6 @@
           "file"
         ],
         "title": "Body_upload_signature_api_v1_profiles_me_signature_post",
-        "type": "object"
-      },
-      "CareerSummary": {
-        "description": "Career summary information including job titles and experience.",
-        "properties": {
-          "default_job_title": {
-            "default": "",
-            "description": "Default job title to use when hardcoding or when LLM fails to select one.",
-            "title": "Default Job Title",
-            "type": "string"
-          },
-          "default_summary": {
-            "default": "",
-            "description": "Default career summary to use when a custom one is not generated.",
-            "title": "Default Summary",
-            "type": "string"
-          },
-          "job_titles": {
-            "default": [],
-            "description": "List of job titles the user has held. The LLM will choose the most suitable one.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Job Titles",
-            "type": "array"
-          },
-          "years_of_experience": {
-            "default": "",
-            "description": "Years of experience in the field.",
-            "title": "Years Of Experience",
-            "type": "string"
-          }
-        },
-        "title": "CareerSummary",
-        "type": "object"
-      },
-      "CareerSummarySchema": {
-        "additionalProperties": false,
-        "description": "Schema for career summary section of a resume.",
-        "properties": {
-          "default_summary": {
-            "description": "Career summary text tailored to the job description",
-            "title": "Default Summary",
-            "type": "string"
-          },
-          "job_title": {
-            "description": "Selected job title that best matches the target position",
-            "title": "Job Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_title",
-          "default_summary"
-        ],
-        "title": "CareerSummarySchema",
         "type": "object"
       },
       "ChangePasswordRequest": {
@@ -1376,29 +1269,6 @@
           }
         },
         "title": "CoverLetterUpdate",
-        "type": "object"
-      },
-      "CustomSections": {
-        "description": "Custom sections configuration.",
-        "properties": {
-          "enabled": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Enabled",
-            "type": "array"
-          },
-          "order": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Order",
-            "type": "array"
-          }
-        },
-        "title": "CustomSections",
         "type": "object"
       },
       "DeletionStatus": {
@@ -1633,118 +1503,6 @@
         ],
         "title": "DisabilityStatus",
         "type": "string"
-      },
-      "Education": {
-        "description": "Education entry.",
-        "properties": {
-          "GPA": {
-            "default": "",
-            "title": "Gpa",
-            "type": "string"
-          },
-          "degree": {
-            "default": "",
-            "title": "Degree",
-            "type": "string"
-          },
-          "degree_type": {
-            "default": "",
-            "title": "Degree Type",
-            "type": "string"
-          },
-          "location": {
-            "default": "",
-            "title": "Location",
-            "type": "string"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          },
-          "transcript": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Transcript",
-            "type": "array"
-          },
-          "university_name": {
-            "default": "",
-            "title": "University Name",
-            "type": "string"
-          }
-        },
-        "title": "Education",
-        "type": "object"
-      },
-      "EducationSchema": {
-        "additionalProperties": false,
-        "description": "Schema for education section of a resume.",
-        "properties": {
-          "GPA": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "GPA if relevant",
-            "title": "Gpa"
-          },
-          "degree": {
-            "description": "Specific degree name/field of study",
-            "title": "Degree",
-            "type": "string"
-          },
-          "degree_type": {
-            "description": "Type of degree (e.g., Bachelor's, Master's)",
-            "title": "Degree Type",
-            "type": "string"
-          },
-          "location": {
-            "description": "Location of the institution",
-            "title": "Location",
-            "type": "string"
-          },
-          "time": {
-            "description": "Time period or graduation date",
-            "title": "Time",
-            "type": "string"
-          },
-          "transcript": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Relevant coursework or academic achievements",
-            "title": "Transcript"
-          },
-          "university_name": {
-            "description": "Educational institution name",
-            "title": "University Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "degree_type",
-          "degree",
-          "university_name",
-          "time",
-          "location"
-        ],
-        "title": "EducationSchema",
-        "type": "object"
       },
       "ExportStatus": {
         "enum": [
@@ -3281,7 +3039,7 @@
         "type": "object"
       },
       "Portfolio": {
-        "description": "Portfolio model for storing professional information.",
+        "description": "Portfolio document holding ordered, domain-agnostic sections.",
         "properties": {
           "_id": {
             "anyOf": [
@@ -3294,43 +3052,11 @@
             ],
             "description": "MongoDB document ObjectID"
           },
-          "awards": {
-            "default": [],
-            "description": "List of awards.",
-            "items": {
-              "$ref": "#/components/schemas/Award"
-            },
-            "title": "Awards",
-            "type": "array"
-          },
-          "career_summary": {
-            "$ref": "#/components/schemas/CareerSummary",
-            "description": "Career summary information, including multiple job titles and experience."
-          },
-          "certifications": {
-            "default": [],
-            "description": "List of certifications.",
-            "items": {},
-            "title": "Certifications",
-            "type": "array"
-          },
           "created_at": {
             "description": "When the portfolio was created.",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
-          },
-          "custom_sections": {
-            "$ref": "#/components/schemas/CustomSections"
-          },
-          "education": {
-            "default": [],
-            "description": "List of education entries.",
-            "items": {
-              "$ref": "#/components/schemas/Education"
-            },
-            "title": "Education",
-            "type": "array"
           },
           "profile": {
             "anyOf": [
@@ -3372,30 +3098,12 @@
             ],
             "description": "ID of the profile associated with this portfolio."
           },
-          "projects": {
-            "default": [],
-            "description": "List of projects.",
+          "sections": {
+            "description": "Ordered dynamic sections comprising the user's portfolio.",
             "items": {
-              "$ref": "#/components/schemas/Project"
+              "$ref": "#/components/schemas/PortfolioSection"
             },
-            "title": "Projects",
-            "type": "array"
-          },
-          "publications": {
-            "default": [],
-            "description": "List of publications.",
-            "items": {
-              "$ref": "#/components/schemas/Publication"
-            },
-            "title": "Publications",
-            "type": "array"
-          },
-          "skills": {
-            "description": "List of skill categories and their skills.",
-            "items": {
-              "$ref": "#/components/schemas/Skill"
-            },
-            "title": "Skills",
+            "title": "Sections",
             "type": "array"
           },
           "updated_at": {
@@ -3436,15 +3144,6 @@
           "user_id": {
             "$ref": "#/components/schemas/PydanticObjectId",
             "description": "ID of the user who owns this portfolio."
-          },
-          "work_experience": {
-            "default": [],
-            "description": "List of work experiences.",
-            "items": {
-              "$ref": "#/components/schemas/WorkExperience"
-            },
-            "title": "Work Experience",
-            "type": "array"
           }
         },
         "required": [
@@ -3706,68 +3405,8 @@
         "type": "object"
       },
       "PortfolioCreate": {
-        "description": "Portfolio creation model.",
+        "description": "Portfolio creation payload.",
         "properties": {
-          "awards": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Award"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Awards"
-          },
-          "career_summary": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CareerSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "certifications": {
-            "anyOf": [
-              {
-                "items": {},
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certifications"
-          },
-          "custom_sections": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CustomSections"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "education": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Education"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Education"
-          },
           "profile_id": {
             "anyOf": [
               {
@@ -3779,61 +3418,13 @@
             ],
             "title": "Profile Id"
           },
-          "projects": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Project"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projects"
-          },
-          "publications": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Publication"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publications"
-          },
-          "skills": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Skill"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Skills"
-          },
-          "work_experience": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/WorkExperience"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Work Experience"
+          "sections": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PortfolioSection"
+            },
+            "title": "Sections",
+            "type": "array"
           }
         },
         "title": "PortfolioCreate",
@@ -3855,68 +3446,8 @@
         "type": "object"
       },
       "PortfolioPatchOperation": {
-        "description": "Schema for a portfolio patch operation.",
+        "description": "Schema for partial portfolio updates.",
         "properties": {
-          "awards": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Award"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Awards"
-          },
-          "career_summary": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CareerSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "certifications": {
-            "anyOf": [
-              {
-                "items": {},
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certifications"
-          },
-          "custom_sections": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CustomSections"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "education": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Education"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Education"
-          },
           "is_active": {
             "anyOf": [
               {
@@ -3928,11 +3459,11 @@
             ],
             "title": "Is Active"
           },
-          "projects": {
+          "sections": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/PortfolioSection"
                 },
                 "type": "array"
               },
@@ -3940,35 +3471,7 @@
                 "type": "null"
               }
             ],
-            "title": "Projects"
-          },
-          "publications": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Publication"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publications"
-          },
-          "skills": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Skill"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Skills"
+            "title": "Sections"
           },
           "version": {
             "anyOf": [
@@ -3980,88 +3483,73 @@
               }
             ],
             "title": "Version"
-          },
-          "work_experience": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/WorkExperience"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Work Experience"
           }
         },
         "title": "PortfolioPatchOperation",
         "type": "object"
       },
-      "PortfolioUpdate": {
-        "description": "Portfolio update model.",
+      "PortfolioSection": {
+        "description": "User- or document-defined portfolio section rendered by layout.",
         "properties": {
-          "awards": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Award"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SectionEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/TagGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "layout": {
+            "enum": [
+              "summary",
+              "grouped_tags",
+              "timeline",
+              "bullets"
             ],
-            "title": "Awards"
+            "title": "Layout",
+            "type": "string"
           },
-          "career_summary": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CareerSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "order": {
+            "default": 0,
+            "title": "Order",
+            "type": "integer"
           },
-          "certifications": {
-            "anyOf": [
-              {
-                "items": {},
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Certifications"
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
           },
-          "custom_sections": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CustomSections"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "education": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Education"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Education"
-          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "layout"
+        ],
+        "title": "PortfolioSection",
+        "type": "object"
+      },
+      "PortfolioUpdate": {
+        "description": "Portfolio update payload.",
+        "properties": {
           "is_active": {
             "anyOf": [
               {
@@ -4073,11 +3561,11 @@
             ],
             "title": "Is Active"
           },
-          "projects": {
+          "sections": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/PortfolioSection"
                 },
                 "type": "array"
               },
@@ -4085,35 +3573,7 @@
                 "type": "null"
               }
             ],
-            "title": "Projects"
-          },
-          "publications": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Publication"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Publications"
-          },
-          "skills": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Skill"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Skills"
+            "title": "Sections"
           },
           "version": {
             "anyOf": [
@@ -4125,20 +3585,6 @@
               }
             ],
             "title": "Version"
-          },
-          "work_experience": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/WorkExperience"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Work Experience"
           }
         },
         "title": "PortfolioUpdate",
@@ -4700,89 +4146,6 @@
         "title": "ProfileUpdate",
         "type": "object"
       },
-      "Project": {
-        "description": "Project entry.",
-        "properties": {
-          "bullet_points": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Bullet Points",
-            "type": "array"
-          },
-          "date": {
-            "default": "",
-            "title": "Date",
-            "type": "string"
-          },
-          "link": {
-            "anyOf": [
-              {
-                "format": "uri",
-                "maxLength": 2083,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional link to the project.",
-            "title": "Link"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "title": "Project",
-        "type": "object"
-      },
-      "ProjectSchema": {
-        "additionalProperties": false,
-        "description": "Schema for project section of a resume.",
-        "properties": {
-          "bullet_points": {
-            "description": "Key achievements, technologies used, or impact points from the project",
-            "items": {
-              "type": "string"
-            },
-            "title": "Bullet Points",
-            "type": "array"
-          },
-          "date": {
-            "description": "Date or timeframe of the project",
-            "title": "Date",
-            "type": "string"
-          },
-          "link": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional link to the project (URL as string)",
-            "title": "Link"
-          },
-          "name": {
-            "description": "Project name/title",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "bullet_points",
-          "date"
-        ],
-        "title": "ProjectSchema",
-        "type": "object"
-      },
       "PromptPreferences": {
         "description": "Preferences specifically for LLM prompt generation and content control.",
         "properties": {
@@ -4941,93 +4304,6 @@
         "title": "PromptPreferencesUpdate",
         "type": "object"
       },
-      "PublicAward": {
-        "properties": {
-          "explanation": {
-            "default": "",
-            "title": "Explanation",
-            "type": "string"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "title": "PublicAward",
-        "type": "object"
-      },
-      "PublicCareerSummary": {
-        "properties": {
-          "default_job_title": {
-            "default": "",
-            "title": "Default Job Title",
-            "type": "string"
-          },
-          "default_summary": {
-            "default": "",
-            "title": "Default Summary",
-            "type": "string"
-          },
-          "job_titles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Job Titles",
-            "type": "array"
-          },
-          "years_of_experience": {
-            "default": "",
-            "title": "Years Of Experience",
-            "type": "string"
-          }
-        },
-        "title": "PublicCareerSummary",
-        "type": "object"
-      },
-      "PublicEducation": {
-        "properties": {
-          "degree": {
-            "default": "",
-            "title": "Degree",
-            "type": "string"
-          },
-          "degree_type": {
-            "default": "",
-            "title": "Degree Type",
-            "type": "string"
-          },
-          "gpa": {
-            "default": "",
-            "title": "Gpa",
-            "type": "string"
-          },
-          "location": {
-            "default": "",
-            "title": "Location",
-            "type": "string"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          },
-          "transcript": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Transcript",
-            "type": "array"
-          },
-          "university_name": {
-            "default": "",
-            "title": "University Name",
-            "type": "string"
-          }
-        },
-        "title": "PublicEducation",
-        "type": "object"
-      },
       "PublicPersonalInfo": {
         "properties": {
           "email": {
@@ -5112,25 +4388,8 @@
         "type": "object"
       },
       "PublicPortfolioContent": {
-        "description": "Sanitized portfolio payload for public site consumption.",
+        "description": "Sanitized dynamic-section portfolio payload for public site consumption.",
         "properties": {
-          "awards": {
-            "items": {
-              "$ref": "#/components/schemas/PublicAward"
-            },
-            "title": "Awards",
-            "type": "array"
-          },
-          "career_summary": {
-            "$ref": "#/components/schemas/PublicCareerSummary"
-          },
-          "education": {
-            "items": {
-              "$ref": "#/components/schemas/PublicEducation"
-            },
-            "title": "Education",
-            "type": "array"
-          },
           "life_story": {
             "anyOf": [
               {
@@ -5145,205 +4404,18 @@
           "personal": {
             "$ref": "#/components/schemas/PublicPersonalInfo"
           },
-          "projects": {
+          "sections": {
             "items": {
-              "$ref": "#/components/schemas/PublicProject"
+              "$ref": "#/components/schemas/PortfolioSection"
             },
-            "title": "Projects",
-            "type": "array"
-          },
-          "publications": {
-            "items": {
-              "$ref": "#/components/schemas/PublicPublication"
-            },
-            "title": "Publications",
-            "type": "array"
-          },
-          "skills": {
-            "items": {
-              "$ref": "#/components/schemas/PublicSkillCategory"
-            },
-            "title": "Skills",
-            "type": "array"
-          },
-          "work_experience": {
-            "items": {
-              "$ref": "#/components/schemas/PublicWorkExperience"
-            },
-            "title": "Work Experience",
+            "title": "Sections",
             "type": "array"
           }
         },
         "required": [
-          "personal",
-          "career_summary"
+          "personal"
         ],
         "title": "PublicPortfolioContent",
-        "type": "object"
-      },
-      "PublicProject": {
-        "properties": {
-          "bullet_points": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Bullet Points",
-            "type": "array"
-          },
-          "date": {
-            "default": "",
-            "title": "Date",
-            "type": "string"
-          },
-          "link": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Link"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "title": "PublicProject",
-        "type": "object"
-      },
-      "PublicPublication": {
-        "properties": {
-          "link": {
-            "default": "",
-            "title": "Link",
-            "type": "string"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          },
-          "publisher": {
-            "default": "",
-            "title": "Publisher",
-            "type": "string"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          }
-        },
-        "title": "PublicPublication",
-        "type": "object"
-      },
-      "PublicSkillCategory": {
-        "properties": {
-          "category": {
-            "default": "",
-            "title": "Category",
-            "type": "string"
-          },
-          "skills": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Skills",
-            "type": "array"
-          }
-        },
-        "title": "PublicSkillCategory",
-        "type": "object"
-      },
-      "PublicWorkExperience": {
-        "properties": {
-          "company": {
-            "default": "",
-            "title": "Company",
-            "type": "string"
-          },
-          "current": {
-            "default": false,
-            "title": "Current",
-            "type": "boolean"
-          },
-          "end_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Date"
-          },
-          "job_title": {
-            "default": "",
-            "title": "Job Title",
-            "type": "string"
-          },
-          "location": {
-            "default": "",
-            "title": "Location",
-            "type": "string"
-          },
-          "responsibilities": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Responsibilities",
-            "type": "array"
-          },
-          "start_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Start Date"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          }
-        },
-        "title": "PublicWorkExperience",
-        "type": "object"
-      },
-      "Publication": {
-        "description": "Publication entry.",
-        "properties": {
-          "link": {
-            "default": "",
-            "title": "Link",
-            "type": "string"
-          },
-          "name": {
-            "default": "",
-            "title": "Name",
-            "type": "string"
-          },
-          "publisher": {
-            "default": "",
-            "title": "Publisher",
-            "type": "string"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          }
-        },
-        "title": "Publication",
         "type": "object"
       },
       "PydanticObjectId": {
@@ -5712,6 +4784,90 @@
         "title": "ResumeUpdate",
         "type": "object"
       },
+      "SectionEntry": {
+        "description": "Unified item for timeline and bullet-list sections.",
+        "properties": {
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bullets",
+            "type": "array"
+          },
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional end month in YYYY-MM format.",
+            "title": "End Date"
+          },
+          "location": {
+            "default": "",
+            "title": "Location",
+            "type": "string"
+          },
+          "meta": {
+            "default": "",
+            "title": "Meta",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "title": "Period",
+            "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional start month in YYYY-MM format.",
+            "title": "Start Date"
+          },
+          "subtitle": {
+            "default": "",
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "SectionEntry",
+        "type": "object"
+      },
       "SignatureResponse": {
         "description": "Response model for signature storage key and URL.",
         "properties": {
@@ -5739,51 +4895,6 @@
           }
         },
         "title": "SignatureResponse",
-        "type": "object"
-      },
-      "Skill": {
-        "description": "Skill category with a list of skills.",
-        "properties": {
-          "category": {
-            "default": "",
-            "title": "Category",
-            "type": "string"
-          },
-          "skills": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Skills",
-            "type": "array"
-          }
-        },
-        "title": "Skill",
-        "type": "object"
-      },
-      "SkillCategorySchema": {
-        "additionalProperties": false,
-        "description": "Schema for a category of skills.",
-        "properties": {
-          "category": {
-            "description": "Skill category name",
-            "title": "Category",
-            "type": "string"
-          },
-          "skills": {
-            "description": "List of skills in this category",
-            "items": {
-              "type": "string"
-            },
-            "title": "Skills",
-            "type": "array"
-          }
-        },
-        "required": [
-          "category",
-          "skills"
-        ],
-        "title": "SkillCategorySchema",
         "type": "object"
       },
       "SubdomainAvailabilityResponse": {
@@ -5919,15 +5030,30 @@
         "title": "SystemPreferencesUpdate",
         "type": "object"
       },
+      "TagGroup": {
+        "description": "Named group of tags or skills (e.g. Computer, Work Skills, Languages).",
+        "properties": {
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "TagGroup",
+        "type": "object"
+      },
       "TranscriptParseResponse": {
         "description": "Parsed academic transcript payload.",
         "properties": {
-          "education": {
-            "items": {
-              "$ref": "#/components/schemas/Education"
-            },
-            "title": "Education",
-            "type": "array"
+          "section": {
+            "$ref": "#/components/schemas/PortfolioSection"
           },
           "source_files": {
             "items": {
@@ -5938,7 +5064,7 @@
           }
         },
         "required": [
-          "education",
+          "section",
           "source_files"
         ],
         "title": "TranscriptParseResponse",
@@ -6331,113 +5457,6 @@
           }
         },
         "title": "WorkEligibility",
-        "type": "object"
-      },
-      "WorkExperience": {
-        "description": "Work experience entry.",
-        "properties": {
-          "company": {
-            "default": "",
-            "title": "Company",
-            "type": "string"
-          },
-          "current": {
-            "default": false,
-            "title": "Current",
-            "type": "boolean"
-          },
-          "end_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Employment end month in YYYY-MM format.",
-            "title": "End Date"
-          },
-          "job_title": {
-            "default": "",
-            "title": "Job Title",
-            "type": "string"
-          },
-          "location": {
-            "default": "",
-            "title": "Location",
-            "type": "string"
-          },
-          "responsibilities": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Responsibilities",
-            "type": "array"
-          },
-          "start_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Employment start month in YYYY-MM format.",
-            "title": "Start Date"
-          },
-          "time": {
-            "default": "",
-            "title": "Time",
-            "type": "string"
-          }
-        },
-        "title": "WorkExperience",
-        "type": "object"
-      },
-      "WorkExperienceSchema": {
-        "additionalProperties": false,
-        "description": "Schema for work experience section of a resume.",
-        "properties": {
-          "company": {
-            "description": "Company/organization name",
-            "title": "Company",
-            "type": "string"
-          },
-          "job_title": {
-            "description": "Job title/position",
-            "title": "Job Title",
-            "type": "string"
-          },
-          "location": {
-            "description": "Location of the job",
-            "title": "Location",
-            "type": "string"
-          },
-          "responsibilities": {
-            "description": "Key responsibilities, achievements, or contributions",
-            "items": {
-              "type": "string"
-            },
-            "title": "Responsibilities",
-            "type": "array"
-          },
-          "time": {
-            "description": "Time period worked in this position",
-            "title": "Time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_title",
-          "company",
-          "location",
-          "time",
-          "responsibilities"
-        ],
-        "title": "WorkExperienceSchema",
         "type": "object"
       }
     },
@@ -9472,7 +8491,7 @@
     },
     "/api/v1/portfolios/parse-document": {
       "post": {
-        "description": "Parse an uploaded PDF or DOCX document into an unsaved Portfolio payload.",
+        "description": "Parse an uploaded PDF or DOCX document into an unsaved dynamic Portfolio payload.",
         "operationId": "parse_portfolio_document_api_v1_portfolios_parse_document_post",
         "requestBody": {
           "content": {
@@ -9519,7 +8538,7 @@
     },
     "/api/v1/portfolios/parse-documents": {
       "post": {
-        "description": "Parse and merge multiple PDF or DOCX documents into an unsaved Portfolio payload.",
+        "description": "Parse and merge multiple PDF or DOCX documents into an unsaved dynamic Portfolio payload.",
         "operationId": "parse_portfolio_documents_api_v1_portfolios_parse_documents_post",
         "requestBody": {
           "content": {
@@ -9566,7 +8585,7 @@
     },
     "/api/v1/portfolios/parse-transcript": {
       "post": {
-        "description": "Parse one or more academic transcript files into structured Education entries.",
+        "description": "Parse one or more academic transcript files into a timeline Education section.",
         "operationId": "parse_transcript_documents_api_v1_portfolios_parse_transcript_post",
         "requestBody": {
           "content": {
@@ -9702,7 +8721,7 @@
         ]
       },
       "patch": {
-        "description": "Partially update a portfolio (only specified fields).",
+        "description": "Partially update a portfolio.",
         "operationId": "patch_portfolio_api_v1_portfolios__portfolio_id__patch",
         "parameters": [
           {
@@ -9818,9 +8837,10 @@
         ]
       }
     },
-    "/api/v1/portfolios/{portfolio_id}/awards": {
-      "patch": {
-        "operationId": "patch_awards_api_v1_portfolios__portfolio_id__awards_patch",
+    "/api/v1/portfolios/{portfolio_id}/sections": {
+      "put": {
+        "description": "Replace and reorder the sections list on a portfolio.",
+        "operationId": "replace_portfolio_sections_api_v1_portfolios__portfolio_id__sections_put",
         "parameters": [
           {
             "description": "Portfolio ID",
@@ -9839,9 +8859,9 @@
             "application/json": {
               "schema": {
                 "items": {
-                  "$ref": "#/components/schemas/Award"
+                  "$ref": "#/components/schemas/PortfolioSection"
                 },
-                "title": "Awards",
+                "title": "Sections",
                 "type": "array"
               }
             }
@@ -9875,442 +8895,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Patch Awards",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/career-summary": {
-      "patch": {
-        "operationId": "patch_career_summary_api_v1_portfolios__portfolio_id__career_summary_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CareerSummary"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Career Summary",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/certifications": {
-      "patch": {
-        "operationId": "patch_certifications_api_v1_portfolios__portfolio_id__certifications_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {},
-                "title": "Certifications",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Certifications",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/education": {
-      "patch": {
-        "operationId": "patch_education_api_v1_portfolios__portfolio_id__education_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/Education"
-                },
-                "title": "Education",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Education",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/projects": {
-      "patch": {
-        "operationId": "patch_projects_api_v1_portfolios__portfolio_id__projects_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/Project"
-                },
-                "title": "Projects",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Projects",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/publications": {
-      "patch": {
-        "operationId": "patch_publications_api_v1_portfolios__portfolio_id__publications_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/Publication"
-                },
-                "title": "Publications",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Publications",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/skills": {
-      "patch": {
-        "operationId": "patch_skills_api_v1_portfolios__portfolio_id__skills_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/Skill"
-                },
-                "title": "Skills",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Skills",
-        "tags": [
-          "portfolios"
-        ]
-      }
-    },
-    "/api/v1/portfolios/{portfolio_id}/work-experience": {
-      "patch": {
-        "operationId": "patch_work_experience_api_v1_portfolios__portfolio_id__work_experience_patch",
-        "parameters": [
-          {
-            "description": "Portfolio ID",
-            "in": "path",
-            "name": "portfolio_id",
-            "required": true,
-            "schema": {
-              "description": "Portfolio ID",
-              "title": "Portfolio Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "items": {
-                  "$ref": "#/components/schemas/WorkExperience"
-                },
-                "title": "Work Experience",
-                "type": "array"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Patch Work Experience",
+        "summary": "Replace Portfolio Sections",
         "tags": [
           "portfolios"
         ]

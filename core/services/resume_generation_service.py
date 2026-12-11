@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel
 
 from config.logging_config import get_logger
 from core.models.portfolio import Portfolio
@@ -21,18 +20,6 @@ from core.utils.json_helper import convert_to_serializable
 
 logger = get_logger(__name__)
 
-_PORTFOLIO_SECTIONS = (
-    "career_summary",
-    "skills",
-    "work_experience",
-    "education",
-    "projects",
-    "awards",
-    "publications",
-    "certifications",
-    "custom_sections",
-)
-
 
 class ClearanceRequiredException(Exception):
     """Raised when a job requires security clearance and user clearance checking is enabled."""
@@ -46,14 +33,6 @@ class ClearanceRequiredException(Exception):
     ):
         self.message = message
         super().__init__(self.message)
-
-
-def _dump_section(value: Any) -> Any:
-    if isinstance(value, BaseModel):
-        return value.model_dump()
-    if isinstance(value, list) and value and isinstance(value[0], BaseModel):
-        return [item.model_dump() for item in value]
-    return value
 
 
 class ResumeGenerationService:
@@ -129,23 +108,11 @@ class ResumeGenerationService:
         if not portfolio:
             return result
 
-        for field in _PORTFOLIO_SECTIONS:
-            data = getattr(portfolio, field, None)
-            if data:
-                result[field] = _dump_section(data)
-
-        if (
-            portfolio.custom_sections
-            and portfolio.custom_sections.enabled
-            and "custom_sections" not in result
-        ):
-            enabled_data = {
-                name: _dump_section(getattr(portfolio, name))
-                for name in portfolio.custom_sections.enabled
-                if getattr(portfolio, name, None)
-            }
-            if enabled_data:
-                result["custom_sections"] = enabled_data
+        result["sections"] = [
+            section.model_dump(mode="json")
+            for section in portfolio.sections
+            if section.enabled
+        ]
         return result
 
     async def generate_latex(self, resume: Resume, profile: Profile) -> str:

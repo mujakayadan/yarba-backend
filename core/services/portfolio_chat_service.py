@@ -274,37 +274,16 @@ class PortfolioChatService:
         portfolio: Portfolio,
         life_story: str | None,
     ) -> str:
-        sections: dict[str, Any] = {}
-
-        if portfolio.career_summary:
-            sections["career_summary"] = portfolio.career_summary.model_dump()
-        if portfolio.work_experience:
-            sections["work_experience"] = [
-                exp.model_dump() for exp in portfolio.work_experience
+        payload: dict[str, Any] = {
+            "sections": [
+                section.model_dump(mode="json")
+                for section in portfolio.sections
+                if section.enabled
             ]
-        if portfolio.education:
-            sections["education"] = [edu.model_dump() for edu in portfolio.education]
-        if portfolio.skills:
-            sections["skills"] = [skill.model_dump() for skill in portfolio.skills]
-        if portfolio.projects:
-            sections["projects"] = [
-                {**proj.model_dump(), "link": str(proj.link) if proj.link else None}
-                for proj in portfolio.projects
-            ]
-        if portfolio.awards:
-            sections["awards"] = [award.model_dump() for award in portfolio.awards]
-        if portfolio.publications:
-            sections["publications"] = [
-                pub.model_dump() for pub in portfolio.publications
-            ]
-        if portfolio.certifications:
-            sections["certifications"] = portfolio.certifications
-        if portfolio.custom_sections:
-            sections["custom_sections"] = portfolio.custom_sections.model_dump()
+        }
         if life_story:
-            sections["life_story"] = life_story
-
-        return json.dumps(sections, indent=2, default=str)
+            payload["life_story"] = life_story
+        return json.dumps(payload, indent=2, default=str)
 
     @staticmethod
     def _to_visitor_metadata(

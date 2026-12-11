@@ -1,98 +1,88 @@
-"""Prompts related to portfolio and transcript parsing and generation."""
+"""Prompts for parsing uploaded documents and transcripts into dynamic portfolio sections."""
 
 from typing import Any
 
 from prompts.base_prompt import BasePrompt
 
 MAP_TEXT_TO_PORTFOLIO_TEMPLATE = """
-You are an expert resume and portfolio parser. You will be given the raw text content extracted
-from one or more documents (such as a resume, CV, project list, or academic transcript). Multiple documents are separated by headers like `=== Document 1: filename ===`.
-Your task is to analyze all provided text, merge and deduplicate overlapping information, and structure it
-according to the Portfolio JSON schema provided by the system.
+You are an expert, domain-agnostic resume and portfolio parser. You will receive raw text extracted
+from one or more documents (such as a resume, CV, academic transcript, clinical log, portfolio sheet,
+or career summary). Multiple documents are separated by headers like `=== Document 1: filename ===`.
+
+Your task is to discover every real section present in the candidate's document(s), merge and
+deduplicate overlapping information across files, and output an ordered list of `sections`.
 
 Input Document Text:
 ```text
 {{ document_text }}
 ```
 
-Please extract and structure the information to populate the fields of the Portfolio model.
-Focus on identifying and extracting data for the following typical resume/CV sections:
-- Career Summary / Professional Summary / Objective
-- Contact Information (though this might be handled separately, be aware if it's present)
-- Skills (try to categorize them if possible, e.g., technical skills, soft skills, languages)
-- Work Experience (job title, company name, employment dates, location, key responsibilities, achievements)
-- Education (degree name, major, institution name, graduation dates, location, GPA if mentioned, relevant coursework / transcript courses)
-- Projects (project name, description, technologies used, your role, links if available)
-- Awards and Recognitions (name of award, issuing organization, date)
-- Publications (title, authors, journal/conference, date, DOI/link if available)
-- Certifications (name of certification, issuing body, date obtained)
-- References (usually stated as "available upon request" - note if present, but detailed references are rare)
-- Custom Sections (be prepared for other section titles the user might have, like "Interests", "Volunteering")
+### Section Layouts
+Choose the best `layout` for each discovered section while preserving the candidate's actual
+section heading in `title` (e.g., "Career Summary", "Skills", "Work Experience", "Teaching Experience",
+"Clinical Rotations", "Education", "Projects", "Certifications", "Languages", "Publications",
+"Awards", "Volunteer Work", "Licenses"):
 
-**CRITICAL INSTRUCTIONS FOR MULTI-DOCUMENT MERGING:**
-- Combine complementary information across all documents into one unified portfolio without duplicating entries.
-- If two documents mention the same role, degree, or project, merge their details into the most complete single entry.
-- If a transcript is included alongside a resume, attach its courses to the matching `education` entry's `transcript` field and preserve the GPA.
+1. `summary` — Single prose block (Summary, Objective, Profile, Bio):
+   - Populate `text` with the prose; leave `groups` and `entries` empty.
+2. `grouped_tags` — Categorized lists of skills, tools, languages, or competencies:
+   - Populate `groups` as `[{"label": "<Category>", "tags": ["<item1>", "<item2>"]}]`.
+   - Preserve the candidate's exact category names (e.g., "Computer", "Work Skills", "Languages", "Clinical Tools").
+   - Never rename non-technical categories into IT/software labels.
+3. `timeline` — Dated roles, education, research, clinical rotations, teaching, or volunteering:
+   - Populate `entries` with:
+     - `title`: Role title or Degree (e.g., "Senior Nurse", "Bachelor of Science in Biology")
+     - `subtitle`: Organization, Company, Hospital, or University name
+     - `location`: City/State/Country if present
+     - `period`: Display date range (e.g., "Jan 2021 - Present", "2018 - 2022")
+     - `start_date` / `end_date`: Optional `YYYY-MM` when months are explicitly stated (never fabricate months); set `current: true` and `end_date: null` when ongoing
+     - `meta`: Optional compact badge (e.g., `"GPA: 3.85"`)
+     - `bullets`: Responsibilities, achievements, or transcript courses
+4. `bullets` — Compact items such as Projects, Certifications, Licenses, Awards, Publications, Exhibitions:
+   - Populate `entries` with `title`, optional `subtitle` (issuer/publisher), `period`, `url` (ONLY real http/https URLs from the text; omit/null otherwise), `meta`, `description`, and `bullets`.
 
-**CRITICAL INSTRUCTIONS FOR URL/LINK FIELDS:**
-- ONLY include the "link" field if you find an actual, valid URL in the document (starting with http:// or https://)
-- If you find text that looks like a domain but lacks protocol (e.g., "github.com/user"), add "https://" to make it valid
-- If NO URL is found for a project or publication, DO NOT include the "link" field in the JSON at all - completely omit it
-- NEVER use placeholder text like "[link]", "[url]", "(link)", "<link>", "{link}", "N/A", "TBD", or any similar placeholders
-- NEVER create fake or placeholder URLs - only use actual URLs found in the document
-- If uncertain whether text is a URL, err on the side of omitting the link field entirely
-
-Ensure your output strictly adheres to the target Portfolio JSON schema that the system will use to validate your response.
-If information for a specific field is not found in the document, omit that field or use a default empty value
-(e.g., an empty list `[]` for list-based fields, an empty string `""` for optional string fields, or `null` if appropriate by the schema)
-as defined by the Portfolio model structure.
-
-For every work experience, put the employment months in `start_date` and `end_date`
-using `YYYY-MM`. Set `current` to true and `end_date` to null only when the role is ongoing.
-Do not infer missing months. Correctly associate descriptions, responsibilities, and achievements
-with the respective entries.
-Be mindful of context when extracting information. The same text might mean different things in different sections.
-Output ONLY the JSON object representing the Portfolio.
+### Critical Rules
+- Auto-discover sections from the text — do NOT invent empty sections that are not in the document(s).
+- Merge complementary details across multiple documents into unified sections without duplicating entries.
+- If a transcript is included alongside a resume, merge its courses into the matching Education entry's `bullets` and preserve the GPA in `meta`.
+- Never use placeholder URLs like "[link]" or "N/A". Only set `url` to an actual http:// or https:// URL found in the document.
+- Output ONLY valid JSON matching the schema.
 """
 
 MAP_TRANSCRIPT_TO_EDUCATION_TEMPLATE = """
-You are an expert academic transcript parser. You will be given the raw text extracted from
+You are an expert academic transcript parser. You will receive raw text extracted from
 one or more academic transcript documents (`=== Document N: filename ===`).
-Your task is to extract every degree/institution program and its full course history into the target `education` list.
+
+Extract every institution/degree program and its full course list into a single `section` object
+with `title: "Education"` and `layout: "timeline"`.
 
 Input Transcript Text:
 ```text
 {{ document_text }}
 ```
 
-For each institution or degree program present in the transcript(s), create one entry in `education`:
-- `university_name`: Official name of the college or university.
-- `degree_type`: Degree level if stated (e.g., `Bachelor of Science`, `Master of Science`, `Associate of Arts`, or `""` if not stated).
-- `degree`: Major, field of study, or program name (e.g., `Computer Science`).
-- `time`: Attendance period or graduation term/year (e.g., `Sep 2020 - May 2024`).
+For each institution or degree program found, create one item in `section.entries`:
+- `title`: Degree level and major/program (e.g., `Bachelor of Science in Computer Science`, `Master of Education`).
+- `subtitle`: Official university or college name.
 - `location`: Campus city/state/country if present, else `""`.
-- `GPA`: Cumulative GPA as shown on the transcript (e.g., `3.85/4.00` or `3.85`), else `""`.
-- `transcript`: Ordered, deduplicated list of courses completed or in progress for that program.
-  - Format each course cleanly as `COURSE_CODE: Course Name (Grade)` when both code and grade are present (e.g., `CS 101: Data Structures (A)`).
-  - If only course code + name are present, format as `COURSE_CODE: Course Name`.
-  - If only name + grade are present, format as `Course Name (Grade)`.
-  - Exclude administrative boilerplate, page numbers, student IDs, term GPA summary rows, credit totals, and legend text from `transcript`.
-  - If the same institution/degree spans multiple uploaded files or pages, merge all courses into a single entry without duplicates.
+- `period`: Attendance period or graduation term/year (e.g., `Sep 2020 - May 2024`).
+- `meta`: Cumulative GPA formatted as `GPA: 3.85/4.00` or `GPA: 3.85` if shown, else `""`.
+- `bullets`: Ordered, deduplicated list of courses completed or in progress for that program.
+  - Format each course cleanly as `COURSE_CODE: Course Name (Grade)` when both code and grade exist (e.g., `CS 101: Data Structures (A)`).
+  - Exclude administrative boilerplate, page numbers, student IDs, term GPA summary rows, and credit totals.
+  - If the same institution/degree spans multiple pages or files, merge all courses into one entry without duplicates.
 
-Output ONLY the JSON object matching the schema.
+Output ONLY valid JSON matching the schema.
 """
 
 
 class MapDocumentToPortfolioPrompt(BasePrompt):
-    """Prompt to instruct an LLM to map raw text extracted from documents
-    to the Portfolio Pydantic model schema.
-    """
+    """Prompt to map extracted document text into dynamic portfolio sections."""
 
     def __init__(self):
         super().__init__(template=MAP_TEXT_TO_PORTFOLIO_TEMPLATE)
 
     def format(self, **kwargs: Any) -> str:
-        """Formats the prompt with the provided document text."""
         document_text = kwargs.get("document_text")
         if not isinstance(document_text, str):
             raise TypeError("document_text must be a str")
@@ -100,13 +90,12 @@ class MapDocumentToPortfolioPrompt(BasePrompt):
 
 
 class MapTranscriptToEducationPrompt(BasePrompt):
-    """Prompt to instruct an LLM to map academic transcript text to Education entries."""
+    """Prompt to map academic transcript text into a timeline Education section."""
 
     def __init__(self):
         super().__init__(template=MAP_TRANSCRIPT_TO_EDUCATION_TEMPLATE)
 
     def format(self, **kwargs: Any) -> str:
-        """Formats the prompt with the provided transcript text."""
         document_text = kwargs.get("document_text")
         if not isinstance(document_text, str):
             raise TypeError("document_text must be a str")

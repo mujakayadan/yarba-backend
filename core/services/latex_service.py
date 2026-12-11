@@ -3,7 +3,7 @@
 import re
 
 from config.logging_config import get_logger
-from core.exceptions.base import InternalServerException, NotFoundException
+from core.exceptions.base import InternalServerException
 from core.latex.renderer import (
     compile_tex,
     list_cover_letter_templates,
@@ -53,27 +53,6 @@ class LatexService:
     ) -> str:
         """Render LaTeX for a resume."""
         try:
-            if not getattr(profile, "user_id", None):
-                raise InternalServerException(
-                    "Profile lacks user_id for portfolio lookup."
-                )
-
-            portfolio_summary: dict | None = None
-            try:
-                portfolio = await self.portfolio_service.get_portfolio_by_user_id(
-                    profile.user_id
-                )
-                if portfolio and portfolio.career_summary:
-                    portfolio_summary = portfolio.career_summary.model_dump()
-            except NotFoundException:
-                self.logger.warning(
-                    f"Portfolio not found for user {profile.user_id}; proceeding without career summary."
-                )
-            except Exception as e:
-                self.logger.error(
-                    f"Error fetching portfolio for user {profile.user_id}: {e}"
-                )
-
             if not resume.content or not isinstance(resume.content, dict):
                 raise InternalServerException(
                     "Resume content is invalid or missing for LaTeX generation."
@@ -91,7 +70,6 @@ class LatexService:
 
             return render_resume_tex(
                 resume_content=resume.content,
-                portfolio_career_summary=portfolio_summary,
                 template_id=final_template_id,
             )
         except InternalServerException:
