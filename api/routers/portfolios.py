@@ -59,6 +59,20 @@ class TranscriptParseResponse(BaseModel):
     source_files: list[str]
 
 
+class GenerateSkillsRequest(BaseModel):
+    """Optional payload for generating skill categories from portfolio sections."""
+
+    sections: list[PortfolioSection] | None = None
+    apply: bool = False
+
+
+class GenerateSkillsResponse(BaseModel):
+    """Generated skills section and optionally persisted portfolio."""
+
+    section: PortfolioSection
+    portfolio: Portfolio | None = None
+
+
 async def _get_owned_portfolio(
     portfolio_id: str, user_id: PydanticObjectId
 ) -> Portfolio:
@@ -349,3 +363,91 @@ async def parse_transcript_documents(
         ) from e
     finally:
         await _close_uploads(files)
+
+
+def _upsert_skills_section(
+    sections: list[PortfolioSection], generated: PortfolioSection
+) -> list[PortfolioSection]:
+    """Replace existing grouped_tags skills section in-place or append a new one."""
+    updated: list[PortfolioSection] = []
+    replaced = False
+    for section in sections:
+        if not replaced and section.layout == "grouped_tags":
+            updated.append(
+                section.model_copy(
+                    update={
+                        "title": section.title.strip() or generated.title,
+                        "groups": generated.groups,
+                        "enabled": True,
+                    }
+                )
+            )
+            replaced = True
+        else:
+            updated.append(section)
+    if not replaced:
+        updated.append(generated)
+    return normalize_sections(updated)
+
+
+@router.post(
+    "/generate-skills",
+    response_model=GenerateSkillsResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def generate_portfolio_skills(
+    current_user: CurrentActiveUser,
+    payload: GenerateSkillsRequest | None = None,
+    parser_service: DocumentParserService = Depends(get_document_parser_service),
+) -> GenerateSkillsResponse:
+    """Generate uncapped, domain-accurate skill categories from the user's portfolio."""
+    request = payload or GenerateSkillsRequest()
+    portfolio = await Portfolio.find_one(Portfolio.user_id == current_user.id)
+
+    source_sections = (
+        request.sections
+        if request.sections is not None
+        else (portfolio.sections if portfolio else None)
+    )
+    if source_sections is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio not found",
+        )
+
+    try:
+        generated_section = await parser_service.generate_skills_from_sections(
+            source_sections, user_id=str(current_user.id)
+        )
+    except ValueError as ve:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(ve),
+        ) from ve
+    except Exception as e:
+        logger.error(
+            "Unexpected error in generate_portfolio_skills for user %s: %s",
+            current_user.id,
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An unexpected error occurred generating skills: {str(e)}",
+        ) from e
+
+    if request.apply:
+        if not portfolio:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Portfolio not found",
+            )
+        portfolio.sections = _upsert_skills_section(
+            request.sections if request.sections is not None else portfolio.sections,
+            generated_section,
+        )
+        portfolio.updated_at = datetime.now(UTC)
+        await portfolio.save()
+        return GenerateSkillsResponse(section=generated_section, portfolio=portfolio)
+
+    return GenerateSkillsResponse(section=generated_section, portfolio=None)

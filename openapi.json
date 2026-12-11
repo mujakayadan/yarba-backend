@@ -1581,6 +1581,55 @@
         "title": "GenderIdentity",
         "type": "string"
       },
+      "GenerateSkillsRequest": {
+        "description": "Optional payload for generating skill categories from portfolio sections.",
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PortfolioSection"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          }
+        },
+        "title": "GenerateSkillsRequest",
+        "type": "object"
+      },
+      "GenerateSkillsResponse": {
+        "description": "Generated skills section and optionally persisted portfolio.",
+        "properties": {
+          "portfolio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Portfolio"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section": {
+            "$ref": "#/components/schemas/PortfolioSection"
+          }
+        },
+        "required": [
+          "section"
+        ],
+        "title": "GenerateSkillsResponse",
+        "type": "object"
+      },
       "GoogleOAuthRequest": {
         "description": "Google ID token presented by a first-party client.",
         "properties": {
@@ -8484,6 +8533,60 @@
           }
         ],
         "summary": "Get Portfolio By Profile",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/generate-skills": {
+      "post": {
+        "description": "Generate uncapped, domain-accurate skill categories from the user's portfolio.",
+        "operationId": "generate_portfolio_skills_api_v1_portfolios_generate_skills_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerateSkillsRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateSkillsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate Portfolio Skills",
         "tags": [
           "portfolios"
         ]
