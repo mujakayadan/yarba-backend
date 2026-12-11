@@ -2752,6 +2752,35 @@
         "title": "PaginatedResumeResponse",
         "type": "object"
       },
+      "ParsedPortfolioResponse": {
+        "description": "Parsed portfolio sections plus extracted contact/personal information.",
+        "properties": {
+          "personal_information": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Information"
+          },
+          "sections": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PortfolioSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "title": "ParsedPortfolioResponse",
+        "type": "object"
+      },
       "PasswordLoginRequest": {
         "description": "Native password login request.",
         "properties": {
@@ -8594,7 +8623,7 @@
     },
     "/api/v1/portfolios/parse-document": {
       "post": {
-        "description": "Parse an uploaded PDF or DOCX document into an unsaved dynamic Portfolio payload.",
+        "description": "Parse an uploaded PDF or DOCX document into dynamic sections and personal info.",
         "operationId": "parse_portfolio_document_api_v1_portfolios_parse_document_post",
         "requestBody": {
           "content": {
@@ -8611,7 +8640,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
+                  "$ref": "#/components/schemas/ParsedPortfolioResponse"
                 }
               }
             },
@@ -8641,7 +8670,7 @@
     },
     "/api/v1/portfolios/parse-documents": {
       "post": {
-        "description": "Parse and merge multiple PDF or DOCX documents into an unsaved dynamic Portfolio payload.",
+        "description": "Parse and merge multiple PDF or DOCX documents into dynamic sections and personal info.",
         "operationId": "parse_portfolio_documents_api_v1_portfolios_parse_documents_post",
         "requestBody": {
           "content": {
@@ -8658,7 +8687,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
+                  "$ref": "#/components/schemas/ParsedPortfolioResponse"
                 }
               }
             },

@@ -59,6 +59,13 @@ class TranscriptParseResponse(BaseModel):
     source_files: list[str]
 
 
+class ParsedPortfolioResponse(BaseModel):
+    """Parsed portfolio sections plus extracted contact/personal information."""
+
+    sections: list[PortfolioSection] = []
+    personal_information: dict[str, str] | None = None
+
+
 class GenerateSkillsRequest(BaseModel):
     """Optional payload for generating skill categories from portfolio sections."""
 
@@ -283,16 +290,28 @@ async def _parse_portfolio_uploads(
     user_id: PydanticObjectId,
     parse_coro: Any,
     label: str,
-) -> Portfolio:
-    """Validate uploaded portfolio documents and convert parsed data to a Portfolio."""
+) -> ParsedPortfolioResponse:
+    """Validate uploaded portfolio documents and return parsed sections and personal info."""
     try:
         parsed_data_dict = dict(await parse_coro or {})
         extracted_personal = parsed_data_dict.pop("personal_information", None)
-        if isinstance(extracted_personal, dict):
-            await _backfill_profile_personal_info(user_id, extracted_personal)
-        return Portfolio(
-            user_id=user_id,
-            **parsed_data_dict,
+        cleaned_personal = (
+            extracted_personal
+            if isinstance(extracted_personal, dict) and extracted_personal
+            else None
+        )
+        if cleaned_personal:
+            await _backfill_profile_personal_info(user_id, cleaned_personal)
+        raw_sections = parsed_data_dict.get("sections") or []
+        parsed_sections = normalize_sections(
+            [
+                s if isinstance(s, PortfolioSection) else PortfolioSection(**s)
+                for s in raw_sections
+            ]
+        )
+        return ParsedPortfolioResponse(
+            sections=parsed_sections,
+            personal_information=cleaned_personal,
         )
     except ValueError as ve:
         raise HTTPException(
@@ -316,7 +335,9 @@ async def _parse_portfolio_uploads(
 
 
 @router.post(
-    "/parse-document", response_model=Portfolio, status_code=status.HTTP_200_OK
+    "/parse-document",
+    response_model=ParsedPortfolioResponse,
+    status_code=status.HTTP_200_OK,
 )
 async def parse_portfolio_document(
     current_user: CurrentActiveUser,
@@ -324,8 +345,8 @@ async def parse_portfolio_document(
         ..., description="Portfolio document (PDF or DOCX) to upload and parse."
     ),
     parser_service: DocumentParserService = Depends(get_document_parser_service),
-) -> Portfolio:
-    """Parse an uploaded PDF or DOCX document into an unsaved dynamic Portfolio payload."""
+) -> ParsedPortfolioResponse:
+    """Parse an uploaded PDF or DOCX document into dynamic sections and personal info."""
     await _validate_document_uploads([file])
     return await _parse_portfolio_uploads(
         [file],
@@ -336,7 +357,9 @@ async def parse_portfolio_document(
 
 
 @router.post(
-    "/parse-documents", response_model=Portfolio, status_code=status.HTTP_200_OK
+    "/parse-documents",
+    response_model=ParsedPortfolioResponse,
+    status_code=status.HTTP_200_OK,
 )
 async def parse_portfolio_documents(
     current_user: CurrentActiveUser,
@@ -345,8 +368,8 @@ async def parse_portfolio_documents(
         description="One or more PDF or DOCX documents to merge and parse into dynamic portfolio sections.",
     ),
     parser_service: DocumentParserService = Depends(get_document_parser_service),
-) -> Portfolio:
-    """Parse and merge multiple PDF or DOCX documents into an unsaved dynamic Portfolio payload."""
+) -> ParsedPortfolioResponse:
+    """Parse and merge multiple PDF or DOCX documents into dynamic sections and personal info."""
     await _validate_document_uploads(files)
     return await _parse_portfolio_uploads(
         files,
