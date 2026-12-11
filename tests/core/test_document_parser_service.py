@@ -190,3 +190,75 @@ async def test_parse_transcript_files_returns_education_section() -> None:
         "MATH 241: Calculus III (A)",
         "CS 101: Intro CS (A)",
     ]
+
+
+@pytest.mark.asyncio
+async def test_generate_skills_from_sections_dedupes_and_stays_uncapped() -> None:
+    from api.routers.portfolios import _upsert_skills_section
+    from core.models.portfolio import PortfolioSection, SectionEntry
+    from core.schemas.portfolio_llm_schemas import (
+        SkillGroupsLLMSchema,
+        TagGroupLLMSchema,
+    )
+
+    sections = [
+        PortfolioSection(
+            id="work-experience",
+            title="Work Experience",
+            layout="timeline",
+            entries=[
+                SectionEntry(
+                    title="Operations Coordinator",
+                    subtitle="Aegean Trade Co.",
+                    bullets=[
+                        "Prepared structured reporting in MS Excel and MS PowerPoint.",
+                        "Coordinated foreign trade shipments and guest relations.",
+                    ],
+                )
+            ],
+        )
+    ]
+    llm_schema = SkillGroupsLLMSchema(
+        title="Skills",
+        groups=[
+            TagGroupLLMSchema(
+                label="Domain & Operations",
+                tags=["Foreign Trade", "Guest Relations", "Structured Reporting"],
+            ),
+            TagGroupLLMSchema(
+                label="Tools",
+                tags=["MS Excel", "ms excel", "MS PowerPoint", "  "],
+            ),
+        ],
+    )
+    mock_llm = MagicMock()
+    mock_llm.get_structured_completion = AsyncMock(return_value=(llm_schema, None))
+
+    service = DocumentParserService(mock_llm)
+    generated = await service.generate_skills_from_sections(
+        sections, user_id="user-123"
+    )
+
+    assert generated.layout == "grouped_tags"
+    assert generated.title == "Skills"
+    assert len(generated.groups) == 2
+    assert generated.groups[0].tags == [
+        "Foreign Trade",
+        "Guest Relations",
+        "Structured Reporting",
+    ]
+    assert generated.groups[1].tags == ["MS Excel", "MS PowerPoint"]
+
+    merged = _upsert_skills_section(sections, generated)
+    assert len(merged) == 2
+    assert merged[1].layout == "grouped_tags"
+    assert merged[1].groups[0].label == "Domain & Operations"
+
+
+@pytest.mark.asyncio
+async def test_generate_skills_from_sections_requires_content() -> None:
+    mock_llm = MagicMock()
+    service = DocumentParserService(mock_llm)
+
+    with pytest.raises(ValueError, match="Add portfolio content"):
+        await service.generate_skills_from_sections([], user_id="user-123")

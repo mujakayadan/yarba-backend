@@ -19,10 +19,12 @@ from core.models.portfolio import (
 from core.schemas.portfolio_llm_schemas import (
     PortfolioLLMSchema,
     PortfolioSectionLLMSchema,
+    SkillGroupsLLMSchema,
     TranscriptLLMSchema,
 )
 from core.services.llm_service import LLMService
 from prompts.portfolio_parser_prompts import (
+    GenerateSkillsFromPortfolioPrompt,
     MapDocumentToPortfolioPrompt,
     MapTranscriptToEducationPrompt,
 )
@@ -165,6 +167,7 @@ class DocumentParserService:
         self.llm_service = llm_service
         self.map_to_portfolio_prompt = MapDocumentToPortfolioPrompt()
         self.map_transcript_prompt = MapTranscriptToEducationPrompt()
+        self.generate_skills_prompt = GenerateSkillsFromPortfolioPrompt()
 
     async def _extract_text_from_file(
         self,
@@ -301,4 +304,115 @@ class DocumentParserService:
             )
             raise ValueError(
                 f"An unexpected error occurred during transcript processing: {str(e)}"
+            ) from e
+
+    @staticmethod
+    def _serialize_sections_for_skill_extraction(
+        sections: list[PortfolioSection],
+    ) -> str:
+        """Render portfolio sections into clean text for skill extraction."""
+        blocks: list[str] = []
+        for section in sections:
+            lines: list[str] = []
+            if section.layout == "summary" and section.text.strip():
+                lines.append(section.text.strip())
+            elif section.layout == "grouped_tags":
+                for group in section.groups:
+                    tags = [t.strip() for t in group.tags if t.strip()]
+                    if tags:
+                        prefix = (
+                            f"{group.label.strip()}: " if group.label.strip() else ""
+                        )
+                        lines.append(f"- {prefix}{', '.join(tags)}")
+            else:
+                for entry in section.entries:
+                    header_parts = [
+                        part.strip()
+                        for part in (
+                            entry.title,
+                            entry.subtitle,
+                            entry.location,
+                            entry.period,
+                            entry.meta,
+                        )
+                        if part and part.strip()
+                    ]
+                    if header_parts:
+                        lines.append(f"- {' | '.join(header_parts)}")
+                    if entry.description.strip():
+                        lines.append(f"  {entry.description.strip()}")
+                    for bullet in entry.bullets:
+                        if bullet.strip():
+                            lines.append(f"  * {bullet.strip()}")
+            if lines:
+                blocks.append(
+                    f"## {section.title} ({section.layout})\n" + "\n".join(lines)
+                )
+        return "\n\n".join(blocks)
+
+    async def generate_skills_from_sections(
+        self, sections: list[PortfolioSection], user_id: str
+    ) -> PortfolioSection:
+        """Generate comprehensive, uncapped skill categories from overall portfolio sections."""
+        portfolio_text = self._serialize_sections_for_skill_extraction(sections)
+        if not portfolio_text.strip():
+            raise ValueError(
+                "Add portfolio content (experience, education, projects, or summary) before generating skills."
+            )
+        try:
+            prompt_text = self.generate_skills_prompt.format(
+                portfolio_text=portfolio_text
+            )
+            llm_output_model, _ = await self.llm_service.get_structured_completion(
+                prompt=prompt_text,
+                schema_model=SkillGroupsLLMSchema,
+                user_id=user_id,
+                tags=[
+                    "portfolio_skill_generation",
+                    f"user_id:{user_id}",
+                ],
+                fallback_to_text=False,
+            )
+            if not isinstance(llm_output_model, SkillGroupsLLMSchema):
+                raise ValueError("LLM failed to produce valid skill categories.")
+
+            seen_tags: set[str] = set()
+            sanitized_groups: list[TagGroup] = []
+            for raw_group in llm_output_model.groups:
+                label = raw_group.label.strip() or "Skills"
+                unique_tags: list[str] = []
+                for raw_tag in raw_group.tags:
+                    cleaned = raw_tag.strip()
+                    if not cleaned:
+                        continue
+                    key = cleaned.casefold()
+                    if key in seen_tags:
+                        continue
+                    seen_tags.add(key)
+                    unique_tags.append(cleaned)
+                if unique_tags:
+                    sanitized_groups.append(TagGroup(label=label, tags=unique_tags))
+
+            if not sanitized_groups:
+                raise ValueError(
+                    "Could not extract any skills from the current portfolio content."
+                )
+
+            return PortfolioSection(
+                id="skills",
+                title=(llm_output_model.title or "").strip() or "Skills",
+                layout="grouped_tags",
+                order=0,
+                enabled=True,
+                groups=sanitized_groups,
+            )
+        except ValueError:
+            raise
+        except Exception as e:
+            logger.error(
+                f"Unexpected error during portfolio skill generation: {e}",
+                exc_info=True,
+            )
+            raise ValueError(
+                f"An unexpected error occurred during skill generation: {str(e)}"
             ) from e
