@@ -19,20 +19,32 @@ logger = get_logger(__name__)
 RESUME_TEMPLATES: dict[str, dict[str, str]] = {
     "classic": {
         "id": "classic",
-        "name": "Classic Resume",
-        "description": "A clean, professional resume template with traditional formatting",
+        "name": "Classic",
+        "description": "Timeless serif layout with centered header and traditional rules",
         "file": "resume/classic.tex.j2",
+    },
+    "editorial": {
+        "id": "editorial",
+        "name": "Editorial",
+        "description": "Warm archival serif typography with subtle terracotta rules and calm whitespace",
+        "file": "resume/editorial.tex.j2",
+    },
+    "minimal": {
+        "id": "minimal",
+        "name": "Minimal",
+        "description": "Calm Scandinavian sans-serif with hairline dividers and crisp hierarchy",
+        "file": "resume/minimal.tex.j2",
     },
     "modern": {
         "id": "modern",
-        "name": "Modern Resume",
-        "description": "A modern resume template with professional colors and enhanced design",
+        "name": "Modern",
+        "description": "Contemporary sans-serif with navy primary headings and emerald dates",
         "file": "resume/modern.tex.j2",
     },
     "academic": {
         "id": "academic",
         "name": "Academic CV",
-        "description": "Focused on academic achievements, publications and research",
+        "description": "Scholarly burgundy layout built for research, publications, and coursework",
         "file": "resume/academic.tex.j2",
     },
 }
@@ -40,14 +52,26 @@ RESUME_TEMPLATES: dict[str, dict[str, str]] = {
 COVER_LETTER_TEMPLATES: dict[str, dict[str, str]] = {
     "standard": {
         "id": "standard",
-        "name": "Standard Cover Letter",
-        "description": "A professional cover letter with traditional formatting",
+        "name": "Classic",
+        "description": "Traditional centered serif letter with generous margins",
         "file": "cover_letter/standard.tex.j2",
+    },
+    "editorial": {
+        "id": "editorial",
+        "name": "Editorial",
+        "description": "Warm serif letter with refined left-aligned header and terracotta rule",
+        "file": "cover_letter/editorial.tex.j2",
+    },
+    "minimal": {
+        "id": "minimal",
+        "name": "Minimal",
+        "description": "Calm modern sans-serif letter with clean hairline dividers",
+        "file": "cover_letter/minimal.tex.j2",
     },
     "modern": {
         "id": "modern",
-        "name": "Modern Cover Letter",
-        "description": "A sleek, modern cover letter design",
+        "name": "Modern",
+        "description": "Crisp contemporary sans-serif with deep navy header rule",
         "file": "cover_letter/modern.tex.j2",
     },
 }
@@ -262,9 +286,9 @@ def render_cover_letter_tex(
             "name": str(personal_info.get("name") or ""),
             "phone": str(personal_info.get("phone") or ""),
             "email": str(personal_info.get("email") or ""),
-            "linkedin": str(personal_info.get("linkedin") or "#"),
-            "github": str(personal_info.get("github") or "#"),
-            "website": str(personal_info.get("website") or "#"),
+            "linkedin": str(personal_info.get("linkedin") or ""),
+            "github": str(personal_info.get("github") or ""),
+            "website": str(personal_info.get("website") or ""),
             "address": str(personal_info.get("address") or ""),
         },
         "company_name": company_name,

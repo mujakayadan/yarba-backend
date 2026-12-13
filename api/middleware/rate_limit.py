@@ -32,9 +32,9 @@ ROUTE_SPECIFIC_LIMITS = {
     "/api/v1/public/portfolio/reports": (5, 3600),
     "/api/v1/public/portfolio/chat": (10, 60),
     "/api/v1/resumes/.*/pdf": (
-        3,
+        15,
         120,
-    ),  # PDF generation endpoints - lower limit, longer window
+    ),  # PDF generation endpoints - allows live template switching & previewing
     "/api/v1/resumes/": (30, 60),  # General resume endpoints
     "/api/v1/portfolio-websites/deployment-status": (
         60,

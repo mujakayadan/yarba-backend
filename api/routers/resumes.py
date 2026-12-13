@@ -269,6 +269,7 @@ async def get_resume_pdf(
     resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
     current_user: CurrentUser,
     timeout: int = Query(30, ge=5, le=60),
+    force: bool = Query(False, description="Force fresh PDF recompilation"),
     resume_service: ResumeService = Depends(get_resume_service),
     resume_generation_service: ResumeGenerationService = Depends(
         get_resume_generation_service
@@ -281,7 +282,7 @@ async def get_resume_pdf(
     )
     storage = get_storage_provider()
 
-    if resume.resume_pdf_key:
+    if resume.resume_pdf_key and not force:
         pdf_url = storage.get_url(resume.resume_pdf_key)
         if not pdf_url:
             raise HTTPException(

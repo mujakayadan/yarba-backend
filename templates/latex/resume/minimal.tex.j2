@@ -1,0 +1,108 @@
+<% from "resume/_sections.tex.j2" import render_personal_info, render_section with context %>
+\documentclass[letterpaper,10.5pt]{article}
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\usepackage{hyphenat}
+\usepackage{fontawesome5}
+\usepackage{seqsplit}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,textcomp}
+\usepackage{bookmark}
+\usepackage{xcolor}
+
+\renewcommand{\familydefault}{\sfdefault}
+
+\definecolor{inkcolor}{RGB}{24, 28, 36}
+\definecolor{slatecolor}{RGB}{71, 85, 105}
+\definecolor{mutedcolor}{RGB}{100, 116, 139}
+\definecolor{hairlinecolor}{RGB}{203, 213, 225}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\addtolength{\oddsidemargin}{-0.48in}
+\addtolength{\evensidemargin}{-0.48in}
+\addtolength{\textwidth}{0.96in}
+\addtolength{\topmargin}{-0.48in}
+\addtolength{\textheight}{0.96in}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+\setlength{\footskip}{4.08003pt}
+\color{inkcolor}
+
+\titleformat{\section}{
+  \vspace{2pt}\color{slatecolor}\normalsize\bfseries\MakeUppercase
+}{}{0em}{}[\color{hairlinecolor}\titlerule[0.5pt]\vspace{-4pt}]
+
+\pdfgentounicode=1
+
+\newcommand{\resumeItem}[1]{\item\small{{\color{inkcolor}#1 \vspace{-1pt}}}}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-1pt}\item
+    \begin{tabular*}{0.98\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{\color{inkcolor}#1} & {\small\color{mutedcolor}#2} \\
+      {\small\color{slatecolor}#3} & {\small\color{mutedcolor}#4} \\
+    \end{tabular*}\vspace{-6pt}
+}
+\newcommand{\resumeEducationHeading}[5]{
+  \vspace{-1pt}\item
+    \begin{tabular*}{0.98\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{\color{inkcolor}#1} & {\small\color{mutedcolor}#2} \\
+      {\small\color{slatecolor}#3} & {\small\color{mutedcolor}#4} \\
+    \end{tabular*}\vspace{1pt} \\
+    {\small\color{mutedcolor}#5} \\
+}
+\newcommand{\resumeProjectHeading}[2]{
+  \vspace{-1pt}\item
+    \begin{tabular*}{0.98\textwidth}{l@{\extracolsep{\fill}}r}
+      \small\textbf{\color{inkcolor}#1} & {\small\color{mutedcolor}#2} \\
+    \end{tabular*}\vspace{-6pt}
+}
+\newcommand{\resumeSkillHeading}[2]{
+  \itemsep -0.3em
+  \parsep 0em
+  \item{\textbf{\small\color{slatecolor}#1 }}{\small\color{inkcolor}#2}
+}
+\newcommand{\resumeAwardHeading}[2]{
+  \itemsep -0.3em
+  \parsep 0em
+  \small{\item{\textbf{\color{inkcolor}#1: }\color{mutedcolor}#2 }}
+}
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.08in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\leftskip}{-8pt}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-4pt}}
+
+\newcommand{\personalInformation}[2]{
+  \begin{flushleft}
+    {\LARGE\bfseries\color{inkcolor} #1} \\[4pt]
+    {\small\color{mutedcolor} #2} \\[6pt]
+    {\color{hairlinecolor}\rule{\textwidth}{0.6pt}}
+  \end{flushleft}
+  \vspace{-6pt}
+}
+\newcommand{\careerSummary}[1]{{\small\color{inkcolor}#1}}
+
+\begin{document}
+<< render_personal_info(personal_information, " \\hspace{8pt}$|$\\hspace{8pt} ") >>
+<% for section in sections %>
+<< render_section(section) >>
+<% endfor %>
+\end{document}
