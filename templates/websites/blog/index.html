@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-blog-theme="{{ blog.theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ blog.title }} — {{ personal_info.full_name if personal_info else site_info.title }}</title>
+    <meta name="description" content="{{ blog.tagline }}">
+    <link rel="icon" type="image/webp" href="../favicon.webp">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+</head>
+<body data-yarba-page-event="page_view">
+    <header class="blog-header">
+        <div class="wrap header-row">
+            <a class="brand" href="./">{{ blog.title }}</a>
+            <nav class="nav" aria-label="Blog navigation">
+                <a href="../" data-yarba-event="blog_cta_click" data-yarba-target="portfolio_home">Portfolio</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section class="intro">
+            <p class="kicker">Writing &amp; Notes</p>
+            <h1>{{ blog.title }}</h1>
+            {% if blog.tagline %}<p class="tagline">{{ blog.tagline }}</p>{% endif %}
+        </section>
+
+        <section class="post-list">
+            {% if blog.posts %}
+                {% for post in blog.posts %}
+                <article class="post-card">
+                    <div class="post-meta">
+                        <time>{{ post.published_at }}</time>
+                        {% if post.tags %}
+                        <span class="tags">{% for tag in post.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</span>
+                        {% endif %}
+                    </div>
+                    <h2><a href="{{ post.slug }}/" data-yarba-event="paper_view" data-yarba-target="{{ post.slug }}">{{ post.title }}</a></h2>
+                    {% if post.summary %}<p class="summary">{{ post.summary }}</p>{% endif %}
+                </article>
+                {% endfor %}
+            {% else %}
+                <p class="empty">No posts published yet.</p>
+            {% endif %}
+        </section>
+    </main>
+
+    <footer class="blog-footer">
+        <div class="wrap footer-row">
+            <span>{{ personal_info.full_name if personal_info else site_info.title }}</span>
+            <span>Hosted on Yarba</span>
+        </div>
+    </footer>
+
+    {% if analytics and analytics.enabled %}
+    <script>window.YARBA_ANALYTICS_CONFIG = {{ blog_analytics | tojson }};</script>
+    <script src="../analytics.js" defer></script>
+    {% endif %}
+    {% if chat and chat.enabled %}
+    <script>window.YARBA_CHAT_CONFIG = {{ chat | tojson }};</script>
+    <link rel="stylesheet" href="../chatbot.css">
+    <script src="../chatbot.js" defer></script>
+    {% endif %}
+</body>
+</html>

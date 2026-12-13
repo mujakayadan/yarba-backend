@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-blog-theme="{{ blog.theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ post.title }} — {{ blog.title }}</title>
+    <meta name="description" content="{{ post.summary or blog.tagline }}">
+    <link rel="icon" type="image/webp" href="../../favicon.webp">
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+</head>
+<body data-yarba-page-event="paper_view" data-yarba-target="{{ post.slug }}">
+    <header class="blog-header">
+        <div class="wrap header-row">
+            <a class="brand" href="../">{{ blog.title }}</a>
+            <nav class="nav" aria-label="Blog navigation">
+                <a href="../">All Posts</a>
+                <a href="../../" data-yarba-event="blog_cta_click" data-yarba-target="portfolio_home">Portfolio</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <article class="post-article">
+            <div class="post-meta">
+                <time>{{ post.published_at }}</time>
+                {% if post.tags %}
+                <span class="tags">{% for tag in post.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</span>
+                {% endif %}
+            </div>
+            <h1>{{ post.title }}</h1>
+            {% if post.summary %}<p class="lead">{{ post.summary }}</p>{% endif %}
+            <div class="post-body">
+                {% for paragraph in post.paragraphs %}
+                <p>{{ paragraph }}</p>
+                {% endfor %}
+            </div>
+        </article>
+    </main>
+
+    <footer class="blog-footer">
+        <div class="wrap footer-row">
+            <a href="../">← Back to {{ blog.title }}</a>
+            <span>Hosted on Yarba</span>
+        </div>
+    </footer>
+
+    {% if analytics and analytics.enabled %}
+    <script>window.YARBA_ANALYTICS_CONFIG = {{ blog_analytics | tojson }};</script>
+    <script src="../../analytics.js" defer></script>
+    {% endif %}
+    {% if chat and chat.enabled %}
+    <script>window.YARBA_CHAT_CONFIG = {{ chat | tojson }};</script>
+    <link rel="stylesheet" href="../../chatbot.css">
+    <script src="../../chatbot.js" defer></script>
+    {% endif %}
+</body>
+</html>
