@@ -3,7 +3,7 @@
 import os
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from beanie import Document, Indexed, Link, PydanticObjectId
 from pydantic import BaseModel, Field, HttpUrl
@@ -17,6 +17,26 @@ class ModerationStatus(StrEnum):
     ACTIVE = "active"
     UNDER_REVIEW = "under_review"
     SUSPENDED = "suspended"
+
+
+BlogTheme = Literal["editorial", "minimal-mono", "dark-technical", "classic-academic"]
+
+
+class BlogPost(BaseModel):
+    """Hosted blog post stored on WebsiteConfig."""
+
+    slug: str = Field(..., min_length=1, max_length=120)
+    title: str = Field(..., min_length=1, max_length=200)
+    summary: str = Field(default="", max_length=500)
+    content: str = Field(default="", max_length=50_000)
+    published_at: str = Field(
+        default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d"),
+        max_length=32,
+    )
+    tags: list[str] = Field(default_factory=list)
+    published: bool = Field(default=True)
+
+    model_config = NESTED_MODEL_CONFIG
 
 
 class WebsiteConfig(BaseModel):
@@ -63,6 +83,36 @@ class WebsiteConfig(BaseModel):
     chatbot_store_conversations: bool = Field(
         default=False,
         description="Whether visitor chat messages are stored for owner review",
+    )
+
+    # Analytics Configuration
+    analytics_enabled: bool = Field(
+        default=True,
+        description="Whether privacy-friendly visitor analytics are collected for this site",
+    )
+
+    # Hosted Blog Configuration
+    blog_enabled: bool = Field(
+        default=False,
+        description="Whether a hosted /blog section is generated alongside the portfolio",
+    )
+    blog_theme: BlogTheme = Field(
+        default="editorial",
+        description="Visual theme for the hosted blog (editorial, minimal-mono, dark-technical, classic-academic)",
+    )
+    blog_title: str | None = Field(
+        default=None,
+        max_length=120,
+        description="Optional custom title for the hosted blog",
+    )
+    blog_tagline: str | None = Field(
+        default=None,
+        max_length=240,
+        description="Optional short tagline shown on the hosted blog header",
+    )
+    blog_posts: list[BlogPost] = Field(
+        default_factory=list,
+        description="Blog posts rendered under /blog/<slug>/",
     )
 
     model_config = NESTED_MODEL_CONFIG

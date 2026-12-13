@@ -88,6 +88,16 @@ class WebsiteGeneratorService:
         if config.chatbot_enabled:
             files.update(self._copy_chatbot_assets())
 
+        if config.analytics_enabled:
+            files.update(self._copy_analytics_assets())
+            if isinstance(files.get("index.html"), str):
+                files["index.html"] = self._inject_analytics_snippet(
+                    files["index.html"], context["analytics"]
+                )
+
+        if config.blog_enabled:
+            files.update(self._generate_blog_files(context, config))
+
         self.logger.info(f"Generated {len(files)} files for portfolio website")
         return files
 
@@ -259,6 +269,8 @@ class WebsiteGeneratorService:
                 "meta_keywords": config.meta_keywords,
             },
             "chat": self._build_chat_context(config, personal_info, subdomain),
+            "analytics": self._build_analytics_context(config, subdomain, "portfolio"),
+            "blog_analytics": self._build_analytics_context(config, subdomain, "blog"),
             "site_info": {
                 "title": config.meta_title
                 or (
@@ -305,6 +317,98 @@ class WebsiteGeneratorService:
             "secondary_color": config.secondary_color,
             "store_conversations": config.chatbot_store_conversations,
         }
+
+    def _build_analytics_context(
+        self,
+        config: WebsiteConfig,
+        subdomain: str,
+        site: str,
+    ) -> dict[str, Any]:
+        """Build analytics beacon configuration for portfolio or hosted blog pages."""
+        api_base = self.settings.public_api_base_url
+        return {
+            "enabled": config.analytics_enabled,
+            "apiUrl": f"{api_base}/api/v1/public/portfolio/events",
+            "subdomain": subdomain.lower(),
+            "site": site,
+        }
+
+    def _copy_analytics_assets(self) -> dict[str, str]:
+        """Copy shared privacy-friendly analytics beacon script into the bundle."""
+        script_path = self.templates_dir / "shared" / "analytics.js"
+        if not script_path.exists():
+            return {}
+        return {"analytics.js": script_path.read_text(encoding="utf-8")}
+
+    @staticmethod
+    def _inject_analytics_snippet(html: str, analytics_cfg: dict[str, Any]) -> str:
+        """Auto-wire analytics.js into any generated portfolio theme index.html."""
+        if "YARBA_ANALYTICS_CONFIG" in html:
+            return html
+        snippet = (
+            f"<script>window.YARBA_ANALYTICS_CONFIG = {json.dumps(analytics_cfg)};</script>\n"
+            '<script src="analytics.js" defer></script>\n'
+        )
+        if "</body>" in html:
+            return html.replace("</body>", f"{snippet}</body>", 1)
+        return html + snippet
+
+    def _generate_blog_files(
+        self,
+        context: dict[str, Any],
+        config: WebsiteConfig,
+    ) -> dict[str, str]:
+        """Generate multi-theme hosted blog HTML & CSS under /blog/."""
+        blog_dir = self.templates_dir / "blog"
+        if not blog_dir.exists():
+            return {}
+
+        published_posts = [
+            {
+                "slug": post.slug.strip("/"),
+                "title": post.title,
+                "summary": post.summary,
+                "content": post.content,
+                "paragraphs": [
+                    p.strip() for p in post.content.split("\n\n") if p.strip()
+                ]
+                or ([post.content.strip()] if post.content.strip() else []),
+                "published_at": post.published_at,
+                "tags": post.tags,
+            }
+            for post in config.blog_posts
+            if post.published and post.slug.strip("/")
+        ]
+
+        owner_name = (
+            context.get("personal_info", {}).get("full_name")
+            if isinstance(context.get("personal_info"), dict)
+            else None
+        ) or context["site_info"]["title"]
+
+        blog_context = {
+            **context,
+            "blog": {
+                "theme": config.blog_theme,
+                "title": config.blog_title or f"{owner_name} — Notes",
+                "tagline": config.blog_tagline
+                or "Essays, research notes, and project write-ups.",
+                "posts": published_posts,
+            },
+        }
+
+        blog_files: dict[str, str] = {}
+        index_tpl = self.env.get_template("blog/index.html")
+        post_tpl = self.env.get_template("blog/post.html")
+        blog_files["blog/index.html"] = index_tpl.render(**blog_context)
+        blog_files["blog/style.css"] = (blog_dir / "style.css").read_text(
+            encoding="utf-8"
+        )
+        for post in published_posts:
+            blog_files[f"blog/{post['slug']}/index.html"] = post_tpl.render(
+                **{**blog_context, "post": post}
+            )
+        return blog_files
 
     def _copy_chatbot_assets(self) -> dict[str, str]:
         """Copy shared chatbot static assets into the deploy bundle."""

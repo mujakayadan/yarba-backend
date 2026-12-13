@@ -1,12 +1,23 @@
 """Public portfolio content API (site-token authenticated)."""
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+import json
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from pydantic import ValidationError
 
 from api.deps import (
+    CurrentActiveUser,
     get_portfolio_chat_service,
     get_public_portfolio_service,
 )
 from api.schemas.portfolio_chat import PortfolioChatRequest, PortfolioChatResponse
+from api.schemas.portfolio_events import (
+    MAX_BATCH_EVENTS,
+    PortfolioAnalyticsSummaryResponse,
+    PortfolioEventBatchInput,
+    PortfolioEventIngestResponse,
+    PortfolioEventInput,
+)
 from api.schemas.public_portfolio import PublicPortfolioContent
 from api.schemas.safety import AbuseReportRequest, AbuseReportResponse
 from core.exceptions.base import (
@@ -15,7 +26,9 @@ from core.exceptions.base import (
     NotFoundException,
     UnauthorizedException,
 )
+from core.models.portfolio_event import SiteKind
 from core.services.moderation_service import ModerationService
+from core.services.portfolio_analytics_service import PortfolioAnalyticsService
 from core.services.portfolio_chat_service import (
     ChatVisitorMetadata,
     PortfolioChatService,
@@ -23,12 +36,24 @@ from core.services.portfolio_chat_service import (
 from core.services.public_portfolio_service import PublicPortfolioService
 
 router = APIRouter(prefix="/public/portfolio", tags=["public-portfolio"])
+owner_analytics_router = APIRouter(prefix="/portfolio", tags=["portfolio-analytics"])
 
 PORTFOLIO_SITE_TOKEN_HEADER = "X-Portfolio-Site-Token"
 
 
 def get_moderation_service() -> ModerationService:
     return ModerationService()
+
+
+def get_portfolio_analytics_service() -> PortfolioAnalyticsService:
+    return PortfolioAnalyticsService()
+
+
+def _extract_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",", 1)[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 @router.post("/reports", response_model=AbuseReportResponse, status_code=202)
@@ -117,3 +142,86 @@ async def portfolio_chat(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/events",
+    response_model=PortfolioEventIngestResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Ingest public portfolio or blog activity events",
+    description=(
+        "Accepts a single event JSON object, `{events: [...]}`, or a JSON array of up to "
+        f"{MAX_BATCH_EVENTS} events. Supports `application/json` and `text/plain` bodies "
+        "for zero-preflight `navigator.sendBeacon` and `fetch(..., { keepalive: true })`."
+    ),
+)
+async def ingest_portfolio_events(
+    request: Request,
+    service: PortfolioAnalyticsService = Depends(get_portfolio_analytics_service),
+) -> PortfolioEventIngestResponse:
+    """Ingest anonymized visitor analytics events for a published portfolio or blog."""
+    raw_bytes = await request.body()
+    if not raw_bytes or len(raw_bytes) > 64 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Event payload must be non-empty and under 64 KB.",
+        )
+
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid JSON payload.",
+        ) from exc
+
+    try:
+        if isinstance(parsed, list):
+            if not parsed or len(parsed) > MAX_BATCH_EVENTS:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Batch must contain between 1 and {MAX_BATCH_EVENTS} events.",
+                )
+            items = [PortfolioEventInput.model_validate(item) for item in parsed]
+        elif isinstance(parsed, dict) and "events" in parsed:
+            batch = PortfolioEventBatchInput.model_validate(parsed)
+            items = batch.events
+        elif isinstance(parsed, dict):
+            items = [PortfolioEventInput.model_validate(parsed)]
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Payload must be an event object or batch of events.",
+            )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=exc.errors(),
+        ) from exc
+
+    try:
+        accepted = await service.ingest_events(
+            items, client_ip=_extract_client_ip(request)
+        )
+    except NotFoundException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+
+    return PortfolioEventIngestResponse(status="accepted", accepted=accepted)
+
+
+@owner_analytics_router.get(
+    "/analytics",
+    response_model=PortfolioAnalyticsSummaryResponse,
+    summary="Get owner portfolio & blog analytics summary",
+)
+async def get_owner_portfolio_analytics(
+    current_user: CurrentActiveUser,
+    days: int = Query(30, ge=1, le=365),
+    site: SiteKind | None = Query(default=None),
+    service: PortfolioAnalyticsService = Depends(get_portfolio_analytics_service),
+) -> PortfolioAnalyticsSummaryResponse:
+    """Return aggregated views, sessions, clicks, and recent activity for the signed-in owner."""
+    return await service.get_owner_summary(current_user.id, days=days, site=site)

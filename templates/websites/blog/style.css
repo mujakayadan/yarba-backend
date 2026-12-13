@@ -1,0 +1,97 @@
+/* Warm Editorial Paper (Default — matching blog.mujakayadan.com) */
+:root,
+[data-blog-theme="editorial"] {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --ink: #141413;
+  --muted: #5c5c58;
+  --hairline: #e5e3dc;
+  --accent: #b45309;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Minimalist Mono */
+[data-blog-theme="minimal-mono"] {
+  --bg: #ffffff;
+  --surface: #fafafa;
+  --ink: #111111;
+  --muted: #525252;
+  --hairline: #e5e5e5;
+  --accent: #111111;
+  --font-display: "JetBrains Mono", ui-monospace, monospace;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Dark Technical */
+[data-blog-theme="dark-technical"] {
+  --bg: #0f1115;
+  --surface: #161920;
+  --ink: #f3f4f6;
+  --muted: #9ca3af;
+  --hairline: rgba(255, 255, 255, 0.11);
+  --accent: #60a5fa;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Classic Academic */
+[data-blog-theme="classic-academic"] {
+  --bg: #fcfaf5;
+  --surface: #ffffff;
+  --ink: #1f2937;
+  --muted: #4b5563;
+  --hairline: #ded7c9;
+  --accent: #78181e;
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-body: "Newsreader", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.72;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 740px; margin: 0 auto; padding: 0 24px; }
+.blog-header {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--hairline);
+}
+.header-row { display: flex; align-items: center; justify-content: space-between; min-height: 58px; gap: 16px; }
+.brand { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; color: var(--ink); text-decoration: none; }
+.nav { display: flex; gap: 18px; }
+.nav a { font-size: 0.85rem; color: var(--muted); text-decoration: none; }
+.nav a:hover { color: var(--accent); }
+.intro { padding: 56px 0 36px; border-bottom: 1px solid var(--hairline); }
+.kicker { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+h1, h2 { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; }
+.intro h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.12; margin: 0 0 14px; }
+.tagline, .lead { color: var(--muted); font-size: 1.05rem; margin: 0; }
+.post-list { padding: 24px 0 48px; }
+.post-card { padding: 24px 0; border-bottom: 1px solid var(--hairline); }
+.post-card h2 { margin: 8px 0 8px; font-size: 1.4rem; }
+.post-card h2 a { color: var(--ink); text-decoration: none; }
+.post-card h2 a:hover { color: var(--accent); }
+.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { padding: 2px 8px; border-radius: 5px; border: 1px solid var(--hairline); font-size: 0.7rem; }
+.summary { color: var(--muted); margin: 0; }
+.post-article { padding: 48px 0 56px; }
+.post-article h1 { font-size: clamp(1.9rem, 4.5vw, 2.75rem); line-height: 1.15; margin: 14px 0 16px; }
+.post-body { margin-top: 28px; }
+.post-body p { margin: 0 0 1.25em; }
+.empty { color: var(--muted); padding: 32px 0; }
+.blog-footer { border-top: 1px solid var(--hairline); padding: 24px 0 40px; font-size: 0.82rem; color: var(--muted); }
+.footer-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.footer-row a { color: var(--ink); text-decoration: none; }
+.footer-row a:hover { color: var(--accent); }
