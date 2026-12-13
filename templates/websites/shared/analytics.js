@@ -3,14 +3,27 @@
   if (!cfg || !cfg.apiUrl || !cfg.subdomain) return;
 
   var SID_KEY = "yarba_sid";
+  function createRandomId() {
+    if (typeof crypto === "undefined") return undefined;
+    if (typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    if (typeof crypto.getRandomValues === "function") {
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("");
+    }
+    return undefined;
+  }
+
   function getSessionId() {
     try {
       var existing = sessionStorage.getItem(SID_KEY);
       if (existing) return existing;
-      var generated =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : "sid-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      var generated = createRandomId();
+      if (!generated) return undefined;
       sessionStorage.setItem(SID_KEY, generated);
       return generated;
     } catch (_e) {
