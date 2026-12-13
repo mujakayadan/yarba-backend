@@ -21,6 +21,7 @@ from core.models.legal import LegalAcceptance, LegalDocumentVersion
 from core.models.oauth_nonce import OAuthNonce
 from core.models.portfolio import Portfolio
 from core.models.portfolio_chat_conversation import PortfolioChatConversation
+from core.models.portfolio_event import PortfolioEvent
 from core.models.portfolio_site_token import PortfolioSiteToken
 from core.models.portfolio_website import PortfolioWebsite
 from core.models.profile import Profile
@@ -80,6 +81,7 @@ async def init_db() -> AsyncMongoClientType | None:
             AgentAccessToken,
             JobApplication,
             PortfolioWebsite,
+            PortfolioEvent,
             PortfolioChatConversation,
             InboundEmail,
             UnknownEmailSender,

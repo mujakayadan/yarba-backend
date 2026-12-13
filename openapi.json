@@ -1271,6 +1271,24 @@
         "title": "CoverLetterUpdate",
         "type": "object"
       },
+      "DailyViewMetric": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "views"
+        ],
+        "title": "DailyViewMetric",
+        "type": "object"
+      },
       "DeletionStatus": {
         "enum": [
           "pending",
@@ -3230,6 +3248,118 @@
         "title": "Portfolio",
         "type": "object"
       },
+      "PortfolioAnalyticsSummaryResponse": {
+        "description": "Authenticated owner analytics summary.",
+        "properties": {
+          "blog_cta_clicks": {
+            "default": 0,
+            "title": "Blog Cta Clicks",
+            "type": "integer"
+          },
+          "by_event": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Event",
+            "type": "object"
+          },
+          "by_site": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Site",
+            "type": "object"
+          },
+          "chat_opens": {
+            "default": 0,
+            "title": "Chat Opens",
+            "type": "integer"
+          },
+          "contact_submits": {
+            "default": 0,
+            "title": "Contact Submits",
+            "type": "integer"
+          },
+          "daily_views": {
+            "items": {
+              "$ref": "#/components/schemas/DailyViewMetric"
+            },
+            "title": "Daily Views",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "doi_clicks": {
+            "default": 0,
+            "title": "Doi Clicks",
+            "type": "integer"
+          },
+          "pdf_downloads": {
+            "default": 0,
+            "title": "Pdf Downloads",
+            "type": "integer"
+          },
+          "project_clicks": {
+            "default": 0,
+            "title": "Project Clicks",
+            "type": "integer"
+          },
+          "recent_activity": {
+            "items": {
+              "$ref": "#/components/schemas/RecentActivityItem"
+            },
+            "title": "Recent Activity",
+            "type": "array"
+          },
+          "repo_clicks": {
+            "default": 0,
+            "title": "Repo Clicks",
+            "type": "integer"
+          },
+          "subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subdomain"
+          },
+          "top_pages": {
+            "items": {
+              "$ref": "#/components/schemas/TopPageMetric"
+            },
+            "title": "Top Pages",
+            "type": "array"
+          },
+          "top_targets": {
+            "items": {
+              "$ref": "#/components/schemas/TopTargetMetric"
+            },
+            "title": "Top Targets",
+            "type": "array"
+          },
+          "total_views": {
+            "default": 0,
+            "title": "Total Views",
+            "type": "integer"
+          },
+          "unique_sessions": {
+            "default": 0,
+            "title": "Unique Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "PortfolioAnalyticsSummaryResponse",
+        "type": "object"
+      },
       "PortfolioChatConversationDetailResponse": {
         "properties": {
           "calendly_mentioned": {
@@ -3506,6 +3636,26 @@
           }
         },
         "title": "PortfolioCreate",
+        "type": "object"
+      },
+      "PortfolioEventIngestResponse": {
+        "description": "Fast 202 acknowledgement response.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "status": {
+            "const": "accepted",
+            "default": "accepted",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "PortfolioEventIngestResponse",
         "type": "object"
       },
       "PortfolioModerationRequest": {
@@ -4503,6 +4653,92 @@
         "pattern": "^[0-9a-f]{24}$",
         "type": "string"
       },
+      "RecentActivityItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event": {
+            "enum": [
+              "page_view",
+              "paper_view",
+              "pdf_download",
+              "doi_click",
+              "repo_click",
+              "project_click",
+              "blog_cta_click",
+              "chat_open",
+              "contact_submit"
+            ],
+            "title": "Event",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Metadata",
+            "type": "object"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "referrer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer"
+          },
+          "site": {
+            "enum": [
+              "portfolio",
+              "blog"
+            ],
+            "title": "Site",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "site",
+          "event",
+          "path",
+          "created_at"
+        ],
+        "title": "RecentActivityItem",
+        "type": "object"
+      },
       "RegisterRequest": {
         "description": "Register request schema.",
         "properties": {
@@ -5125,6 +5361,81 @@
           }
         },
         "title": "TagGroup",
+        "type": "object"
+      },
+      "TopPageMetric": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "site": {
+            "enum": [
+              "portfolio",
+              "blog"
+            ],
+            "title": "Site",
+            "type": "string"
+          },
+          "unique_sessions": {
+            "title": "Unique Sessions",
+            "type": "integer"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "site",
+          "views",
+          "unique_sessions"
+        ],
+        "title": "TopPageMetric",
+        "type": "object"
+      },
+      "TopTargetMetric": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "event": {
+            "enum": [
+              "page_view",
+              "paper_view",
+              "pdf_download",
+              "doi_click",
+              "repo_click",
+              "project_click",
+              "blog_cta_click",
+              "chat_open",
+              "contact_submit"
+            ],
+            "title": "Event",
+            "type": "string"
+          },
+          "site": {
+            "enum": [
+              "portfolio",
+              "blog"
+            ],
+            "title": "Site",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "event",
+          "site",
+          "count"
+        ],
+        "title": "TopTargetMetric",
         "type": "object"
       },
       "TranscriptParseResponse": {
@@ -8445,6 +8756,78 @@
         ]
       }
     },
+    "/api/v1/portfolio/analytics": {
+      "get": {
+        "description": "Return aggregated views, sessions, clicks, and recent activity for the signed-in owner.",
+        "operationId": "get_owner_portfolio_analytics_api_v1_portfolio_analytics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "portfolio",
+                    "blog"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioAnalyticsSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get owner portfolio & blog analytics summary",
+        "tags": [
+          "portfolio-analytics",
+          "portfolio-analytics"
+        ]
+      }
+    },
     "/api/v1/portfolios/": {
       "get": {
         "description": "Get the portfolio for the current user.",
@@ -10025,6 +10408,29 @@
           }
         },
         "summary": "Get public portfolio content",
+        "tags": [
+          "public-portfolio",
+          "public-portfolio"
+        ]
+      }
+    },
+    "/api/v1/public/portfolio/events": {
+      "post": {
+        "description": "Accepts a single event JSON object, `{events: [...]}`, or a JSON array of up to 25 events. Supports `application/json` and `text/plain` bodies for zero-preflight `navigator.sendBeacon` and `fetch(..., { keepalive: true })`.",
+        "operationId": "ingest_portfolio_events_api_v1_public_portfolio_events_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioEventIngestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ingest public portfolio or blog activity events",
         "tags": [
           "public-portfolio",
           "public-portfolio"
