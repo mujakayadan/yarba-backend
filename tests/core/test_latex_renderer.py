@@ -105,9 +105,9 @@ def test_resume_templates_are_distinct_and_escape_latex() -> None:
     resume = _sample_resume()
     rendered = {
         tid: render_resume_tex(resume, template_id=tid)
-        for tid in ("classic", "modern", "academic")
+        for tid in ("classic", "editorial", "minimal", "modern", "academic")
     }
-    assert len(set(rendered.values())) == 3
+    assert len(set(rendered.values())) == 5
     for tex in rendered.values():
         assert r"\$50K to \$10K" in tex
         assert r"Acme \& Co" in tex
@@ -131,7 +131,7 @@ def test_resume_templates_omit_empty_contact_fields() -> None:
         },
         "sections": [],
     }
-    for tid in ("classic", "modern", "academic"):
+    for tid in ("classic", "editorial", "minimal", "modern", "academic"):
         tex = render_resume_tex(resume, template_id=tid)
         assert "alex@example.com" in tex
         assert "+1 555-0199" in tex
@@ -142,6 +142,35 @@ def test_resume_templates_omit_empty_contact_fields() -> None:
         assert "{LinkedIn}" not in tex
         assert "{GitHub}" not in tex
         assert "{Website}" not in tex
+
+
+def test_all_cover_letter_templates_distinct_and_omit_empty_contacts() -> None:
+    rendered = {
+        tid: render_cover_letter_tex(
+            content="Excited to apply.",
+            personal_info={
+                "name": "Alex Rivera",
+                "email": "alex@example.com",
+                "phone": "",
+                "linkedin": "",
+                "github": "",
+                "website": "",
+                "address": "Austin, TX",
+            },
+            company_name="Acme",
+            job_title="Analyst",
+            template_id=tid,
+        )
+        for tid in ("standard", "editorial", "minimal", "modern")
+    }
+    assert len(set(rendered.values())) == 4
+    for tex in rendered.values():
+        assert "alex@example.com" in tex
+        assert "Austin, TX" in tex
+        assert r"\faLinkedin" not in tex
+        assert r"\faGithub" not in tex
+        assert r"\faGlobe" not in tex
+        assert r"\faMobile" not in tex
 
 
 def test_non_it_dynamic_sections_render_verbatim_in_order() -> None:

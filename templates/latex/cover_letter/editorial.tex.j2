@@ -1,0 +1,71 @@
+<% from "cover_letter/_header.tex.j2" import render_cover_letter_header with context %>
+\documentclass[11pt, letterpaper]{letter}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+<% if signature_path %>
+\usepackage[dvips,pdftex]{graphicx}
+<% else %>
+\usepackage{graphicx}
+<% endif %>
+\graphicspath{{.}}
+\usepackage{fontawesome5}
+\usepackage{lmodern}
+\pagenumbering{gobble}
+
+\definecolor{inkcolor}{RGB}{28, 25, 23}
+\definecolor{mutedcolor}{RGB}{99, 96, 89}
+\definecolor{accentcolor}{RGB}{154, 74, 24}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=accentcolor,
+    filecolor=accentcolor,
+    urlcolor=accentcolor,
+    citecolor=accentcolor,
+    pdfborder={0 0 0}
+}
+
+\geometry{top=0.85in, bottom=0.95in, left=1in, right=1in}
+\color{inkcolor}
+
+\newcommand{\personalInformation}[2]{
+    \begin{flushleft}
+        {\Huge\bfseries\color{inkcolor} #1} \\[5pt]
+        {\small\color{mutedcolor} #2} \\[6pt]
+        {\color{accentcolor}\rule{\textwidth}{0.8pt}}
+    \end{flushleft}
+}
+
+\setlength{\parskip}{0.95em}
+\setlength{\parindent}{0pt}
+\sloppy
+\newcommand{\justifying}{\leftskip=0pt \rightskip=0pt}
+
+\begin{document}
+\begin{letter}{\textbf{\color{inkcolor}<< company_name | latex >>} \\ \textit{\color{mutedcolor}<< job_title | latex >>}}
+
+<< render_cover_letter_header(personal_info, " \\hspace{6pt}$\\cdot$\\hspace{6pt} ") >>
+
+\vspace{0.25cm}
+\justifying
+
+<< content | latex >>
+
+\vspace{0.5cm}
+{\color{mutedcolor}<< closing | latex >>}
+
+<% if signature_path %>
+\vspace{0.3cm}
+\includegraphics[width=1in]{<< signature_path >>}
+<% else %>
+\vspace{0.45cm}
+<% endif %>
+
+\textbf{\color{inkcolor}<< personal_info.name | latex >>}
+
+{\small\color{mutedcolor}\today}
+\end{letter}
+\end{document}

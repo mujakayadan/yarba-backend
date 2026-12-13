@@ -1,0 +1,22 @@
+<% macro render_cover_letter_header(personal_info, sep=" $|$ ") %>
+<% set contact_items = [] %>
+<% if personal_info.phone and personal_info.phone.strip() %>
+<% set _ = contact_items.append('\\faMobile \\hspace{.5pt} \\href{tel:' ~ (personal_info.phone.strip() | latex) ~ '}{' ~ (personal_info.phone.strip() | latex) ~ '}') %>
+<% endif %>
+<% if personal_info.email and personal_info.email.strip() %>
+<% set _ = contact_items.append('\\faAt \\hspace{.5pt} \\href{mailto:' ~ (personal_info.email.strip() | latex) ~ '}{' ~ (personal_info.email.strip() | latex) ~ '}') %>
+<% endif %>
+<% if personal_info.linkedin and personal_info.linkedin.strip() %>
+<% set _ = contact_items.append('\\faLinkedin \\hspace{.5pt} \\href{' ~ (personal_info.linkedin.strip() | latex) ~ '}{LinkedIn}') %>
+<% endif %>
+<% if personal_info.github and personal_info.github.strip() %>
+<% set _ = contact_items.append('\\faGithub \\hspace{.5pt} \\href{' ~ (personal_info.github.strip() | latex) ~ '}{GitHub}') %>
+<% endif %>
+<% if personal_info.website and personal_info.website.strip() %>
+<% set _ = contact_items.append('\\faGlobe \\hspace{.5pt} \\href{' ~ (personal_info.website.strip() | latex) ~ '}{Website}') %>
+<% endif %>
+<% if personal_info.address and personal_info.address.strip() %>
+<% set _ = contact_items.append('\\faMapMarker \\hspace{.5pt} ' ~ (personal_info.address.strip() | latex)) %>
+<% endif %>
+\personalInformation{<< personal_info.name | latex >>}{<< contact_items | join(sep) >>}
+<% endmacro %>

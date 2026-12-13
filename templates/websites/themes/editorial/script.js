@@ -1,0 +1,1 @@
+/* Editorial theme relies on native CSS smooth scrolling and zero heavy animations. */

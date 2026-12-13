@@ -125,6 +125,7 @@ class ResumeService:
     ) -> Resume:
         resume = await self.get_resume_by_id(resume_id, user_id)
         updated_fields = False
+        invalidate_pdf = False
         for key, value in update_data.items():
             if key not in self.MUTABLE_RESUME_FIELDS:
                 self.logger.warning(
@@ -136,7 +137,11 @@ class ResumeService:
             if getattr(resume, key) != value:
                 setattr(resume, key, value)
                 updated_fields = True
+                if key in {"template_id", "content"}:
+                    invalidate_pdf = True
         if updated_fields:
+            if invalidate_pdf:
+                resume.resume_pdf_key = None
             resume.updated_at = datetime.now(UTC)
             await resume.save_changes()
         return resume

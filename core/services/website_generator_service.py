@@ -242,6 +242,9 @@ class WebsiteGeneratorService:
         return {
             "personal_info": personal_info,
             "sections": sections,
+            "portfolio_sections": [
+                s.model_dump() for s in (portfolio.sections or []) if s.enabled
+            ],
             "config": {
                 "theme": config.theme,
                 "primary_color": config.primary_color,

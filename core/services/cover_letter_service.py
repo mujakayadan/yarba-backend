@@ -102,9 +102,17 @@ class CoverLetterService:
         **kwargs: Any,
     ) -> CoverLetter:
         cover_letter = await self.get_cover_letter_by_id(cover_letter_id, user_id)
+        invalidate_pdf = False
         for key, value in kwargs.items():
             if key in self.MUTABLE_COVER_LETTER_FIELDS and hasattr(cover_letter, key):
+                if getattr(cover_letter, key) != value and key in {
+                    "template_id",
+                    "content",
+                }:
+                    invalidate_pdf = True
                 setattr(cover_letter, key, value)
+        if invalidate_pdf and "cover_letter_pdf_key" not in kwargs:
+            cover_letter.cover_letter_pdf_key = None
         cover_letter.updated_at = datetime.now(UTC)
         await cover_letter.save()
         return cover_letter
