@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ site_info.title }}</title>
+    <meta name="description" content="{{ site_info.description }}">
+    <meta name="keywords" content="{{ ', '.join(site_info.keywords) }}">
+    <link rel="icon" type="image/webp" href="favicon.webp">
+    <link rel="apple-touch-icon" type="image/webp" href="apple-touch-icon.webp">
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="wrap header-inner">
+            <a href="#top" class="wordmark">{{ personal_info.full_name if personal_info else site_info.title }}</a>
+            <nav class="nav-links" aria-label="Sections">
+                {% for sec in portfolio_sections %}
+                    {% if sec.layout != 'summary' %}
+                    <a href="#sec-{{ sec.id }}">{{ sec.title }}</a>
+                    {% endif %}
+                {% endfor %}
+            </nav>
+        </div>
+    </header>
+
+    <main id="top" class="wrap">
+        <section class="hero">
+            <p class="kicker">Portfolio</p>
+            <h1>{{ personal_info.full_name if personal_info else site_info.title }}</h1>
+            {% if sections.about and sections.about.career_summary %}
+            <p class="lead">{{ sections.about.career_summary }}</p>
+            {% endif %}
+            {% if personal_info %}
+            <div class="contact-strip">
+                {% if personal_info.email %}<a href="mailto:{{ personal_info.email }}">{{ personal_info.email }}</a>{% endif %}
+                {% if personal_info.phone %}<a href="tel:{{ personal_info.phone }}">{{ personal_info.phone }}</a>{% endif %}
+                {% if personal_info.linkedin %}<a href="{{ personal_info.linkedin }}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{% endif %}
+                {% if personal_info.github %}<a href="{{ personal_info.github }}" target="_blank" rel="noopener noreferrer">GitHub</a>{% endif %}
+                {% if personal_info.address %}<span>{{ personal_info.address }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </section>
+
+        {% for sec in portfolio_sections %}
+            {% if sec.layout == 'summary' and sec.text %}
+            <section id="sec-{{ sec.id }}" class="section">
+                <h2>{{ sec.title }}</h2>
+                <p class="prose">{{ sec.text }}</p>
+            </section>
+            {% elif sec.layout == 'grouped_tags' and sec.groups %}
+            <section id="sec-{{ sec.id }}" class="section">
+                <h2>{{ sec.title }}</h2>
+                <div class="tag-grid">
+                    {% for grp in sec.groups %}
+                    <div class="tag-card">
+                        {% if grp.label %}<h3>{{ grp.label }}</h3>{% endif %}
+                        <div class="tags">
+                            {% for tag in grp.tags %}<span class="tag">{{ tag }}</span>{% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% elif sec.entries %}
+            <section id="sec-{{ sec.id }}" class="section">
+                <h2>{{ sec.title }}</h2>
+                <div class="entries">
+                    {% for entry in sec.entries %}
+                    <article class="entry">
+                        <div class="entry-head">
+                            <div>
+                                <h3>
+                                    {% if entry.url %}<a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>{% else %}{{ entry.title }}{% endif %}
+                                </h3>
+                                {% if entry.subtitle or entry.location %}
+                                <p class="entry-sub">{{ entry.subtitle }}{% if entry.subtitle and entry.location %} · {% endif %}{{ entry.location }}</p>
+                                {% endif %}
+                            </div>
+                            {% if entry.period or entry.meta %}
+                            <span class="entry-meta">{{ entry.period }}{% if entry.period and entry.meta %} · {% endif %}{{ entry.meta }}</span>
+                            {% endif %}
+                        </div>
+                        {% if entry.description %}<p class="prose">{{ entry.description }}</p>{% endif %}
+                        {% if entry.bullets %}
+                        <ul class="bullets">
+                            {% for b in entry.bullets %}<li>{{ b }}</li>{% endfor %}
+                        </ul>
+                        {% endif %}
+                    </article>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+        {% endfor %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="wrap">
+            <span>{{ personal_info.full_name if personal_info else site_info.title }}</span>
+            <span>Built with Yarba</span>
+        </div>
+    </footer>
+
+    {% if chat and chat.enabled %}
+    <script>window.YARBA_CHAT_CONFIG = {{ chat | tojson }};</script>
+    <link rel="stylesheet" href="chatbot.css">
+    <script src="chatbot.js" defer></script>
+    {% endif %}
+    <script src="script.js" defer></script>
+</body>
+</html>
