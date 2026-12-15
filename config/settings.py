@@ -260,7 +260,7 @@ class LLMSettings(BaseSettings):
     gemini_api_key: str | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     default_model: str = "gpt-4.1"
     temperature: float = 0.1
-    max_tokens: int = 4000
+    max_tokens: int = 12000
     moderation_model: str = Field(
         default="omni-moderation-latest", validation_alias="MODERATION_MODEL"
     )
