@@ -16,6 +16,11 @@ from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
 from core.services.prompt_service import PromptService
+from core.services.resume_page_fit import (
+    PageFitResult,
+    build_length_guidance,
+    fit_resume_to_pages,
+)
 from core.utils.json_helper import convert_to_serializable
 
 logger = get_logger(__name__)
@@ -189,6 +194,7 @@ class ResumeGenerationService:
                     **base_variables,
                     "job_description": resume.job_description,
                     "portfolio_data": portfolio_data,
+                    "length_guidance": build_length_guidance(resume.target_pages),
                 },
             )
             if not resume_prompt_text:
@@ -241,3 +247,21 @@ class ResumeGenerationService:
                 f"Error in generate_resume_textual_content for {resume_id}: {exc}"
             )
             raise ValueError(f"Failed to generate resume content: {exc}") from exc
+
+    async def fit_resume_pages(
+        self,
+        resume_id: PydanticObjectId,
+        target_pages: int,
+    ) -> tuple[bytes, PageFitResult]:
+        """Compile, measure, and iteratively adjust a resume to fit target_pages."""
+        resume, profile, portfolio = await self.get_resume_data(resume_id)
+        portfolio_data = self._prepare_portfolio_data(profile, portfolio)
+        return await fit_resume_to_pages(
+            resume=resume,
+            profile=profile,
+            target_pages=target_pages,
+            latex_service=self.latex_service,
+            llm_service=self.llm_service,
+            prompt_service=self.prompt_service,
+            portfolio_data=portfolio_data,
+        )

@@ -31,6 +31,8 @@ class ResumeService:
             "job_description",
             "job_description_url",
             "template_id",
+            "target_pages",
+            "layout_density",
             "content",
         }
     )
@@ -87,6 +89,7 @@ class ResumeService:
         job_description: str | None = None,
         job_description_url: str | None = None,
         template_id: str | None = None,
+        target_pages: int | None = None,
     ) -> Resume:
         user = await User.get(user_id)
         if not user:
@@ -110,6 +113,8 @@ class ResumeService:
             title=title,
             version=1,
             template_id=template_id or "default",
+            target_pages=target_pages,
+            layout_density="normal",
             company_name=company_name or "",
             job_title=job_title or "",
             job_description=job_description or "",

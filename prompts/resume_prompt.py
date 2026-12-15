@@ -22,13 +22,17 @@ The candidate's portfolio provides an ordered list of `sections`, each with a `t
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
 
 Order the output `sections` in the most impactful sequence for the target role, omitting any section that has no content.
+{% if length_guidance %}
+### Target Page Length
+{{ length_guidance }}
+{% endif %}
 
 ### Match Analysis (`match_analysis`)
-Evaluate how well the candidate's verified portfolio matches the target job description:
+Evaluate how well the candidate's verified portfolio matches the target job description (keep lists concise):
 - `score`: integer from 0 to 100 reflecting realistic ATS keyword and qualification alignment.
-- `matched_keywords`: list of specific skills, qualifications, and requirements from the job description backed by the candidate's portfolio.
-- `missing_skills`: list of important requirements in the job description NOT present in the candidate's portfolio (report gaps honestly; never fabricate them into resume sections).
-- `tailoring_notes`: concise, actionable notes explaining prioritization choices or gaps to address.
+- `matched_keywords`: up to 15 specific skills, qualifications, and requirements from the job description backed by the candidate's portfolio.
+- `missing_skills`: up to 8 important requirements in the job description NOT present in the candidate's portfolio (report gaps honestly; never fabricate them into resume sections).
+- `tailoring_notes`: up to 4 concise, actionable notes explaining prioritization choices or gaps to address.
 
 Job Description:
 {{ job_description }}

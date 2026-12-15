@@ -96,6 +96,13 @@ class Resume(Document):
     title: str | None = "My Resume"
     version: int = 1
     template_id: str | None = None
+    target_pages: int | None = Field(
+        default=None, description="Optional target PDF page count (1 or 2)"
+    )
+    layout_density: str = Field(
+        default="normal",
+        description="LaTeX spacing density preset ('normal' or 'compact')",
+    )
 
     # Job targeting information
     company_name: str | None = None
