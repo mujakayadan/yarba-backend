@@ -4793,6 +4793,22 @@
             "description": "URL of the job description",
             "title": "Job Description Url"
           },
+          "target_pages": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional target PDF page count (1 or 2). Leave unset for automatic length.",
+            "title": "Target Pages"
+          },
           "template_id": {
             "anyOf": [
               {
@@ -4810,6 +4826,91 @@
           "job_description"
         ],
         "title": "ResumeCreate",
+        "type": "object"
+      },
+      "ResumeFitPagesRequest": {
+        "description": "Request body for fitting a resume PDF to a target page count.",
+        "properties": {
+          "target_pages": {
+            "description": "Target PDF page count (1 or 2)",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Target Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target_pages"
+        ],
+        "title": "ResumeFitPagesRequest",
+        "type": "object"
+      },
+      "ResumeFitPagesResponse": {
+        "description": "Response from fitting a resume PDF to a target page count.",
+        "properties": {
+          "actual_pages": {
+            "description": "Measured compiled PDF page count",
+            "title": "Actual Pages",
+            "type": "integer"
+          },
+          "iterations": {
+            "description": "Number of LLM adjustment passes performed",
+            "title": "Iterations",
+            "type": "integer"
+          },
+          "last_page_fill_ratio": {
+            "description": "Vertical fill ratio (0.0-1.0) of the final PDF page",
+            "title": "Last Page Fill Ratio",
+            "type": "number"
+          },
+          "layout_density": {
+            "description": "Winning LaTeX layout density",
+            "enum": [
+              "normal",
+              "compact"
+            ],
+            "title": "Layout Density",
+            "type": "string"
+          },
+          "message": {
+            "description": "Human-readable fit summary",
+            "title": "Message",
+            "type": "string"
+          },
+          "resume": {
+            "$ref": "#/components/schemas/ResumeResponse",
+            "description": "Updated resume"
+          },
+          "status": {
+            "description": "Fit outcome status",
+            "enum": [
+              "already_fitted",
+              "fitted_compact",
+              "fitted",
+              "best_effort"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_pages": {
+            "description": "Requested target page count",
+            "title": "Target Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "resume",
+          "target_pages",
+          "actual_pages",
+          "last_page_fill_ratio",
+          "layout_density",
+          "iterations",
+          "status",
+          "message"
+        ],
+        "title": "ResumeFitPagesResponse",
         "type": "object"
       },
       "ResumePDFResponse": {
@@ -4909,6 +5010,12 @@
             "description": "Job title",
             "title": "Job Title"
           },
+          "layout_density": {
+            "default": "normal",
+            "description": "LaTeX layout spacing density ('normal' or 'compact')",
+            "title": "Layout Density",
+            "type": "string"
+          },
           "match_analysis": {
             "anyOf": [
               {
@@ -4927,6 +5034,18 @@
           "profile_id": {
             "$ref": "#/components/schemas/PydanticObjectId",
             "description": "Profile ID"
+          },
+          "target_pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional target PDF page count (1 or 2)",
+            "title": "Target Pages"
           },
           "template_id": {
             "anyOf": [
@@ -5069,6 +5188,38 @@
             ],
             "description": "Job title",
             "title": "Job Title"
+          },
+          "layout_density": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normal",
+                  "compact"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "LaTeX layout spacing density",
+            "title": "Layout Density"
+          },
+          "target_pages": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional target PDF page count (1 or 2)",
+            "title": "Target Pages"
           },
           "template_id": {
             "anyOf": [
@@ -10887,6 +11038,65 @@
           }
         ],
         "summary": "Duplicate Resume",
+        "tags": [
+          "resumes"
+        ]
+      }
+    },
+    "/api/v1/resumes/{resume_id}/fit-pages": {
+      "post": {
+        "description": "Compile, measure, and iteratively adjust an existing resume to fit target_pages.",
+        "operationId": "fit_resume_pages_api_v1_resumes__resume_id__fit_pages_post",
+        "parameters": [
+          {
+            "description": "Resume ID",
+            "in": "path",
+            "name": "resume_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PydanticObjectId",
+              "description": "Resume ID"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeFitPagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeFitPagesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fit Resume Pages",
         "tags": [
           "resumes"
         ]
