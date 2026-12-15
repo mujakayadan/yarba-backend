@@ -38,10 +38,23 @@
 \resumeSubHeadingListEnd
 
 <% elif layout == "timeline" %>
+<% set title_lower = section["title"].lower() %>
+<% set is_education = ("education" in title_lower or "coursework" in title_lower or "academic" in title_lower) %>
 \section{<< section["title"] | latex >>}
 \vspace{3pt}
 \resumeSubHeadingListStart
 <% for entry in section["entries"] %>
+<% if is_education and entry["bullets"] %>
+\resumeEducationHeading
+    {<< entry["title"] | latex >>}{<< entry["period"] | latex >>}
+    {<< entry["subtitle"] | latex >><% if entry["meta"] %> (<< entry["meta"] | latex >>)<% endif %>}{<< entry["location"] | latex >>}
+    {Relevant Coursework: << entry["bullets"] | join(", ") | latex >>}
+<% if entry["description"] %>
+    \resumeItemListStart
+\resumeItem{<< entry["description"] | latex >>}
+    \resumeItemListEnd
+<% endif %>
+<% else %>
 \resumeSubheading
     {<< entry["title"] | latex >>}{<< entry["period"] | latex >>}
     {<< entry["subtitle"] | latex >><% if entry["meta"] %> (<< entry["meta"] | latex >>)<% endif %>}{<< entry["location"] | latex >>}
@@ -54,6 +67,7 @@
 \resumeItem{<< bullet | latex >>}
 <% endfor %>
     \resumeItemListEnd
+<% endif %>
 <% endif %>
 <% endfor %>
 \resumeSubHeadingListEnd
