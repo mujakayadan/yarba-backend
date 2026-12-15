@@ -116,6 +116,9 @@ def test_resume_templates_are_distinct_and_escape_latex() -> None:
         assert "<built-in method" not in tex
         assert "Hidden Section" not in tex
         assert "Should never appear." not in tex
+        assert r"\resumeEducationHeading" in tex
+        assert "Relevant Coursework: Systems" in tex
+        assert r"\resumeItem{Systems}" not in tex
 
 
 def test_resume_templates_omit_empty_contact_fields() -> None:
