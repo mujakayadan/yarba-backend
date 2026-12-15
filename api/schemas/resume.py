@@ -1,7 +1,7 @@
 """Resume schema models for API."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,6 +39,10 @@ class ResumeCreate(BaseModel):
         None,
         description="Template ID to use for the resume (e.g., 'classic', 'modern')",
     )
+    target_pages: Literal[1, 2] | None = Field(
+        None,
+        description="Optional target PDF page count (1 or 2). Leave unset for automatic length.",
+    )
     compile_pdf: bool = Field(
         True,
         description="Whether to compile PDF immediately after resume creation (requires content to be populated)",
@@ -56,6 +60,12 @@ class ResumeUpdate(BaseModel):
         None, description="URL of the job description"
     )
     template_id: str | None = Field(None, description="Template ID")
+    target_pages: Literal[1, 2] | None = Field(
+        None, description="Optional target PDF page count (1 or 2)"
+    )
+    layout_density: Literal["normal", "compact"] | None = Field(
+        None, description="LaTeX layout spacing density"
+    )
     content: dict[str, Any] | None = Field(None, description="Resume content")
 
 
@@ -68,6 +78,12 @@ class ResumeResponse(BaseModel):
     portfolio_id: PydanticObjectId = Field(..., description="Portfolio ID")
     title: str = Field(..., description="Resume title")
     template_id: str | None = Field(None, description="Template ID")
+    target_pages: int | None = Field(
+        None, description="Optional target PDF page count (1 or 2)"
+    )
+    layout_density: str = Field(
+        "normal", description="LaTeX layout spacing density ('normal' or 'compact')"
+    )
     job_title: str | None = Field(None, description="Job title")
     company_name: str | None = Field(None, description="Company name")
     job_description: str | None = Field(None, description="Job description")
@@ -102,3 +118,32 @@ class ResumeSelectionList(BaseModel):
     resumes: list[ResumeSelectionItem] = Field(
         ..., description="List of resumes (ID and name)"
     )
+
+
+class ResumeFitPagesRequest(BaseModel):
+    """Request body for fitting a resume PDF to a target page count."""
+
+    target_pages: Literal[1, 2] = Field(
+        ..., description="Target PDF page count (1 or 2)"
+    )
+
+
+class ResumeFitPagesResponse(BaseModel):
+    """Response from fitting a resume PDF to a target page count."""
+
+    resume: ResumeResponse = Field(..., description="Updated resume")
+    target_pages: int = Field(..., description="Requested target page count")
+    actual_pages: int = Field(..., description="Measured compiled PDF page count")
+    last_page_fill_ratio: float = Field(
+        ..., description="Vertical fill ratio (0.0-1.0) of the final PDF page"
+    )
+    layout_density: Literal["normal", "compact"] = Field(
+        ..., description="Winning LaTeX layout density"
+    )
+    iterations: int = Field(
+        ..., description="Number of LLM adjustment passes performed"
+    )
+    status: Literal["already_fitted", "fitted_compact", "fitted", "best_effort"] = (
+        Field(..., description="Fit outcome status")
+    )
+    message: str = Field(..., description="Human-readable fit summary")

@@ -22,6 +22,10 @@ The candidate's portfolio provides an ordered list of `sections`, each with a `t
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
 
 Order the output `sections` in the most impactful sequence for the target role, omitting any section that has no content.
+{% if length_guidance %}
+### Target Page Length
+{{ length_guidance }}
+{% endif %}
 
 ### Match Analysis (`match_analysis`)
 Evaluate how well the candidate's verified portfolio matches the target job description:
