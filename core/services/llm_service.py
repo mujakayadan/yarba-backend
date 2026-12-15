@@ -459,6 +459,17 @@ class LLMService:
                 )
                 content = response.choices[0].message.content or ""
                 return response, content, kwargs
+            except litellm.JSONSchemaValidationError as exc:
+                self.logger.error(
+                    "LLM returned invalid/truncated JSON for model=%s max_tokens=%s: %s",
+                    resolved_model,
+                    resolved_max,
+                    exc,
+                )
+                raise ValueError(
+                    "The AI response was incomplete or did not match the expected structure. "
+                    "Please try again."
+                ) from exc
             except Exception as exc:
                 if attempt < max_retries and _is_transient_error(exc):
                     self.logger.warning(
