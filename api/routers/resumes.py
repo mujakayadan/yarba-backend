@@ -29,7 +29,11 @@ from api.schemas import (
     ResumeSelectionList,
     ResumeUpdate,
 )
-from api.schemas.resume import SortOptions
+from api.schemas.resume import (
+    ResumeFitPagesRequest,
+    ResumeFitPagesResponse,
+    SortOptions,
+)
 from config import get_logger
 from core.exceptions.base import InternalServerException
 from core.models.resume import Resume
@@ -142,6 +146,7 @@ async def create_resume(
         job_description=request.job_description,
         job_description_url=request.job_description_url,
         template_id=request.template_id,
+        target_pages=request.target_pages,
     )
     rid = require_object_id(resume.id)
 
@@ -161,7 +166,12 @@ async def create_resume(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Cannot compile PDF: Text content was not populated or is missing.",
             )
-        pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
+        if request.target_pages in (1, 2):
+            pdf_bytes, _ = await resume_generation_service.fit_resume_pages(
+                resume_id=rid, target_pages=request.target_pages
+            )
+        else:
+            pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
         if not pdf_bytes:
             raise InternalServerException(
                 f"Failed to compile PDF content for resume {resume.id}"
@@ -337,6 +347,50 @@ async def download_resume_pdf(
     return pdf_download_response(pdf_bytes, filename)
 
 
+@router.post("/{resume_id}/fit-pages", response_model=ResumeFitPagesResponse)
+async def fit_resume_pages(
+    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    request: ResumeFitPagesRequest,
+    current_user: CurrentUser,
+    resume_service: ResumeService = Depends(get_resume_service),
+    resume_generation_service: ResumeGenerationService = Depends(
+        get_resume_generation_service
+    ),
+) -> ResumeFitPagesResponse:
+    """Compile, measure, and iteratively adjust an existing resume to fit target_pages."""
+    user_id = PydanticObjectId(current_user.id)
+    resume = await resume_service.get_resume_by_id(resume_id=resume_id, user_id=user_id)
+    if not resume.content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot fit pages: resume has no content yet.",
+        )
+
+    try:
+        pdf_bytes, fit_result = await resume_generation_service.fit_resume_pages(
+            resume_id=resume_id, target_pages=request.target_pages
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+
+    pdf_key = await get_storage_provider().save_resume_pdf(pdf_bytes, str(resume_id))
+    updated_resume = await resume_service.set_resume_pdf_key(
+        resume_id=resume_id, user_id=user_id, pdf_key=pdf_key
+    )
+    return ResumeFitPagesResponse(
+        resume=convert_resume_to_response(updated_resume),
+        target_pages=fit_result.target_pages,
+        actual_pages=fit_result.actual_pages,
+        last_page_fill_ratio=fit_result.last_page_fill_ratio,
+        layout_density=fit_result.layout_density,
+        iterations=fit_result.iterations,
+        status=fit_result.status,
+        message=fit_result.message,
+    )
+
+
 @router.post("/{resume_id}/regenerate", response_model=ResumeResponse)
 async def regenerate_resume(
     resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
@@ -357,17 +411,26 @@ async def regenerate_resume(
         updated = await resume_service.get_resume_by_id(
             resume_id=resume_id, user_id=user_id
         )
-        profile = await profile_service.get_profile_by_id(updated.profile_id)
         storage = get_storage_provider()
-        await _compile_and_store_resume_pdf(
-            updated,
-            profile,
-            user_id,
-            timeout=60,
-            resume_service=resume_service,
-            resume_generation_service=resume_generation_service,
-            storage_provider=storage,
-        )
+        if updated.target_pages in (1, 2):
+            pdf_bytes, _ = await resume_generation_service.fit_resume_pages(
+                resume_id=resume_id, target_pages=updated.target_pages
+            )
+            pdf_key = await storage.save_resume_pdf(pdf_bytes, str(resume_id))
+            await resume_service.set_resume_pdf_key(
+                resume_id=resume_id, user_id=user_id, pdf_key=pdf_key
+            )
+        else:
+            profile = await profile_service.get_profile_by_id(updated.profile_id)
+            await _compile_and_store_resume_pdf(
+                updated,
+                profile,
+                user_id,
+                timeout=60,
+                resume_service=resume_service,
+                resume_generation_service=resume_generation_service,
+                storage_provider=storage,
+            )
 
     final_resume = await resume_service.get_resume_by_id(
         resume_id=resume_id, user_id=user_id

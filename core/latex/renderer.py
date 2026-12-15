@@ -79,6 +79,17 @@ COVER_LETTER_TEMPLATES: dict[str, dict[str, str]] = {
 DEFAULT_RESUME_TEMPLATE_ID = "classic"
 DEFAULT_COVER_LETTER_TEMPLATE_ID = "standard"
 
+VALID_LAYOUT_DENSITIES = frozenset({"normal", "compact"})
+
+_COMPACT_DENSITY_PREAMBLE = (
+    "\n% Compact layout density overrides\n"
+    "\\addtolength{\\topmargin}{-0.12in}\n"
+    "\\addtolength{\\textheight}{0.24in}\n"
+    "\\linespread{0.94}\n"
+    "\\titlespacing*{\\section}{0pt}{4pt}{2pt}\n"
+    "\\setlist[itemize]{itemsep=-2pt, topsep=1pt, parsep=0pt}\n"
+)
+
 _env_cache: dict[Path, Environment] = {}
 
 
@@ -247,6 +258,7 @@ def _normalize_sections(raw: Any) -> list[dict[str, Any]]:
 def render_resume_tex(
     resume_content: dict[str, Any],
     template_id: str | None = None,
+    layout_density: str = "normal",
 ) -> str:
     """Render a resume `.tex.j2` template with normalized and sanitized dynamic sections."""
     meta = RESUME_TEMPLATES.get(
@@ -259,7 +271,14 @@ def render_resume_tex(
         ),
         "sections": _normalize_sections(resume_content.get("sections")),
     }
-    return _get_jinja_env().get_template(meta["file"]).render(**context)
+    rendered = _get_jinja_env().get_template(meta["file"]).render(**context)
+    if layout_density == "compact" and "\\begin{document}" in rendered:
+        rendered = rendered.replace(
+            "\\begin{document}",
+            f"{_COMPACT_DENSITY_PREAMBLE}\\begin{{document}}",
+            1,
+        )
+    return rendered
 
 
 def render_cover_letter_tex(

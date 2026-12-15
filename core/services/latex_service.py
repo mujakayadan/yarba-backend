@@ -50,6 +50,7 @@ class LatexService:
         resume: Resume,
         profile: Profile,
         template_id: str | None = None,
+        layout_density: str | None = None,
     ) -> str:
         """Render LaTeX for a resume."""
         try:
@@ -68,9 +69,14 @@ class LatexService:
                     "default_resume_template_id"
                 )
 
+            final_density = (
+                layout_density or getattr(resume, "layout_density", None) or "normal"
+            )
+
             return render_resume_tex(
                 resume_content=resume.content,
                 template_id=final_template_id,
+                layout_density=final_density,
             )
         except InternalServerException:
             raise
