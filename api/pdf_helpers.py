@@ -33,9 +33,10 @@ async def compile_pdf_with_timeout(
             detail=f"PDF generation timed out for {resource_label}. Please try again later.",
         ) from exc
     except ValueError as exc:
+        logger.error("Failed to compile PDF for %s: %s", resource_label, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to compile PDF: {exc}",
+            detail="Failed to compile PDF. Please try again.",
         ) from exc
 
     if not pdf_bytes:

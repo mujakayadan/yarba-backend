@@ -251,7 +251,7 @@ class AWSS3StorageProvider(StorageProvider):
             logger.error("Error uploading %s to S3: %s", object_key, e)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to upload file: {e}",
+                detail="Failed to upload file. Please try again.",
             ) from e
 
     async def delete_file(self, object_key: str) -> bool:

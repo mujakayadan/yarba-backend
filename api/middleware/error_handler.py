@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.types import ASGIApp
 
@@ -139,13 +140,36 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
 
 
 def add_error_handler_middleware(app: FastAPI, debug: bool = False) -> None:
-    """Add error handling middleware to a FastAPI application.
-
-    Args:
-        app: FastAPI application
-        debug: Whether to include debug information in error responses
-    """
+    """Add error handling middleware and 5xx HTTPException sanitization to FastAPI."""
     app.add_middleware(
         ErrorHandlerMiddleware,
         debug=debug,
     )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _sanitize_http_exception(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        if exc.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+            logger.error(
+                "HTTP %s on %s %s: %s",
+                exc.status_code,
+                request.method,
+                request.url.path,
+                exc.detail,
+            )
+            safe_detail = (
+                "Service is temporarily unavailable. Please try again shortly."
+                if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+                else "An unexpected server error occurred. Please try again."
+            )
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": safe_detail},
+                headers=exc.headers,
+            )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )

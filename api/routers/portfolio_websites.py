@@ -21,6 +21,7 @@ from api.schemas.portfolio_website import (
     PortfolioWebsiteResponse,
     SubdomainAvailabilityResponse,
 )
+from config.logging_config import get_logger
 from core.exceptions.base import (
     ConflictException,
     DeploymentException,
@@ -36,6 +37,7 @@ from core.services.portfolio_website_service import PortfolioWebsiteService
 from core.utils.object_id import require_object_id
 
 router = APIRouter(prefix="/portfolio-websites", tags=["Portfolio Websites"])
+logger = get_logger(__name__)
 
 
 def _get_legal_service() -> LegalService:
@@ -216,9 +218,15 @@ async def deploy_website(
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except DeploymentException as e:
+        logger.error(
+            "Website deployment failed for user %s: %s",
+            current_user.id,
+            e,
+            exc_info=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Deployment failed: {str(e)}",
+            detail="Website deployment failed. Please try again.",
         ) from e
 
 
