@@ -314,9 +314,10 @@ async def _parse_portfolio_uploads(
             personal_information=cleaned_personal,
         )
     except ValueError as ve:
+        logger.warning("Failed to process %s for user %s: %s", label, user_id, ve)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to process {label}: {ve}",
+            detail=f"Could not process the uploaded {label}. Please check the file and try again.",
         ) from ve
     except Exception as e:
         logger.error(
@@ -328,7 +329,7 @@ async def _parse_portfolio_uploads(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An unexpected error occurred processing the {label}: {str(e)}",
+            detail=f"An unexpected error occurred while processing the {label}. Please try again.",
         ) from e
     finally:
         await _close_uploads(files)
@@ -407,9 +408,12 @@ async def parse_transcript_documents(
             source_files=source_files,
         )
     except ValueError as ve:
+        logger.warning(
+            "Failed to process transcript for user %s: %s", current_user.id, ve
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to process transcript: {ve}",
+            detail="Could not process the uploaded transcript. Please check the file and try again.",
         ) from ve
     except Exception as e:
         logger.error(
@@ -420,7 +424,7 @@ async def parse_transcript_documents(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An unexpected error occurred processing the transcript: {str(e)}",
+            detail="An unexpected error occurred while processing the transcript. Please try again.",
         ) from e
     finally:
         await _close_uploads(files)
@@ -481,9 +485,10 @@ async def generate_portfolio_skills(
             source_sections, user_id=str(current_user.id)
         )
     except ValueError as ve:
+        logger.warning("Failed to generate skills for user %s: %s", current_user.id, ve)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(ve),
+            detail="Could not generate skills from your portfolio. Make sure your portfolio has enough content and try again.",
         ) from ve
     except Exception as e:
         logger.error(
@@ -494,7 +499,7 @@ async def generate_portfolio_skills(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An unexpected error occurred generating skills: {str(e)}",
+            detail="An unexpected error occurred while generating skills. Please try again.",
         ) from e
 
     if request.apply:

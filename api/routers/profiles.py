@@ -441,8 +441,12 @@ async def update_demographics(
     try:
         profile.demographics_encrypted = encrypt_json(body.model_dump(mode="json"))
     except FieldEncryptionError as exc:
+        logger.error(
+            "Field encryption unavailable for user %s: %s", current_user.id, exc
+        )
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Encrypted storage is temporarily unavailable. Please try again later.",
         ) from exc
     profile.updated_at = datetime.now(UTC)
     await profile.save()
@@ -460,8 +464,12 @@ async def get_demographics(
     try:
         data = decrypt_json(profile.demographics_encrypted)
     except FieldEncryptionError as exc:
+        logger.error(
+            "Field encryption unavailable for user %s: %s", current_user.id, exc
+        )
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Encrypted storage is temporarily unavailable. Please try again later.",
         ) from exc
     return Demographics.model_validate(data)
 
@@ -506,8 +514,12 @@ async def update_apply_credentials(
     try:
         profile.apply_credentials_encrypted = encrypt_json({"password": body.password})
     except FieldEncryptionError as exc:
+        logger.error(
+            "Field encryption unavailable for user %s: %s", current_user.id, exc
+        )
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Encrypted storage is temporarily unavailable. Please try again later.",
         ) from exc
     profile.updated_at = datetime.now(UTC)
     await profile.save()

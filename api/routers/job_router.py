@@ -52,7 +52,11 @@ async def extract_job_details(
         # Re-raise HTTPException directly
         raise http_exc
     except ValueError as val_exc:
-        raise HTTPException(status_code=400, detail=str(val_exc)) from val_exc
+        logger.warning("Invalid job extraction request for URL %s: %s", url, val_exc)
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid job posting URL or unsupported page format.",
+        ) from val_exc
     except Exception as e:
         # Log the exception details for debugging
         logger.error(
@@ -60,5 +64,5 @@ async def extract_job_details(
         )
         raise HTTPException(
             status_code=500,
-            detail=f"An unexpected error occurred while processing the job extraction for URL {url}. {e}",
+            detail="Could not extract job details from that URL. Please paste the job description manually.",
         ) from e
