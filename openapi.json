@@ -3134,6 +3134,45 @@
         "title": "PersonalInformation",
         "type": "object"
       },
+      "PopularEngagementItem": {
+        "description": "Anonymized per-slug engagement metrics for public sorting.",
+        "properties": {
+          "doiClicks": {
+            "default": 0,
+            "title": "Doiclicks",
+            "type": "integer"
+          },
+          "pdfDownloads": {
+            "default": 0,
+            "title": "Pdfdownloads",
+            "type": "integer"
+          },
+          "repoClicks": {
+            "default": 0,
+            "title": "Repoclicks",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "views": {
+            "default": 0,
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "score"
+        ],
+        "title": "PopularEngagementItem",
+        "type": "object"
+      },
       "Portfolio": {
         "description": "Portfolio document holding ordered, domain-agnostic sections.",
         "properties": {
@@ -4613,6 +4652,41 @@
           }
         },
         "title": "PublicPersonalInfo",
+        "type": "object"
+      },
+      "PublicPopularAnalyticsResponse": {
+        "description": "Public read-only aggregate engagement ranking for a portfolio or blog.",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PopularEngagementItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "site": {
+            "enum": [
+              "portfolio",
+              "blog"
+            ],
+            "title": "Site",
+            "type": "string"
+          },
+          "subdomain": {
+            "title": "Subdomain",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subdomain",
+          "site",
+          "days"
+        ],
+        "title": "PublicPopularAnalyticsResponse",
         "type": "object"
       },
       "PublicPortfolioContent": {
@@ -10468,6 +10542,78 @@
         "summary": "Get Profile",
         "tags": [
           "profiles"
+        ]
+      }
+    },
+    "/api/v1/public/portfolio/analytics/popular": {
+      "get": {
+        "description": "Returns aggregate per-slug engagement counts (views, PDF downloads, DOI clicks, repo clicks) and a weighted score for sorting published articles or papers. Never exposes visitor PII, session IDs, IP hashes, referrers, or user agents.",
+        "operationId": "get_public_popular_analytics_api_v1_public_portfolio_analytics_popular_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subdomain",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Subdomain",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "default": "blog",
+              "enum": [
+                "portfolio",
+                "blog"
+              ],
+              "title": "Site",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPopularAnalyticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get public per-slug engagement ranking for a portfolio or blog",
+        "tags": [
+          "public-portfolio",
+          "public-portfolio"
         ]
       }
     },

@@ -131,3 +131,23 @@ class PortfolioAnalyticsSummaryResponse(BaseModel):
     top_targets: list[TopTargetMetric] = Field(default_factory=list)
     daily_views: list[DailyViewMetric] = Field(default_factory=list)
     recent_activity: list[RecentActivityItem] = Field(default_factory=list)
+
+
+class PopularEngagementItem(BaseModel):
+    """Anonymized per-slug engagement metrics for public sorting."""
+
+    slug: str
+    score: int
+    views: int = 0
+    pdfDownloads: int = 0
+    doiClicks: int = 0
+    repoClicks: int = 0
+
+
+class PublicPopularAnalyticsResponse(BaseModel):
+    """Public read-only aggregate engagement ranking for a portfolio or blog."""
+
+    subdomain: str
+    site: SiteKind
+    days: int
+    items: list[PopularEngagementItem] = Field(default_factory=list)
