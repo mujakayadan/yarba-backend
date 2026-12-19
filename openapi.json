@@ -4571,6 +4571,93 @@
         "title": "PromptPreferencesUpdate",
         "type": "object"
       },
+      "PublicAward": {
+        "properties": {
+          "explanation": {
+            "default": "",
+            "title": "Explanation",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "PublicAward",
+        "type": "object"
+      },
+      "PublicCareerSummary": {
+        "properties": {
+          "default_job_title": {
+            "default": "",
+            "title": "Default Job Title",
+            "type": "string"
+          },
+          "default_summary": {
+            "default": "",
+            "title": "Default Summary",
+            "type": "string"
+          },
+          "job_titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Job Titles",
+            "type": "array"
+          },
+          "years_of_experience": {
+            "default": "",
+            "title": "Years Of Experience",
+            "type": "string"
+          }
+        },
+        "title": "PublicCareerSummary",
+        "type": "object"
+      },
+      "PublicEducation": {
+        "properties": {
+          "degree": {
+            "default": "",
+            "title": "Degree",
+            "type": "string"
+          },
+          "degree_type": {
+            "default": "",
+            "title": "Degree Type",
+            "type": "string"
+          },
+          "gpa": {
+            "default": "",
+            "title": "Gpa",
+            "type": "string"
+          },
+          "location": {
+            "default": "",
+            "title": "Location",
+            "type": "string"
+          },
+          "time": {
+            "default": "",
+            "title": "Time",
+            "type": "string"
+          },
+          "transcript": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Transcript",
+            "type": "array"
+          },
+          "university_name": {
+            "default": "",
+            "title": "University Name",
+            "type": "string"
+          }
+        },
+        "title": "PublicEducation",
+        "type": "object"
+      },
       "PublicPersonalInfo": {
         "properties": {
           "email": {
@@ -4690,8 +4777,25 @@
         "type": "object"
       },
       "PublicPortfolioContent": {
-        "description": "Sanitized dynamic-section portfolio payload for public site consumption.",
+        "description": "Sanitized portfolio payload for public site consumption.",
         "properties": {
+          "awards": {
+            "items": {
+              "$ref": "#/components/schemas/PublicAward"
+            },
+            "title": "Awards",
+            "type": "array"
+          },
+          "career_summary": {
+            "$ref": "#/components/schemas/PublicCareerSummary"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEducation"
+            },
+            "title": "Education",
+            "type": "array"
+          },
           "life_story": {
             "anyOf": [
               {
@@ -4706,11 +4810,39 @@
           "personal": {
             "$ref": "#/components/schemas/PublicPersonalInfo"
           },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "publications": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPublication"
+            },
+            "title": "Publications",
+            "type": "array"
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/PortfolioSection"
             },
             "title": "Sections",
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSkillCategory"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "work_experience": {
+            "items": {
+              "$ref": "#/components/schemas/PublicWorkExperience"
+            },
+            "title": "Work Experience",
             "type": "array"
           }
         },
@@ -4718,6 +4850,144 @@
           "personal"
         ],
         "title": "PublicPortfolioContent",
+        "type": "object"
+      },
+      "PublicProject": {
+        "properties": {
+          "bullet_points": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bullet Points",
+            "type": "array"
+          },
+          "date": {
+            "default": "",
+            "title": "Date",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "PublicProject",
+        "type": "object"
+      },
+      "PublicPublication": {
+        "properties": {
+          "link": {
+            "default": "",
+            "title": "Link",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "publisher": {
+            "default": "",
+            "title": "Publisher",
+            "type": "string"
+          },
+          "time": {
+            "default": "",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "title": "PublicPublication",
+        "type": "object"
+      },
+      "PublicSkillCategory": {
+        "properties": {
+          "category": {
+            "default": "",
+            "title": "Category",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "array"
+          }
+        },
+        "title": "PublicSkillCategory",
+        "type": "object"
+      },
+      "PublicWorkExperience": {
+        "properties": {
+          "company": {
+            "default": "",
+            "title": "Company",
+            "type": "string"
+          },
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "job_title": {
+            "default": "",
+            "title": "Job Title",
+            "type": "string"
+          },
+          "location": {
+            "default": "",
+            "title": "Location",
+            "type": "string"
+          },
+          "responsibilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Responsibilities",
+            "type": "array"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "time": {
+            "default": "",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "title": "PublicWorkExperience",
         "type": "object"
       },
       "PydanticObjectId": {
