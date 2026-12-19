@@ -2,7 +2,16 @@
 
 import json
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from pydantic import ValidationError
 
 from api.deps import (
@@ -17,6 +26,7 @@ from api.schemas.portfolio_events import (
     PortfolioEventBatchInput,
     PortfolioEventIngestResponse,
     PortfolioEventInput,
+    PublicPopularAnalyticsResponse,
 )
 from api.schemas.public_portfolio import PublicPortfolioContent
 from api.schemas.safety import AbuseReportRequest, AbuseReportResponse
@@ -210,6 +220,38 @@ async def ingest_portfolio_events(
         ) from exc
 
     return PortfolioEventIngestResponse(status="accepted", accepted=accepted)
+
+
+@router.get(
+    "/analytics/popular",
+    response_model=PublicPopularAnalyticsResponse,
+    summary="Get public per-slug engagement ranking for a portfolio or blog",
+    description=(
+        "Returns aggregate per-slug engagement counts (views, PDF downloads, DOI clicks, "
+        "repo clicks) and a weighted score for sorting published articles or papers. "
+        "Never exposes visitor PII, session IDs, IP hashes, referrers, or user agents."
+    ),
+)
+async def get_public_popular_analytics(
+    response: Response,
+    subdomain: str = Query(..., min_length=1, max_length=64),
+    site: SiteKind = Query("blog"),
+    days: int = Query(30, ge=1, le=365),
+    service: PortfolioAnalyticsService = Depends(get_portfolio_analytics_service),
+) -> PublicPopularAnalyticsResponse:
+    """Return read-only aggregate engagement scores per slug for public sorting."""
+    try:
+        result = await service.get_public_popular(
+            subdomain=subdomain, site=site, days=days
+        )
+    except NotFoundException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio subdomain not found.",
+        ) from exc
+
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return result
 
 
 @owner_analytics_router.get(

@@ -1,6 +1,8 @@
 """Service for public portfolio/blog event ingestion and owner analytics summaries."""
 
 import hashlib
+import re
+import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
@@ -8,8 +10,10 @@ from beanie import PydanticObjectId
 
 from api.schemas.portfolio_events import (
     DailyViewMetric,
+    PopularEngagementItem,
     PortfolioAnalyticsSummaryResponse,
     PortfolioEventInput,
+    PublicPopularAnalyticsResponse,
     RecentActivityItem,
     TopPageMetric,
     TopTargetMetric,
@@ -20,6 +24,51 @@ from core.models.portfolio_event import PortfolioEvent, PortfolioEventType, Site
 from core.models.portfolio_website import PortfolioWebsite
 
 VIEW_EVENTS = {"page_view", "paper_view"}
+ENGAGEMENT_EVENTS: tuple[PortfolioEventType, ...] = (
+    "page_view",
+    "paper_view",
+    "pdf_download",
+    "doi_click",
+    "repo_click",
+)
+_SLUG_PATH_RE = re.compile(r"^/(?:papers|posts|blog)/([^/?#]+)")
+
+POPULAR_CACHE_TTL_SECONDS = 300.0
+MAX_POPULAR_CACHE_KEYS = 256
+_POPULAR_CACHE: dict[
+    tuple[str, SiteKind, int], tuple[float, PublicPopularAnalyticsResponse]
+] = {}
+
+
+def clear_popular_cache() -> None:
+    """Clear the in-memory public popular analytics cache (for tests)."""
+    _POPULAR_CACHE.clear()
+
+
+def _clean_slug(raw: str) -> str | None:
+    slug = raw.strip().strip("/")
+    for suffix in (".html", ".pdf"):
+        if slug.lower().endswith(suffix):
+            slug = slug[: -len(suffix)]
+    return slug or None
+
+
+def extract_engagement_slug(target: str | None, path: str | None) -> str | None:
+    """Resolve an article/paper slug from event target or a content path."""
+    if target:
+        cleaned = target.strip()
+        if cleaned:
+            path_match = _SLUG_PATH_RE.match(cleaned)
+            if path_match:
+                cleaned = path_match.group(1)
+            return _clean_slug(cleaned)
+
+    if path:
+        match = _SLUG_PATH_RE.match(path.strip())
+        if match:
+            return _clean_slug(match.group(1))
+
+    return None
 
 
 def hash_visitor_ip(client_ip: str | None) -> str | None:
@@ -182,3 +231,91 @@ class PortfolioAnalyticsService:
             daily_views=daily_views,
             recent_activity=recent_activity,
         )
+
+    async def get_public_popular(
+        self,
+        subdomain: str,
+        site: SiteKind = "blog",
+        days: int = 30,
+    ) -> PublicPopularAnalyticsResponse:
+        """Return anonymized per-slug engagement rankings for public sorting."""
+        normalized = subdomain.strip().lower()
+        if not normalized:
+            raise NotFoundException("Portfolio subdomain not found.")
+
+        cache_key = (normalized, site, days)
+        now_monotonic = time.monotonic()
+        cached = _POPULAR_CACHE.get(cache_key)
+        if cached and cached[0] > now_monotonic:
+            return cached[1]
+
+        website = await PortfolioWebsite.find_one({"subdomain": normalized})
+        if not website:
+            raise NotFoundException(f"Portfolio subdomain not found: {normalized}")
+
+        since = datetime.now(UTC) - timedelta(days=days)
+        events = await PortfolioEvent.find(
+            {
+                "subdomain": normalized,
+                "site": site,
+                "event": {"$in": list(ENGAGEMENT_EVENTS)},
+                "created_at": {"$gte": since},
+            }
+        ).to_list()
+
+        counts: dict[str, dict[str, int]] = defaultdict(
+            lambda: {
+                "views": 0,
+                "pdfDownloads": 0,
+                "doiClicks": 0,
+                "repoClicks": 0,
+            }
+        )
+
+        for ev in events:
+            slug = extract_engagement_slug(ev.target, ev.path)
+            if not slug:
+                continue
+            bucket = counts[slug]
+            if ev.event in VIEW_EVENTS:
+                bucket["views"] += 1
+            elif ev.event == "pdf_download":
+                bucket["pdfDownloads"] += 1
+            elif ev.event == "doi_click":
+                bucket["doiClicks"] += 1
+            elif ev.event == "repo_click":
+                bucket["repoClicks"] += 1
+
+        items = [
+            PopularEngagementItem(
+                slug=slug,
+                score=(
+                    m["views"]
+                    + 2 * m["pdfDownloads"]
+                    + 2 * m["doiClicks"]
+                    + 2 * m["repoClicks"]
+                ),
+                views=m["views"],
+                pdfDownloads=m["pdfDownloads"],
+                doiClicks=m["doiClicks"],
+                repoClicks=m["repoClicks"],
+            )
+            for slug, m in counts.items()
+        ]
+        items.sort(key=lambda item: (-item.score, -item.views, item.slug))
+
+        result = PublicPopularAnalyticsResponse(
+            subdomain=normalized,
+            site=site,
+            days=days,
+            items=items,
+        )
+
+        if len(_POPULAR_CACHE) >= MAX_POPULAR_CACHE_KEYS:
+            oldest_key = min(_POPULAR_CACHE, key=lambda k: _POPULAR_CACHE[k][0])
+            _POPULAR_CACHE.pop(oldest_key, None)
+        _POPULAR_CACHE[cache_key] = (
+            now_monotonic + POPULAR_CACHE_TTL_SECONDS,
+            result,
+        )
+        return result

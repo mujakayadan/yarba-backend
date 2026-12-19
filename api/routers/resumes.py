@@ -153,9 +153,10 @@ async def create_resume(
     try:
         await resume_generation_service.generate_resume_textual_content(resume_id=rid)
     except Exception as exc:
+        logger.exception("Failed to generate resume text content for %s", rid)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Resume record created, but failed to populate text content: {exc}",
+            detail="Resume record was created, but content generation failed. Please try again.",
         ) from exc
 
     resume = await resume_service.get_resume_by_id(rid, user_id)
@@ -371,8 +372,15 @@ async def fit_resume_pages(
             resume_id=resume_id, target_pages=request.target_pages
         )
     except ValueError as exc:
+        logger.warning(
+            "Failed to fit resume %s to %s pages: %s",
+            resume_id,
+            request.target_pages,
+            exc,
+        )
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not adjust resume length. Please check the resume content and try again.",
         ) from exc
 
     pdf_key = await get_storage_provider().save_resume_pdf(pdf_bytes, str(resume_id))
