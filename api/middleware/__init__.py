@@ -53,6 +53,8 @@ def setup_middlewares(app: FastAPI) -> None:
             r"/api/v1/auth/oauth/nonce/(google|apple)$": (10, 60),
             "/api/v1/public/portfolio/reports": (5, 3600),
             "/api/v1/public/portfolio/chat": (10, 60),
+            "/api/v1/public/portfolio/analytics/popular": (60, 60),
+            "/api/v1/public/portfolio/events": (120, 60),
             "/api/v1/resumes/.*/pdf": (
                 settings.api.pdf_rate_limit,
                 settings.api.pdf_rate_limit_window,

@@ -31,6 +31,7 @@ ROUTE_SPECIFIC_LIMITS = {
     # More specific patterns should come before general ones
     "/api/v1/public/portfolio/reports": (5, 3600),
     "/api/v1/public/portfolio/chat": (10, 60),
+    "/api/v1/public/portfolio/analytics/popular": (60, 60),
     "/api/v1/public/portfolio/events": (120, 60),
     "/api/v1/resumes/.*/pdf": (
         15,
