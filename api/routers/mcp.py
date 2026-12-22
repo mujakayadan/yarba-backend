@@ -1,0 +1,742 @@
+"""Remote Streamable HTTP MCP server for YARBA (JSON-RPC 2.0 over /mcp)."""
+
+import base64
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from beanie import PydanticObjectId
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import JSONResponse
+
+from api.deps import (
+    CurrentActiveUser,
+    get_cover_letter_generation_service,
+    get_cover_letter_service,
+    get_job_application_service,
+    get_latex_service,
+    get_portfolio_service,
+    get_profile_service,
+    get_resume_generation_service,
+    get_resume_service,
+    parse_object_id,
+)
+from api.schemas.resume import ResumeFilter
+from config.logging_config import get_logger
+from core.exceptions.base import AppException
+from core.services.cover_letter_generation_service import CoverLetterGenerationService
+from core.services.cover_letter_service import CoverLetterService
+from core.services.job_application_service import JobApplicationService
+from core.services.latex_service import LatexService
+from core.services.portfolio_service import PortfolioService
+from core.services.profile_service import ProfileService
+from core.services.resume_generation_service import ResumeGenerationService
+from core.services.resume_service import ResumeService
+from core.utils.object_id import require_object_id
+from core.utils.resume_pdf_filename import build_resume_pdf_filename
+from core.utils.storage import get_storage_provider
+
+logger = get_logger(__name__)
+router = APIRouter(tags=["mcp"])
+
+MCP_PROTOCOL_VERSION = "2025-03-26"
+MCP_SERVER_NAME = "yarba-mcp"
+MCP_SERVER_VERSION = "1.0.0"
+
+_JSONRPC_PARSE_ERROR = -32700
+_JSONRPC_INVALID_REQUEST = -32600
+_JSONRPC_METHOD_NOT_FOUND = -32601
+_JSONRPC_INVALID_PARAMS = -32602
+
+_APP_ERROR_MESSAGES: dict[int, str] = {
+    400: "Invalid tool arguments. Check the tool input schema and try again.",
+    401: "Authentication failed.",
+    403: "You do not have permission to perform this action.",
+    404: "Requested resource was not found.",
+    409: "The request conflicts with existing data.",
+    422: "Invalid tool arguments. Check the tool input schema and try again.",
+}
+
+
+@dataclass(frozen=True)
+class _McpToolSpec:
+    name: str
+    description: str
+    required_scopes: tuple[str, ...]
+    input_schema: dict[str, Any]
+
+
+MCP_TOOLS: tuple[_McpToolSpec, ...] = (
+    _McpToolSpec(
+        name="get_portfolio",
+        description=(
+            "Fetch the authenticated user's profile (personal_information, life_story) "
+            "and enabled dynamic portfolio sections."
+        ),
+        required_scopes=("profiles:read",),
+        input_schema={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="list_resume_templates",
+        description="List available YARBA LaTeX resume templates.",
+        required_scopes=("resumes:read",),
+        input_schema={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="list_resumes",
+        description="List the user's tailored resumes with metadata and PDF availability.",
+        required_scopes=("resumes:read",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 10,
+                },
+                "search_term": {"type": "string", "maxLength": 200},
+            },
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="get_resume",
+        description="Get full structured content, ATS match analysis, and metadata for a resume.",
+        required_scopes=("resumes:read",),
+        input_schema={
+            "type": "object",
+            "properties": {"resume_id": {"type": "string"}},
+            "required": ["resume_id"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="create_resume",
+        description=(
+            "Create a tailored resume from the user's verified portfolio for a job description, "
+            "optionally fit it to 1 or 2 pages, compile the LaTeX PDF on the server, and return "
+            "the resume metadata, PDF URL, and optional base64 PDF bytes."
+        ),
+        required_scopes=("resumes:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "job_description": {"type": "string", "minLength": 10},
+                "job_description_url": {"type": "string"},
+                "template_id": {
+                    "type": "string",
+                    "enum": ["classic", "editorial", "minimal", "modern", "academic"],
+                },
+                "target_pages": {"type": "integer", "enum": [1, 2]},
+                "compile_pdf": {"type": "boolean", "default": True},
+                "include_pdf_base64": {"type": "boolean", "default": False},
+            },
+            "required": ["job_description"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="fit_resume_pages",
+        description=(
+            "Compile, measure, and iteratively adjust an existing resume to fit cleanly on "
+            "1 or 2 PDF pages using YARBA's bounded page-fit loop."
+        ),
+        required_scopes=("resumes:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "resume_id": {"type": "string"},
+                "target_pages": {"type": "integer", "enum": [1, 2]},
+                "include_pdf_base64": {"type": "boolean", "default": False},
+            },
+            "required": ["resume_id", "target_pages"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="get_resume_pdf",
+        description=(
+            "Retrieve or compile the PDF for a resume. Returns pdf_url, filename, size_bytes, "
+            "and (by default) pdf_base64 so the client can save or attach the compiled PDF directly."
+        ),
+        required_scopes=("resumes:read",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "resume_id": {"type": "string"},
+                "force": {"type": "boolean", "default": False},
+                "include_base64": {"type": "boolean", "default": True},
+            },
+            "required": ["resume_id"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="create_cover_letter",
+        description=(
+            "Generate a tailored cover letter for an existing resume_id, compile its PDF, "
+            "and return the cover letter text and PDF URL."
+        ),
+        required_scopes=("cover_letters:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "resume_id": {"type": "string"},
+                "generate_pdf": {"type": "boolean", "default": True},
+            },
+            "required": ["resume_id"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="list_applications",
+        description="List tracked job applications for the authenticated user.",
+        required_scopes=("applications:read",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 20,
+                },
+                "status": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+    ),
+)
+
+_TOOL_BY_NAME: dict[str, _McpToolSpec] = {t.name: t for t in MCP_TOOLS}
+
+
+def _granted_pat_scopes(request: Request) -> set[str] | None:
+    """Return granted scopes for PAT callers, or None for full-access human JWTs."""
+    if getattr(request.state, "auth_token_type", "jwt") != "pat":
+        return None
+    raw = getattr(request.state, "auth_scopes", None)
+    return set(raw) if raw else set()
+
+
+def _has_scopes(granted: set[str] | None, required: tuple[str, ...]) -> bool:
+    if granted is None:
+        return True
+    return set(required).issubset(granted)
+
+
+def _rpc_result(rpc_id: Any, result: dict[str, Any]) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": rpc_id, "result": result})
+
+
+def _rpc_error(
+    rpc_id: Any,
+    code: int,
+    message: str,
+    http_status: int = status.HTTP_200_OK,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=http_status,
+        content={
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "error": {"code": code, "message": message},
+        },
+    )
+
+
+def _tool_text_result(payload: Any, *, is_error: bool = False) -> dict[str, Any]:
+    text = (
+        payload
+        if isinstance(payload, str)
+        else json.dumps(payload, ensure_ascii=False, default=str)
+    )
+    return {
+        "content": [{"type": "text", "text": text}],
+        "isError": is_error,
+    }
+
+
+def _serialize_resume_summary(resume: Any) -> dict[str, Any]:
+    return {
+        "id": str(resume.id),
+        "title": resume.title,
+        "company_name": resume.company_name,
+        "job_title": resume.job_title,
+        "template_id": resume.template_id,
+        "target_pages": getattr(resume, "target_pages", None),
+        "layout_density": getattr(resume, "layout_density", "normal"),
+        "has_pdf": bool(resume.resume_pdf_key),
+        "created_at": resume.created_at.isoformat() if resume.created_at else None,
+        "updated_at": resume.updated_at.isoformat() if resume.updated_at else None,
+    }
+
+
+@router.get("/mcp", summary="YARBA remote MCP server discovery")
+async def mcp_discovery() -> dict[str, Any]:
+    """Return non-sensitive metadata describing the YARBA remote MCP endpoint."""
+    return {
+        "name": MCP_SERVER_NAME,
+        "version": MCP_SERVER_VERSION,
+        "protocolVersion": MCP_PROTOCOL_VERSION,
+        "transport": "streamable-http",
+        "endpoint": "/mcp",
+        "auth": "Authorization: Bearer <YARBA Agent Token>",
+        "tools": [tool.name for tool in MCP_TOOLS],
+    }
+
+
+@router.post("/mcp", summary="YARBA remote MCP JSON-RPC 2.0 endpoint")
+async def mcp_endpoint(
+    request: Request,
+    current_user: CurrentActiveUser,
+    profile_service: ProfileService = Depends(get_profile_service),
+    portfolio_service: PortfolioService = Depends(get_portfolio_service),
+    resume_service: ResumeService = Depends(get_resume_service),
+    resume_generation_service: ResumeGenerationService = Depends(
+        get_resume_generation_service
+    ),
+    latex_service: LatexService = Depends(get_latex_service),
+    cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
+    cover_letter_generation_service: CoverLetterGenerationService = Depends(
+        get_cover_letter_generation_service
+    ),
+    application_service: JobApplicationService = Depends(get_job_application_service),
+) -> Response:
+    """Handle MCP Streamable HTTP JSON-RPC 2.0 requests for the authenticated user."""
+    try:
+        payload = await request.json()
+    except Exception:
+        return _rpc_error(
+            None,
+            _JSONRPC_PARSE_ERROR,
+            "Invalid JSON payload.",
+            http_status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
+        return _rpc_error(
+            payload.get("id") if isinstance(payload, dict) else None,
+            _JSONRPC_INVALID_REQUEST,
+            "Request must be a JSON-RPC 2.0 object.",
+            http_status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    rpc_id = payload.get("id")
+    method = payload.get("method")
+    params = payload.get("params") or {}
+    if not isinstance(method, str) or not isinstance(params, dict):
+        return _rpc_error(
+            rpc_id,
+            _JSONRPC_INVALID_REQUEST,
+            "Missing or invalid JSON-RPC method or params.",
+            http_status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # JSON-RPC notifications (no id) get fast 202 Accepted
+    if rpc_id is None or method.startswith("notifications/"):
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    if method == "initialize":
+        return _rpc_result(
+            rpc_id,
+            {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {
+                    "name": MCP_SERVER_NAME,
+                    "version": MCP_SERVER_VERSION,
+                },
+            },
+        )
+
+    if method == "ping":
+        return _rpc_result(rpc_id, {})
+
+    granted_scopes = _granted_pat_scopes(request)
+
+    if method == "tools/list":
+        visible_tools = [
+            {
+                "name": spec.name,
+                "description": spec.description,
+                "inputSchema": spec.input_schema,
+            }
+            for spec in MCP_TOOLS
+            if _has_scopes(granted_scopes, spec.required_scopes)
+        ]
+        return _rpc_result(rpc_id, {"tools": visible_tools})
+
+    if method != "tools/call":
+        return _rpc_error(
+            rpc_id,
+            _JSONRPC_METHOD_NOT_FOUND,
+            f"Unsupported MCP method: {method}",
+        )
+
+    tool_name = params.get("name")
+    arguments = params.get("arguments") or {}
+    if not isinstance(tool_name, str) or not isinstance(arguments, dict):
+        return _rpc_error(
+            rpc_id,
+            _JSONRPC_INVALID_PARAMS,
+            "tools/call requires string 'name' and object 'arguments'.",
+        )
+
+    spec = _TOOL_BY_NAME.get(tool_name)
+    if spec is None:
+        return _rpc_error(
+            rpc_id,
+            _JSONRPC_METHOD_NOT_FOUND,
+            f"Unknown tool: {tool_name}",
+        )
+
+    if not _has_scopes(granted_scopes, spec.required_scopes):
+        missing = sorted(set(spec.required_scopes) - (granted_scopes or set()))
+        return _rpc_result(
+            rpc_id,
+            _tool_text_result(
+                f"Agent token is missing required scope(s): {', '.join(missing)}",
+                is_error=True,
+            ),
+        )
+
+    user_id = PydanticObjectId(current_user.id)
+    try:
+        data = await _dispatch_tool(
+            tool_name=tool_name,
+            arguments=arguments,
+            user_id=user_id,
+            profile_service=profile_service,
+            portfolio_service=portfolio_service,
+            resume_service=resume_service,
+            resume_generation_service=resume_generation_service,
+            latex_service=latex_service,
+            cover_letter_service=cover_letter_service,
+            cover_letter_generation_service=cover_letter_generation_service,
+            application_service=application_service,
+        )
+        return _rpc_result(rpc_id, _tool_text_result(data, is_error=False))
+    except AppException as exc:
+        if exc.status_code >= 500:
+            logger.exception("MCP tool %s server error for user %s", tool_name, user_id)
+            safe_msg = "An unexpected server error occurred. Please try again."
+        else:
+            logger.warning(
+                "MCP tool %s client error (%s) for user %s",
+                tool_name,
+                exc.status_code,
+                user_id,
+            )
+            safe_msg = _APP_ERROR_MESSAGES.get(
+                exc.status_code,
+                "Unable to complete this tool request.",
+            )
+        return _rpc_result(rpc_id, _tool_text_result(safe_msg, is_error=True))
+    except ValueError:
+        logger.warning("MCP tool %s invalid arguments for user %s", tool_name, user_id)
+        return _rpc_result(
+            rpc_id,
+            _tool_text_result(
+                "Invalid tool arguments. Check the tool input schema and try again.",
+                is_error=True,
+            ),
+        )
+    except Exception:
+        logger.exception("MCP tool %s failed for user %s", tool_name, user_id)
+        return _rpc_result(
+            rpc_id,
+            _tool_text_result(
+                "An unexpected server error occurred while running this tool. Please try again.",
+                is_error=True,
+            ),
+        )
+
+
+async def _dispatch_tool(
+    *,
+    tool_name: str,
+    arguments: dict[str, Any],
+    user_id: PydanticObjectId,
+    profile_service: ProfileService,
+    portfolio_service: PortfolioService,
+    resume_service: ResumeService,
+    resume_generation_service: ResumeGenerationService,
+    latex_service: LatexService,
+    cover_letter_service: CoverLetterService,
+    cover_letter_generation_service: CoverLetterGenerationService,
+    application_service: JobApplicationService,
+) -> Any:
+    if tool_name == "get_portfolio":
+        profile = await profile_service.get_profile_by_user_id(user_id)
+        portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+        return {
+            "personal_information": (
+                profile.personal_information.model_dump(mode="json")
+                if profile.personal_information
+                else None
+            ),
+            "life_story": profile.life_story,
+            "sections": [
+                s.model_dump(mode="json") for s in portfolio.sections if s.enabled
+            ],
+        }
+
+    if tool_name == "list_resume_templates":
+        return {"templates": latex_service.get_available_resume_templates()}
+
+    if tool_name == "list_resumes":
+        limit = max(1, min(int(arguments.get("limit", 10)), 50))
+        search_term = arguments.get("search_term")
+        filter_params = ResumeFilter(
+            skip=0,
+            limit=limit,
+            sort_by="updated_desc",
+            search_term=str(search_term).strip() if search_term else None,
+        )
+        resumes = await resume_service.filter_resumes(
+            user_id=user_id, filter_params=filter_params
+        )
+        total = await resume_service.count_resumes(
+            user_id=user_id, filter_params=filter_params
+        )
+        return {
+            "total": total,
+            "items": [_serialize_resume_summary(r) for r in resumes],
+        }
+
+    if tool_name == "get_resume":
+        rid = parse_object_id(str(arguments.get("resume_id", "")), "resume_id")
+        resume = await resume_service.get_resume_by_id(resume_id=rid, user_id=user_id)
+        storage = get_storage_provider()
+        return {
+            **_serialize_resume_summary(resume),
+            "content": resume.content,
+            "match_analysis": (
+                resume.match_analysis.model_dump(mode="json")
+                if resume.match_analysis
+                else None
+            ),
+            "pdf_url": (
+                storage.get_url(resume.resume_pdf_key)
+                if resume.resume_pdf_key
+                else None
+            ),
+        }
+
+    if tool_name == "create_resume":
+        job_description = str(arguments.get("job_description") or "").strip()
+        if len(job_description) < 10:
+            raise ValueError("job_description must be at least 10 characters.")
+        target_pages = arguments.get("target_pages")
+        if target_pages is not None and target_pages not in (1, 2):
+            raise ValueError("target_pages must be 1 or 2.")
+        template_id = arguments.get("template_id")
+        compile_pdf = bool(arguments.get("compile_pdf", True))
+        include_base64 = bool(arguments.get("include_pdf_base64", False))
+
+        profile = await profile_service.get_profile_by_user_id(user_id)
+        portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+        resume = await resume_service.create_resume(
+            user_id=user_id,
+            profile_id=require_object_id(profile.id),
+            portfolio_id=require_object_id(portfolio.id),
+            job_description=job_description,
+            job_description_url=arguments.get("job_description_url"),
+            template_id=template_id,
+            target_pages=target_pages,
+        )
+        rid = require_object_id(resume.id)
+        await resume_generation_service.generate_resume_textual_content(resume_id=rid)
+        resume = await resume_service.get_resume_by_id(rid, user_id)
+
+        pdf_url: str | None = None
+        pdf_bytes = b""
+        fit_meta: dict[str, Any] | None = None
+        if compile_pdf:
+            if target_pages in (1, 2):
+                (
+                    pdf_bytes,
+                    fit_result,
+                ) = await resume_generation_service.fit_resume_pages(
+                    resume_id=rid, target_pages=target_pages
+                )
+                fit_meta = {
+                    "target_pages": fit_result.target_pages,
+                    "actual_pages": fit_result.actual_pages,
+                    "last_page_fill_ratio": fit_result.last_page_fill_ratio,
+                    "layout_density": fit_result.layout_density,
+                    "iterations": fit_result.iterations,
+                    "status": fit_result.status,
+                    "message": fit_result.message,
+                }
+            else:
+                pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
+            storage = get_storage_provider()
+            pdf_key = await storage.save_resume_pdf(pdf_bytes, str(rid))
+            resume = await resume_service.set_resume_pdf_key(
+                resume_id=rid, user_id=user_id, pdf_key=pdf_key
+            )
+            pdf_url = storage.get_url(pdf_key)
+
+        filename = build_resume_pdf_filename(resume.company_name, resume.job_title)
+        response: dict[str, Any] = {
+            "resume": _serialize_resume_summary(resume),
+            "pdf_url": pdf_url,
+            "filename": filename,
+        }
+        if fit_meta is not None:
+            response["page_fit"] = fit_meta
+        if include_base64 and pdf_bytes:
+            response["pdf_base64"] = base64.b64encode(pdf_bytes).decode("ascii")
+            response["size_bytes"] = len(pdf_bytes)
+        return response
+
+    if tool_name == "fit_resume_pages":
+        rid = parse_object_id(str(arguments.get("resume_id", "")), "resume_id")
+        target_pages = arguments.get("target_pages")
+        if target_pages not in (1, 2):
+            raise ValueError("target_pages must be 1 or 2.")
+        include_base64 = bool(arguments.get("include_pdf_base64", False))
+
+        resume = await resume_service.get_resume_by_id(resume_id=rid, user_id=user_id)
+        if not resume.content:
+            raise ValueError("Resume has no content yet.")
+        pdf_bytes, fit_result = await resume_generation_service.fit_resume_pages(
+            resume_id=rid, target_pages=target_pages
+        )
+        storage = get_storage_provider()
+        pdf_key = await storage.save_resume_pdf(pdf_bytes, str(rid))
+        updated = await resume_service.set_resume_pdf_key(
+            resume_id=rid, user_id=user_id, pdf_key=pdf_key
+        )
+        filename = build_resume_pdf_filename(updated.company_name, updated.job_title)
+        result: dict[str, Any] = {
+            "resume": _serialize_resume_summary(updated),
+            "target_pages": fit_result.target_pages,
+            "actual_pages": fit_result.actual_pages,
+            "last_page_fill_ratio": fit_result.last_page_fill_ratio,
+            "layout_density": fit_result.layout_density,
+            "iterations": fit_result.iterations,
+            "status": fit_result.status,
+            "message": fit_result.message,
+            "pdf_url": storage.get_url(pdf_key),
+            "filename": filename,
+        }
+        if include_base64 and pdf_bytes:
+            result["pdf_base64"] = base64.b64encode(pdf_bytes).decode("ascii")
+            result["size_bytes"] = len(pdf_bytes)
+        return result
+
+    if tool_name == "get_resume_pdf":
+        rid = parse_object_id(str(arguments.get("resume_id", "")), "resume_id")
+        force = bool(arguments.get("force", False))
+        include_base64 = bool(arguments.get("include_base64", True))
+
+        resume = await resume_service.get_resume_by_id(resume_id=rid, user_id=user_id)
+        storage = get_storage_provider()
+        pdf_bytes: bytes
+        if resume.resume_pdf_key and not force:
+            pdf_bytes = await storage.get_file(resume.resume_pdf_key)
+            pdf_key = resume.resume_pdf_key
+        else:
+            profile = await profile_service.get_profile_by_id(resume.profile_id)
+            pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
+            pdf_key = await storage.save_resume_pdf(pdf_bytes, str(rid))
+            await resume_service.set_resume_pdf_key(
+                resume_id=rid, user_id=user_id, pdf_key=pdf_key
+            )
+
+        filename = build_resume_pdf_filename(resume.company_name, resume.job_title)
+        payload: dict[str, Any] = {
+            "resume_id": str(rid),
+            "pdf_url": storage.get_url(pdf_key),
+            "filename": filename,
+            "size_bytes": len(pdf_bytes),
+        }
+        if include_base64:
+            payload["pdf_base64"] = base64.b64encode(pdf_bytes).decode("ascii")
+        return payload
+
+    if tool_name == "create_cover_letter":
+        rid = parse_object_id(str(arguments.get("resume_id", "")), "resume_id")
+        generate_pdf = bool(arguments.get("generate_pdf", True))
+        # Verify resume ownership
+        await resume_service.get_resume_by_id(resume_id=rid, user_id=user_id)
+        profile = await profile_service.get_profile_by_user_id(user_id)
+        portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+        template_id = "default"
+        if profile.system_preferences and profile.system_preferences.templates:
+            template_id = profile.system_preferences.templates.get(
+                "default_cover_letter_template_id", "default"
+            )
+        cl = await cover_letter_service.create_cover_letter(
+            user_id=user_id,
+            profile_id=require_object_id(profile.id),
+            portfolio_id=require_object_id(portfolio.id),
+            resume_id=rid,
+            template_id=template_id,
+        )
+        cl_id = require_object_id(cl.id)
+        await cover_letter_generation_service.generate_cover_letter_content(
+            cover_letter_id=cl_id
+        )
+        if generate_pdf:
+            await cover_letter_generation_service.generate_pdf(cl_id)
+        cl = await cover_letter_service.get_cover_letter_by_id(
+            cover_letter_id=cl_id, user_id=user_id
+        )
+        storage = get_storage_provider()
+        return {
+            "id": str(cl.id),
+            "resume_id": str(cl.resume_id),
+            "template_id": cl.template_id,
+            "content": cl.content,
+            "has_pdf": bool(cl.cover_letter_pdf_key),
+            "pdf_url": (
+                storage.get_url(cl.cover_letter_pdf_key)
+                if cl.cover_letter_pdf_key
+                else None
+            ),
+        }
+
+    if tool_name == "list_applications":
+        limit = max(1, min(int(arguments.get("limit", 20)), 50))
+        status_filter = arguments.get("status")
+        items, total = await application_service.list(
+            user_id=user_id,
+            status=str(status_filter) if status_filter else None,
+            skip=0,
+            limit=limit,
+        )
+        return {
+            "total": total,
+            "items": [
+                {
+                    "id": str(app.id),
+                    "company_name": app.company_name,
+                    "job_title": app.job_title,
+                    "job_url": app.job_url,
+                    "status": app.status,
+                    "resume_id": str(app.resume_id) if app.resume_id else None,
+                    "cover_letter_id": (
+                        str(app.cover_letter_id) if app.cover_letter_id else None
+                    ),
+                    "updated_at": app.updated_at.isoformat()
+                    if app.updated_at
+                    else None,
+                }
+                for app in items
+            ],
+        }
+
+    raise ValueError(f"Unknown tool: {tool_name}")
