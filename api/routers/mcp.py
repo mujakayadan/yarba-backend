@@ -48,6 +48,15 @@ _JSONRPC_INVALID_REQUEST = -32600
 _JSONRPC_METHOD_NOT_FOUND = -32601
 _JSONRPC_INVALID_PARAMS = -32602
 
+_APP_ERROR_MESSAGES: dict[int, str] = {
+    400: "Invalid tool arguments. Check the tool input schema and try again.",
+    401: "Authentication failed.",
+    403: "You do not have permission to perform this action.",
+    404: "Requested resource was not found.",
+    409: "The request conflicts with existing data.",
+    422: "Invalid tool arguments. Check the tool input schema and try again.",
+}
+
 
 @dataclass(frozen=True)
 class _McpToolSpec:
@@ -417,17 +426,31 @@ async def mcp_endpoint(
             application_service=application_service,
         )
         return _rpc_result(rpc_id, _tool_text_result(data, is_error=False))
-    except (ValueError, AppException) as exc:
-        if isinstance(exc, AppException) and exc.status_code >= 500:
+    except AppException as exc:
+        if exc.status_code >= 500:
             logger.exception("MCP tool %s server error for user %s", tool_name, user_id)
-            return _rpc_result(
-                rpc_id,
-                _tool_text_result(
-                    "An unexpected server error occurred. Please try again.",
-                    is_error=True,
-                ),
+            safe_msg = "An unexpected server error occurred. Please try again."
+        else:
+            logger.warning(
+                "MCP tool %s client error (%s) for user %s",
+                tool_name,
+                exc.status_code,
+                user_id,
             )
-        return _rpc_result(rpc_id, _tool_text_result(str(exc), is_error=True))
+            safe_msg = _APP_ERROR_MESSAGES.get(
+                exc.status_code,
+                "Unable to complete this tool request.",
+            )
+        return _rpc_result(rpc_id, _tool_text_result(safe_msg, is_error=True))
+    except ValueError:
+        logger.warning("MCP tool %s invalid arguments for user %s", tool_name, user_id)
+        return _rpc_result(
+            rpc_id,
+            _tool_text_result(
+                "Invalid tool arguments. Check the tool input schema and try again.",
+                is_error=True,
+            ),
+        )
     except Exception:
         logger.exception("MCP tool %s failed for user %s", tool_name, user_id)
         return _rpc_result(
