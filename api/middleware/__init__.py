@@ -55,6 +55,7 @@ def setup_middlewares(app: FastAPI) -> None:
             "/api/v1/public/portfolio/chat": (10, 60),
             "/api/v1/public/portfolio/analytics/popular": (60, 60),
             "/api/v1/public/portfolio/events": (120, 60),
+            "/mcp": (60, 60),
             "/api/v1/resumes/.*/pdf": (
                 settings.api.pdf_rate_limit,
                 settings.api.pdf_rate_limit_window,

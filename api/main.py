@@ -151,6 +151,7 @@ from api.routers import (
     cover_letters,
     job_router,
     legal,
+    mcp,
     moderation,
     oauth_auth,
     password_auth,
@@ -225,6 +226,7 @@ app.include_router(
 app.include_router(legal.router, prefix=API_V1_PREFIX)
 app.include_router(moderation.router, prefix=API_V1_PREFIX)
 app.include_router(account.router, prefix=API_V1_PREFIX)
+app.include_router(mcp.router)
 
 
 @app.get("/", tags=["health"])
