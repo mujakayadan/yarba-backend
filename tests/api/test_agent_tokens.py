@@ -31,7 +31,7 @@ async def test_create_and_use_agent_token(
         headers={"Authorization": f"Bearer {token}"},
         json={
             "label": "test agent",
-            "scopes": ["applications:read"],
+            "scopes": ["applications:read", "profiles:write"],
             "expires_in_days": 30,
         },
     )

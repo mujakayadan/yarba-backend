@@ -15,6 +15,7 @@ VALID_SCOPES: frozenset[str] = frozenset(
         "cover_letters:read",
         "cover_letters:write",
         "profiles:read",
+        "profiles:write",
         "applications:read",
         "applications:write",
         "applications:demographics:read",
@@ -28,6 +29,7 @@ class AgentAccessToken(Document):
 
     Security: a valid token acts as the owning user within its scopes.
     The ``profiles:read`` scope exposes full personal PII to the holder.
+    The ``profiles:write`` scope allows updating profile and portfolio content.
     The ``applications:demographics:read`` scope exposes decrypted EEO data.
     The ``applications:credentials:read`` scope exposes the stored careers-site password.
     """

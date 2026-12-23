@@ -11,7 +11,8 @@ from httpx import AsyncClient
 from api.main import app as fastapi_app
 from api.middleware.auth import get_current_active_user, get_current_user
 from core.models.agent_access_token import AgentAccessToken
-from core.models.portfolio import PortfolioSection, SectionEntry
+from core.models.portfolio import Portfolio, PortfolioSection, SectionEntry, TagGroup
+from core.models.profile import PersonalInformation, Profile
 from core.models.resume import Resume
 from core.utils.tokens import AGENT_TOKEN_PREFIX, generate_token, hash_token
 
@@ -25,6 +26,7 @@ async def test_mcp_discovery_and_auth_required(async_client: AsyncClient) -> Non
     assert body["transport"] == "streamable-http"
     assert "create_resume" in body["tools"]
     assert "get_resume_pdf" in body["tools"]
+    assert "update_portfolio" in body["tools"]
 
     fastapi_app.dependency_overrides.pop(get_current_user, None)
     fastapi_app.dependency_overrides.pop(get_current_active_user, None)
@@ -205,3 +207,454 @@ async def test_mcp_get_portfolio_and_get_resume_pdf(
     assert pdf_payload["pdf_url"] == "https://cdn.yarba.app/resumes/test.pdf"
     assert pdf_payload["size_bytes"] == len(b"%PDF-1.4\nfake-bytes")
     assert base64.b64decode(pdf_payload["pdf_base64"]) == b"%PDF-1.4\nfake-bytes"
+
+
+async def _call_mcp_tool(
+    async_client: AsyncClient,
+    *,
+    name: str,
+    arguments: dict,
+    headers: dict[str, str],
+    rpc_id: int = 1,
+) -> dict:
+    resp = await async_client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        headers=headers,
+    )
+    assert resp.status_code == 200
+    return resp.json()["result"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_update_portfolio_scope_enforcement(
+    async_client: AsyncClient,
+    test_user,
+    test_profile,
+    test_portfolio,
+) -> None:
+    fastapi_app.dependency_overrides.pop(get_current_user, None)
+    fastapi_app.dependency_overrides.pop(get_current_active_user, None)
+
+    now = datetime.now(UTC)
+    readonly_pat = generate_token(AGENT_TOKEN_PREFIX)
+    await AgentAccessToken(
+        token_hash=hash_token(readonly_pat),
+        user_id=test_user.id,
+        label="readonly-profile",
+        scopes=["profiles:read"],
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    ).insert()
+    readonly_headers = {"Authorization": f"Bearer {readonly_pat}"}
+
+    list_readonly = await async_client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers=readonly_headers,
+    )
+    assert list_readonly.status_code == 200
+    readonly_names = {t["name"] for t in list_readonly.json()["result"]["tools"]}
+    assert "get_portfolio" in readonly_names
+    assert "update_portfolio" not in readonly_names
+
+    denied = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={"life_story": "Should not be written"},
+        headers=readonly_headers,
+        rpc_id=2,
+    )
+    assert denied["isError"] is True
+    assert "profiles:write" in denied["content"][0]["text"]
+
+    unchanged_profile = await Profile.find_one(Profile.user_id == test_user.id)
+    assert unchanged_profile is not None
+    assert unchanged_profile.life_story == test_profile.life_story
+
+    write_pat = generate_token(AGENT_TOKEN_PREFIX)
+    await AgentAccessToken(
+        token_hash=hash_token(write_pat),
+        user_id=test_user.id,
+        label="write-profile",
+        scopes=["profiles:write"],
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    ).insert()
+    write_headers = {"Authorization": f"Bearer {write_pat}"}
+
+    list_write = await async_client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+        headers=write_headers,
+    )
+    assert list_write.status_code == 200
+    write_tools = {t["name"]: t for t in list_write.json()["result"]["tools"]}
+    assert "update_portfolio" in write_tools
+    assert (
+        "personal_information"
+        in write_tools["update_portfolio"]["inputSchema"]["properties"]
+    )
+
+    allowed = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={"life_story": "Updated via PAT"},
+        headers=write_headers,
+        rpc_id=4,
+    )
+    assert allowed["isError"] is False
+    payload = json.loads(allowed["content"][0]["text"])
+    assert payload["life_story"] == "Updated via PAT"
+    assert "updated_at" in payload
+
+
+@pytest.mark.asyncio
+async def test_mcp_update_portfolio_partial_patches_and_preservation(
+    async_client: AsyncClient,
+    test_user,
+    test_profile,
+    test_portfolio,
+    auth_headers,
+) -> None:
+    profile = await Profile.find_one(Profile.user_id == test_user.id)
+    assert profile is not None
+    profile.personal_information = PersonalInformation(
+        full_name="Ada Lovelace",
+        email="ada@example.com",
+        phone="+1-555-0100",
+        address="London, UK",
+        linkedin="https://linkedin.com/in/ada",
+        github="https://github.com/ada",
+        website="https://ada.dev",
+        calendly_url="https://calendly.com/ada",
+    )
+    profile.life_story = "Original story"
+    profile.api_keys = {"openai": "sk-secret-value"}
+    profile.demographics_encrypted = "enc-demographics"
+    profile.apply_credentials_encrypted = "enc-creds"
+    await profile.save()
+
+    portfolio = await Portfolio.find_one(Portfolio.user_id == test_user.id)
+    assert portfolio is not None
+    portfolio.sections = [
+        PortfolioSection(
+            id="sum-1",
+            title="Career Summary",
+            layout="summary",
+            order=0,
+            enabled=True,
+            text="Systems engineer focused on compilers.",
+        ),
+        PortfolioSection(
+            id="exp-1",
+            title="Work Experience",
+            layout="timeline",
+            order=1,
+            enabled=True,
+            entries=[
+                SectionEntry(
+                    title="Senior Engineer",
+                    subtitle="Analytical Engines",
+                    location="London",
+                    start_date="2023-01",
+                    current=True,
+                    description="Core runtime team",
+                    bullets=["Built engine", "Wrote docs", "Mentored interns"],
+                ),
+                SectionEntry(
+                    title="Junior Engineer",
+                    subtitle="Babbage Co",
+                    bullets=["Assisted proofs"],
+                ),
+            ],
+        ),
+        PortfolioSection(
+            id="skills-1",
+            title="Skills",
+            layout="grouped_tags",
+            order=2,
+            enabled=True,
+            groups=[
+                TagGroup(label="Languages", tags=["Python", "Java"]),
+                TagGroup(label="Infra", tags=["Docker"]),
+            ],
+        ),
+    ]
+    await portfolio.save()
+
+    # 1. Partial personal_information update (preserves omitted fields and sections)
+    pi_res = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={
+            "personal_information": {
+                "phone": "+1-555-0199",
+                "website": None,
+            }
+        },
+        headers=auth_headers,
+        rpc_id=10,
+    )
+    assert pi_res["isError"] is False
+    pi_payload = json.loads(pi_res["content"][0]["text"])
+    assert pi_payload["personal_information"] == {
+        "full_name": "Ada Lovelace",
+        "email": "ada@example.com",
+        "phone": "+1-555-0199",
+        "address": "London, UK",
+        "linkedin": "https://linkedin.com/in/ada",
+        "github": "https://github.com/ada",
+        "website": None,
+        "calendly_url": "https://calendly.com/ada",
+    }
+    assert pi_payload["life_story"] == "Original story"
+    assert [s["id"] for s in pi_payload["sections"]] == ["sum-1", "exp-1", "skills-1"]
+    serialized_text = json.dumps(pi_payload)
+    assert "sk-secret-value" not in serialized_text
+    assert "enc-demographics" not in serialized_text
+    assert "enc-creds" not in serialized_text
+
+    # 2. Granular section, entry, bullet, and tag-group patches
+    sec_res = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={
+            "life_story": "Updated narrative.",
+            "sections": [
+                {
+                    "id": "exp-1",
+                    "entry_patches": [
+                        {
+                            "index": 0,
+                            "title": "Staff Engineer",
+                            "end_date": "2025-06",
+                            "current": False,
+                            "bullet_patches": [
+                                {
+                                    "op": "replace",
+                                    "index": 0,
+                                    "text": "Architected engine",
+                                },
+                                {"op": "delete", "index": 1},
+                                {"op": "append", "text": "Cut latency by 40%"},
+                            ],
+                        },
+                        {
+                            "op": "append",
+                            "title": "Research Intern",
+                            "subtitle": "University Lab",
+                            "bullets": ["Published benchmark"],
+                        },
+                    ],
+                },
+                {
+                    "id": "skills-1",
+                    "group_patches": [
+                        {
+                            "match_label": "Languages",
+                            "add_tags": ["Rust", "Python"],
+                            "remove_tags": ["Java"],
+                        },
+                        {
+                            "op": "append",
+                            "label": "Databases",
+                            "tags": ["MongoDB"],
+                        },
+                    ],
+                },
+                {
+                    "id": "pubs-1",
+                    "op": "create",
+                    "title": "Publications",
+                    "layout": "bullets",
+                    "entries": [{"title": "Notes on the Engine", "meta": "1843"}],
+                },
+            ],
+        },
+        headers=auth_headers,
+        rpc_id=11,
+    )
+    assert sec_res["isError"] is False
+    sec_payload = json.loads(sec_res["content"][0]["text"])
+    assert sec_payload["life_story"] == "Updated narrative."
+
+    # Untouched summary section preserved
+    sections_by_id = {s["id"]: s for s in sec_payload["sections"]}
+    assert sections_by_id["sum-1"]["text"] == "Systems engineer focused on compilers."
+
+    # Work experience entry 0 preserved untouched fields & updated period + bullets
+    exp_entries = sections_by_id["exp-1"]["entries"]
+    assert len(exp_entries) == 3
+    assert exp_entries[0]["title"] == "Staff Engineer"
+    assert exp_entries[0]["subtitle"] == "Analytical Engines"
+    assert exp_entries[0]["location"] == "London"
+    assert exp_entries[0]["description"] == "Core runtime team"
+    assert exp_entries[0]["period"] == "Jan 2023 - Jun 2025"
+    assert exp_entries[0]["bullets"] == [
+        "Architected engine",
+        "Mentored interns",
+        "Cut latency by 40%",
+    ]
+    assert exp_entries[1]["title"] == "Junior Engineer"
+    assert exp_entries[2]["title"] == "Research Intern"
+
+    # Skills groups patched without clobbering Infra
+    skill_groups = sections_by_id["skills-1"]["groups"]
+    assert skill_groups == [
+        {"label": "Languages", "tags": ["Python", "Rust"]},
+        {"label": "Infra", "tags": ["Docker"]},
+        {"label": "Databases", "tags": ["MongoDB"]},
+    ]
+
+    # Newly created section appended at end
+    assert [s["id"] for s in sec_payload["sections"]] == [
+        "sum-1",
+        "exp-1",
+        "skills-1",
+        "pubs-1",
+    ]
+
+    # 3. Reorder + disable + delete, and verify match with get_portfolio
+    reorder_res = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={
+            "sections": [
+                {"id": "pubs-1", "order": 0},
+                {"id": "sum-1", "enabled": False},
+                {"id": "skills-1", "op": "delete"},
+            ]
+        },
+        headers=auth_headers,
+        rpc_id=12,
+    )
+    assert reorder_res["isError"] is False
+    reorder_payload = json.loads(reorder_res["content"][0]["text"])
+    assert [s["id"] for s in reorder_payload["sections"]] == ["pubs-1", "exp-1"]
+
+    get_res = await _call_mcp_tool(
+        async_client,
+        name="get_portfolio",
+        arguments={},
+        headers=auth_headers,
+        rpc_id=13,
+    )
+    get_payload = json.loads(get_res["content"][0]["text"])
+    assert {
+        "personal_information": reorder_payload["personal_information"],
+        "life_story": reorder_payload["life_story"],
+        "sections": reorder_payload["sections"],
+    } == get_payload
+
+
+@pytest.mark.asyncio
+async def test_mcp_update_portfolio_validation_and_atomicity(
+    async_client: AsyncClient,
+    test_user,
+    test_profile,
+    test_portfolio,
+    auth_headers,
+) -> None:
+    portfolio = await Portfolio.find_one(Portfolio.user_id == test_user.id)
+    assert portfolio is not None
+    portfolio.sections = [
+        PortfolioSection(
+            id="exp-1",
+            title="Work Experience",
+            layout="timeline",
+            order=0,
+            enabled=True,
+            entries=[SectionEntry(title="Engineer", bullets=["One"])],
+        )
+    ]
+    await portfolio.save()
+
+    invalid_payloads = [
+        {},
+        {"unknown_key": 1},
+        {"personal_information": {}},
+        {"personal_information": {"email": "not-an-email"}},
+        {"personal_information": {"email": None}},
+        {"sections": []},
+        {
+            "sections": [
+                {
+                    "id": "exp-1",
+                    "entry_patches": [{"index": 0, "start_date": "2025-13"}],
+                }
+            ]
+        },
+        {
+            "sections": [
+                {"id": "exp-1", "entry_patches": [{"index": 5, "title": "OOB"}]}
+            ]
+        },
+        {
+            "sections": [
+                {
+                    "id": "exp-1",
+                    "entry_patches": [
+                        {
+                            "index": 0,
+                            "bullet_patches": [
+                                {"op": "replace", "index": 3, "text": "OOB"}
+                            ],
+                        }
+                    ],
+                }
+            ]
+        },
+        {
+            "sections": [
+                {
+                    "id": "exp-1",
+                    "entry_patches": [
+                        {
+                            "index": 0,
+                            "bullets": ["A"],
+                            "bullet_patches": [{"op": "append", "text": "B"}],
+                        }
+                    ],
+                }
+            ]
+        },
+    ]
+
+    for idx, bad_args in enumerate(invalid_payloads, start=20):
+        res = await _call_mcp_tool(
+            async_client,
+            name="update_portfolio",
+            arguments=bad_args,
+            headers=auth_headers,
+            rpc_id=idx,
+        )
+        assert res["isError"] is True, f"Expected error for payload {bad_args}"
+
+    # Atomicity: valid personal_information + missing section id must not persist profile
+    profile_before = await Profile.find_one(Profile.user_id == test_user.id)
+    assert profile_before is not None
+    original_phone = profile_before.personal_information.phone
+
+    atomic_fail = await _call_mcp_tool(
+        async_client,
+        name="update_portfolio",
+        arguments={
+            "personal_information": {"phone": "+1-555-9999"},
+            "sections": [{"id": "missing-sec", "title": "Nope"}],
+        },
+        headers=auth_headers,
+        rpc_id=40,
+    )
+    assert atomic_fail["isError"] is True
+
+    profile_after = await Profile.find_one(Profile.user_id == test_user.id)
+    assert profile_after is not None
+    assert profile_after.personal_information.phone == original_phone
