@@ -10,6 +10,7 @@ from config.logging_config import get_logger
 from ..exceptions.base import NotFoundException
 from ..models.portfolio import Portfolio, PortfolioSection, normalize_sections
 from ..models.user import User
+from ..schemas.portfolio_patch import SectionPatch, apply_section_patches
 
 logger = get_logger(__name__)
 
@@ -82,6 +83,16 @@ class PortfolioService:
         """Replace and reorder the sections on a user's portfolio."""
         portfolio = await self.get_portfolio_by_user_id(user_id)
         portfolio.sections = normalize_sections(sections)
+        portfolio.updated_at = datetime.now(UTC)
+        await portfolio.save()
+        return portfolio
+
+    async def patch_sections(
+        self, user_id: PydanticObjectId, patches: list[SectionPatch]
+    ) -> Portfolio:
+        """Apply partial section patches without clobbering untouched sections."""
+        portfolio = await self.get_portfolio_by_user_id(user_id)
+        portfolio.sections = apply_section_patches(portfolio.sections, patches)
         portfolio.updated_at = datetime.now(UTC)
         await portfolio.save()
         return portfolio
