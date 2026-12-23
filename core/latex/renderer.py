@@ -81,6 +81,13 @@ DEFAULT_COVER_LETTER_TEMPLATE_ID = "standard"
 
 VALID_LAYOUT_DENSITIES = frozenset({"normal", "compact"})
 
+_LAYOUT_HYGIENE_PREAMBLE = (
+    "\n% Prevent orphan role/project headings separated from their bullets\n"
+    "\\clubpenalty=10000\n"
+    "\\widowpenalty=10000\n"
+    "\\setlist[itemize,2]{before=\\nopagebreak}\n"
+)
+
 _COMPACT_DENSITY_PREAMBLE = (
     "\n% Compact layout density overrides\n"
     "\\addtolength{\\topmargin}{-0.12in}\n"
@@ -272,10 +279,13 @@ def render_resume_tex(
         "sections": _normalize_sections(resume_content.get("sections")),
     }
     rendered = _get_jinja_env().get_template(meta["file"]).render(**context)
-    if layout_density == "compact" and "\\begin{document}" in rendered:
+    if "\\begin{document}" in rendered:
+        preamble = _LAYOUT_HYGIENE_PREAMBLE
+        if layout_density == "compact":
+            preamble += _COMPACT_DENSITY_PREAMBLE
         rendered = rendered.replace(
             "\\begin{document}",
-            f"{_COMPACT_DENSITY_PREAMBLE}\\begin{{document}}",
+            f"{preamble}\\begin{{document}}",
             1,
         )
     return rendered

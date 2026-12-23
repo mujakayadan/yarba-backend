@@ -129,6 +129,7 @@ async def test_mcp_get_portfolio_and_get_resume_pdf(
     test_profile,
     test_portfolio,
     auth_headers,
+    caplog,
 ) -> None:
     test_portfolio.sections = [
         PortfolioSection(
@@ -142,17 +143,21 @@ async def test_mcp_get_portfolio_and_get_resume_pdf(
     ]
     await test_portfolio.save()
 
-    port_resp = await async_client.post(
-        "/mcp",
-        json={
-            "jsonrpc": "2.0",
-            "id": 10,
-            "method": "tools/call",
-            "params": {"name": "get_portfolio", "arguments": {}},
-        },
-        headers=auth_headers,
-    )
+    with caplog.at_level("INFO", logger="api.routers.mcp"):
+        port_resp = await async_client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {"name": "get_portfolio", "arguments": {}},
+            },
+            headers=auth_headers,
+        )
     assert port_resp.status_code == 200
+    assert any(
+        "MCP tools/call ok tool=get_portfolio" in rec.message for rec in caplog.records
+    )
     port_result = port_resp.json()["result"]
     assert port_result["isError"] is False
     port_payload = json.loads(port_result["content"][0]["text"])

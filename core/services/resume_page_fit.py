@@ -20,7 +20,10 @@ logger = get_logger(__name__)
 
 MAX_LLM_ITERATIONS = 2
 MICRO_OVERFLOW_FILL_THRESHOLD = 0.14
-MIN_MULTI_PAGE_LAST_FILL = 0.45
+MIN_SINGLE_PAGE_FILL = 0.80
+MIN_MULTI_PAGE_LAST_FILL = 0.82
+IDEAL_LAST_PAGE_FILL = 0.90
+APPROX_LINES_PER_PAGE = 48
 
 FitStatus = Literal["already_fitted", "fitted_compact", "fitted", "best_effort"]
 
@@ -52,18 +55,15 @@ def is_good_page_fit(metrics: PdfLayoutMetrics, target_pages: int) -> bool:
     """Return True when the compiled PDF cleanly matches the target page count."""
     if metrics.page_count != target_pages:
         return False
-    if target_pages == 1:
-        return True
-    return metrics.last_page_fill_ratio >= MIN_MULTI_PAGE_LAST_FILL
+    min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
+    return metrics.last_page_fill_ratio >= min_fill
 
 
 def score_page_fit(metrics: PdfLayoutMetrics, target_pages: int) -> float:
     """Lower is better: 0.0 is an ideal fit for target_pages."""
     diff = abs(metrics.page_count - target_pages)
     if diff == 0:
-        if target_pages == 1:
-            return 0.0
-        return max(0.0, 0.55 - metrics.last_page_fill_ratio)
+        return max(0.0, IDEAL_LAST_PAGE_FILL - metrics.last_page_fill_ratio)
     if metrics.page_count > target_pages:
         return diff * 10.0 + metrics.last_page_fill_ratio
     return diff * 10.0 + (1.0 - metrics.last_page_fill_ratio)
@@ -73,15 +73,17 @@ def build_length_guidance(target_pages: int | None) -> str:
     """Return a concise prompt instruction for initial resume generation."""
     if target_pages == 1:
         return (
-            "Aim for a tight, high-impact 1-page PDF resume. Prioritize the most "
-            "relevant roles, projects, and concise bullets so the document fits cleanly "
-            "on a single page."
+            "Aim for a tight, high-impact 1-page PDF resume (~85-92% full). "
+            "Prioritize the most relevant roles, projects, and concise bullets so "
+            "the document fills a single page cleanly without overflowing."
         )
     if target_pages == 2:
         return (
-            "Aim for a balanced 2-page PDF resume using verified entries from the "
-            "candidate's portfolio. Include sufficient relevant experience, projects, "
-            "education, and skills to fill 2 pages naturally without fabricating facts."
+            "Aim for a well-balanced 2-page PDF resume (~85-92% full on page 2) "
+            "using verified entries from the candidate's portfolio. Include enough "
+            "relevant experience, projects, education, publications, awards, and "
+            "skills to fill page 2 naturally without leaving large blank space at "
+            "the bottom or fabricating facts."
         )
     return ""
 
@@ -104,11 +106,23 @@ def _build_adjustment_prompt(
             f"while preserving the strongest evidence for the target role."
         )
     else:
+        if metrics.page_count < target_pages:
+            remaining_pages = (target_pages - metrics.page_count) + max(
+                0.0, IDEAL_LAST_PAGE_FILL - metrics.last_page_fill_ratio
+            )
+            approx_lines = max(6, round(remaining_pages * APPROX_LINES_PER_PAGE))
+        else:
+            remaining_ratio = max(
+                0.0, IDEAL_LAST_PAGE_FILL - metrics.last_page_fill_ratio
+            )
+            approx_lines = max(3, round(remaining_ratio * APPROX_LINES_PER_PAGE))
         direction = (
             f"The compiled PDF is currently {metrics.page_count} page(s) "
-            f"(the last page is ~{fill_pct}% full), which is TOO SPARSE for the {target_pages}-page target.\n"
-            f"Action: Add additional relevant entries, projects, coursework, or bullets copied "
-            f"strictly from Portfolio Data so the resume fills {target_pages} page(s) naturally. "
+            f"(the last page is ~{fill_pct}% full), leaving roughly ~{approx_lines} lines of "
+            f"empty whitespace below the target fill (~85-92% of page {target_pages}).\n"
+            f"Action: Add relevant verified entries (additional roles, projects, publications, "
+            f"awards, certifications, or concrete bullets) copied strictly from Portfolio Data "
+            f"to fill roughly ~{approx_lines} lines without spilling onto page {target_pages + 1}. "
             f"CRITICAL: Never invent, exaggerate, or fabricate any facts not present in Portfolio Data. "
             f"If Portfolio Data has no more relevant items, return the truthful content as-is."
         )
@@ -290,11 +304,12 @@ async def fit_resume_to_pages(
     current_content = dict(best.content)
     current_metrics = best.metrics
 
+    min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
     for iteration in range(1, MAX_LLM_ITERATIONS + 1):
         iterations_run = iteration
         was_expanding = current_metrics.page_count < target_pages or (
             current_metrics.page_count == target_pages
-            and current_metrics.last_page_fill_ratio < MIN_MULTI_PAGE_LAST_FILL
+            and current_metrics.last_page_fill_ratio < min_fill
         )
         prompt = _build_adjustment_prompt(
             target_pages=target_pages,

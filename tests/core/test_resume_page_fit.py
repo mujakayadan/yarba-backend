@@ -82,12 +82,13 @@ def test_inspect_pdf_layout_empty_and_fallback():
 
 
 def test_score_and_good_fit_rules():
-    assert is_good_page_fit(PdfLayoutMetrics(1, 0.72), target_pages=1)
+    assert not is_good_page_fit(PdfLayoutMetrics(1, 0.72), target_pages=1)
+    assert is_good_page_fit(PdfLayoutMetrics(1, 0.85), target_pages=1)
     assert not is_good_page_fit(PdfLayoutMetrics(2, 0.10), target_pages=1)
-    assert not is_good_page_fit(PdfLayoutMetrics(2, 0.25), target_pages=2)
-    assert is_good_page_fit(PdfLayoutMetrics(2, 0.70), target_pages=2)
-    assert score_page_fit(PdfLayoutMetrics(2, 0.70), 2) < score_page_fit(
-        PdfLayoutMetrics(2, 0.20), 2
+    assert not is_good_page_fit(PdfLayoutMetrics(2, 0.70), target_pages=2)
+    assert is_good_page_fit(PdfLayoutMetrics(2, 0.85), target_pages=2)
+    assert score_page_fit(PdfLayoutMetrics(2, 0.88), 2) < score_page_fit(
+        PdfLayoutMetrics(2, 0.70), 2
     )
     assert score_page_fit(PdfLayoutMetrics(1, 0.90), 1) < score_page_fit(
         PdfLayoutMetrics(2, 0.10), 1
@@ -248,3 +249,49 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
     assert result.actual_pages == 1
     assert result.iterations == 1
     llm_service.get_structured_completion.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_fit_resume_expands_underfilled_two_page_resume():
+    resume = _mock_resume()
+    profile = SimpleNamespace()
+    latex_service = MagicMock()
+    latex_service.generate_resume_latex = AsyncMock(
+        return_value="\\begin{document}\\end{document}"
+    )
+    latex_service.compile_latex_to_pdf = AsyncMock(
+        side_effect=[b"%PDF-sparse-2p", b"%PDF-full-2p"]
+    )
+
+    expanded = ResumeOutputSchema.model_validate(_sample_content())
+    llm_service = MagicMock()
+    llm_service.configure_for_user = AsyncMock()
+    llm_service.get_structured_completion = AsyncMock(return_value=(expanded, {}))
+    prompt_service = MagicMock()
+    prompt_service.get_system_prompt = AsyncMock(return_value="sys")
+
+    with patch(
+        "core.services.resume_page_fit.inspect_pdf_layout",
+        side_effect=[
+            PdfLayoutMetrics(page_count=2, last_page_fill_ratio=0.70),
+            PdfLayoutMetrics(page_count=2, last_page_fill_ratio=0.88),
+        ],
+    ):
+        pdf_bytes, result = await fit_resume_to_pages(
+            resume=resume,
+            profile=profile,
+            target_pages=2,
+            latex_service=latex_service,
+            llm_service=llm_service,
+            prompt_service=prompt_service,
+            portfolio_data=_sample_content(),
+        )
+
+    assert pdf_bytes == b"%PDF-full-2p"
+    assert result.status == "fitted"
+    assert result.actual_pages == 2
+    assert result.last_page_fill_ratio == pytest.approx(0.88)
+    assert result.iterations == 1
+    prompt_arg = llm_service.get_structured_completion.call_args.kwargs["prompt"]
+    assert "lines of empty whitespace" in prompt_arg
+    assert "70% full" in prompt_arg
