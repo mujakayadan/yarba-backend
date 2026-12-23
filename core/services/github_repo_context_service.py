@@ -42,7 +42,7 @@ def extract_github_login(github_value: str | None) -> str | None:
 
     if raw.startswith("@"):
         candidate = raw[1:].strip().split("/", 1)[0]
-    elif "github.com" in raw.lower():
+    elif "://" in raw or "/" in raw or "." in raw:
         normalized = raw if "://" in raw else f"https://{raw}"
         parsed = urlparse(normalized)
         host = (parsed.hostname or "").lower()
@@ -53,7 +53,7 @@ def extract_github_login(github_value: str | None) -> str | None:
             return None
         candidate = segments[0]
     else:
-        candidate = raw.split("/", 1)[0]
+        candidate = raw
 
     candidate = candidate.strip()
     if not _GITHUB_LOGIN_PATTERN.match(candidate):
