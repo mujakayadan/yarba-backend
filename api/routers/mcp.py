@@ -2,6 +2,7 @@
 
 import base64
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -400,8 +401,18 @@ async def mcp_endpoint(
             f"Unknown tool: {tool_name}",
         )
 
+    user_id = PydanticObjectId(current_user.id)
+    auth_type = getattr(request.state, "auth_token_type", "jwt")
+
     if not _has_scopes(granted_scopes, spec.required_scopes):
         missing = sorted(set(spec.required_scopes) - (granted_scopes or set()))
+        logger.warning(
+            "MCP tools/call denied tool=%s user=%s auth=%s missing_scopes=%s",
+            tool_name,
+            user_id,
+            auth_type,
+            ",".join(missing),
+        )
         return _rpc_result(
             rpc_id,
             _tool_text_result(
@@ -410,7 +421,7 @@ async def mcp_endpoint(
             ),
         )
 
-    user_id = PydanticObjectId(current_user.id)
+    started = time.monotonic()
     try:
         data = await _dispatch_tool(
             tool_name=tool_name,
@@ -425,17 +436,35 @@ async def mcp_endpoint(
             cover_letter_generation_service=cover_letter_generation_service,
             application_service=application_service,
         )
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        logger.info(
+            "MCP tools/call ok tool=%s user=%s auth=%s ms=%d",
+            tool_name,
+            user_id,
+            auth_type,
+            elapsed_ms,
+        )
         return _rpc_result(rpc_id, _tool_text_result(data, is_error=False))
     except AppException as exc:
+        elapsed_ms = round((time.monotonic() - started) * 1000)
         if exc.status_code >= 500:
-            logger.exception("MCP tool %s server error for user %s", tool_name, user_id)
+            logger.exception(
+                "MCP tools/call error tool=%s user=%s auth=%s status=%s ms=%d",
+                tool_name,
+                user_id,
+                auth_type,
+                exc.status_code,
+                elapsed_ms,
+            )
             safe_msg = "An unexpected server error occurred. Please try again."
         else:
             logger.warning(
-                "MCP tool %s client error (%s) for user %s",
+                "MCP tools/call client_error tool=%s user=%s auth=%s status=%s ms=%d",
                 tool_name,
-                exc.status_code,
                 user_id,
+                auth_type,
+                exc.status_code,
+                elapsed_ms,
             )
             safe_msg = _APP_ERROR_MESSAGES.get(
                 exc.status_code,
@@ -443,7 +472,14 @@ async def mcp_endpoint(
             )
         return _rpc_result(rpc_id, _tool_text_result(safe_msg, is_error=True))
     except ValueError:
-        logger.warning("MCP tool %s invalid arguments for user %s", tool_name, user_id)
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        logger.warning(
+            "MCP tools/call invalid_args tool=%s user=%s auth=%s ms=%d",
+            tool_name,
+            user_id,
+            auth_type,
+            elapsed_ms,
+        )
         return _rpc_result(
             rpc_id,
             _tool_text_result(
@@ -452,7 +488,14 @@ async def mcp_endpoint(
             ),
         )
     except Exception:
-        logger.exception("MCP tool %s failed for user %s", tool_name, user_id)
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        logger.exception(
+            "MCP tools/call failed tool=%s user=%s auth=%s ms=%d",
+            tool_name,
+            user_id,
+            auth_type,
+            elapsed_ms,
+        )
         return _rpc_result(
             rpc_id,
             _tool_text_result(
