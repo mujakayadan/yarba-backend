@@ -4,6 +4,7 @@ import base64
 import json
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from beanie import PydanticObjectId
@@ -25,6 +26,13 @@ from api.deps import (
 from api.schemas.resume import ResumeFilter
 from config.logging_config import get_logger
 from core.exceptions.base import AppException
+from core.models.portfolio import Portfolio
+from core.models.profile import Profile
+from core.schemas.portfolio_patch import (
+    PortfolioPartialUpdate,
+    apply_section_patches,
+    build_patched_personal_information,
+)
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 from core.services.cover_letter_service import CoverLetterService
 from core.services.job_application_service import JobApplicationService
@@ -78,6 +86,224 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
         input_schema={
             "type": "object",
             "properties": {},
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="update_portfolio",
+        description=(
+            "Partially update the authenticated user's profile (personal_information, "
+            "life_story) and/or dynamic portfolio sections (create, patch, reorder, or "
+            "delete sections, individual entries, bullets, or tag groups) without "
+            "clobbering omitted fields or untouched sections."
+        ),
+        required_scopes=("profiles:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "personal_information": {
+                    "type": "object",
+                    "description": (
+                        "Partial update for contact and personal details. Only provided "
+                        "fields are updated; omitted fields are preserved."
+                    ),
+                    "properties": {
+                        "full_name": {"type": ["string", "null"]},
+                        "email": {"type": "string", "format": "email"},
+                        "phone": {"type": ["string", "null"]},
+                        "address": {"type": ["string", "null"]},
+                        "linkedin": {"type": ["string", "null"]},
+                        "github": {"type": ["string", "null"]},
+                        "website": {"type": ["string", "null"]},
+                        "calendly_url": {"type": ["string", "null"]},
+                    },
+                    "minProperties": 1,
+                    "additionalProperties": False,
+                },
+                "life_story": {
+                    "type": ["string", "null"],
+                    "description": (
+                        "Updated life story / narrative context. Omit to keep existing value; "
+                        "pass null to clear."
+                    ),
+                },
+                "sections": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": (
+                        "List of section operations. Untouched sections are always preserved. "
+                        "By default, items with 'id' patch that existing section and items "
+                        "without 'id' create a new section."
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": {
+                                "type": "string",
+                                "enum": ["patch", "create", "upsert", "delete"],
+                            },
+                            "id": {"type": "string", "minLength": 1},
+                            "title": {"type": "string", "minLength": 1},
+                            "layout": {
+                                "type": "string",
+                                "enum": [
+                                    "summary",
+                                    "grouped_tags",
+                                    "timeline",
+                                    "bullets",
+                                ],
+                            },
+                            "order": {"type": "integer"},
+                            "enabled": {"type": "boolean"},
+                            "text": {"type": "string"},
+                            "groups": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {"type": "string"},
+                                        "tags": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "additionalProperties": False,
+                                },
+                            },
+                            "entries": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {"type": "string"},
+                                        "subtitle": {"type": "string"},
+                                        "location": {"type": "string"},
+                                        "period": {"type": "string"},
+                                        "start_date": {"type": ["string", "null"]},
+                                        "end_date": {"type": ["string", "null"]},
+                                        "current": {"type": "boolean"},
+                                        "url": {"type": ["string", "null"]},
+                                        "meta": {"type": "string"},
+                                        "description": {"type": "string"},
+                                        "bullets": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "additionalProperties": False,
+                                },
+                            },
+                            "entry_patches": {
+                                "type": "array",
+                                "minItems": 1,
+                                "description": (
+                                    "Non-destructive operations on entries[] in this section. "
+                                    "Defaults to 'patch' when 'index' is set, or 'append' when omitted."
+                                ),
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "op": {
+                                            "type": "string",
+                                            "enum": [
+                                                "patch",
+                                                "replace",
+                                                "append",
+                                                "insert",
+                                                "delete",
+                                            ],
+                                        },
+                                        "index": {"type": "integer", "minimum": 0},
+                                        "title": {"type": "string"},
+                                        "subtitle": {"type": "string"},
+                                        "location": {"type": "string"},
+                                        "period": {"type": "string"},
+                                        "start_date": {"type": ["string", "null"]},
+                                        "end_date": {"type": ["string", "null"]},
+                                        "current": {"type": "boolean"},
+                                        "url": {"type": ["string", "null"]},
+                                        "meta": {"type": "string"},
+                                        "description": {"type": "string"},
+                                        "bullets": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "bullet_patches": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "op": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "append",
+                                                            "insert",
+                                                            "replace",
+                                                            "delete",
+                                                        ],
+                                                    },
+                                                    "index": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                    },
+                                                    "text": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                    },
+                                                },
+                                                "required": ["op"],
+                                                "additionalProperties": False,
+                                            },
+                                        },
+                                    },
+                                    "additionalProperties": False,
+                                },
+                            },
+                            "group_patches": {
+                                "type": "array",
+                                "minItems": 1,
+                                "description": (
+                                    "Non-destructive operations on groups[] in a grouped_tags section. "
+                                    "Target an existing group by 'index' or 'match_label'."
+                                ),
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "op": {
+                                            "type": "string",
+                                            "enum": [
+                                                "patch",
+                                                "replace",
+                                                "append",
+                                                "insert",
+                                                "delete",
+                                            ],
+                                        },
+                                        "index": {"type": "integer", "minimum": 0},
+                                        "match_label": {"type": "string"},
+                                        "label": {"type": "string"},
+                                        "tags": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "add_tags": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "remove_tags": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "additionalProperties": False,
+                                },
+                            },
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+            },
             "additionalProperties": False,
         },
     ),
@@ -264,6 +490,26 @@ def _tool_text_result(payload: Any, *, is_error: bool = False) -> dict[str, Any]
     return {
         "content": [{"type": "text", "text": text}],
         "isError": is_error,
+    }
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def _serialize_portfolio_payload(
+    profile: Profile, portfolio: Portfolio
+) -> dict[str, Any]:
+    return {
+        "personal_information": (
+            profile.personal_information.model_dump(mode="json")
+            if profile.personal_information
+            else None
+        ),
+        "life_story": profile.life_story,
+        "sections": [
+            s.model_dump(mode="json") for s in portfolio.sections if s.enabled
+        ],
     }
 
 
@@ -522,16 +768,43 @@ async def _dispatch_tool(
     if tool_name == "get_portfolio":
         profile = await profile_service.get_profile_by_user_id(user_id)
         portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+        return _serialize_portfolio_payload(profile, portfolio)
+
+    if tool_name == "update_portfolio":
+        patch = PortfolioPartialUpdate.model_validate(arguments)
+        profile = await profile_service.get_profile_by_user_id(user_id)
+        portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+
+        profile_changed = False
+        if (
+            "personal_information" in patch.model_fields_set
+            and patch.personal_information is not None
+        ):
+            profile.personal_information = build_patched_personal_information(
+                profile.personal_information, patch.personal_information
+            )
+            profile_changed = True
+        if "life_story" in patch.model_fields_set:
+            profile.life_story = patch.life_story
+            profile_changed = True
+
+        next_sections = None
+        if patch.sections is not None:
+            next_sections = apply_section_patches(portfolio.sections, patch.sections)
+
+        if profile_changed:
+            profile = await profile_service.update_profile(profile)
+        if next_sections is not None:
+            portfolio.sections = next_sections
+            portfolio.updated_at = datetime.now(UTC)
+            await portfolio.save()
+
+        latest_updated_at = max(
+            _as_utc(profile.updated_at), _as_utc(portfolio.updated_at)
+        )
         return {
-            "personal_information": (
-                profile.personal_information.model_dump(mode="json")
-                if profile.personal_information
-                else None
-            ),
-            "life_story": profile.life_story,
-            "sections": [
-                s.model_dump(mode="json") for s in portfolio.sections if s.enabled
-            ],
+            **_serialize_portfolio_payload(profile, portfolio),
+            "updated_at": latest_updated_at.isoformat(),
         }
 
     if tool_name == "list_resume_templates":
