@@ -34,7 +34,9 @@ from core.schemas.portfolio_chat import (
     PortfolioChatResponse,
 )
 from core.services.content_policy_service import ContentPolicyService, PolicyDecision
+from core.services.github_repo_context_service import GitHubRepoContextService
 from core.services.llm_service import LLMService
+from core.services.portfolio_voice_service import PortfolioVoiceService
 from core.utils.object_id import require_object_id
 from prompts.portfolio_chat_prompts import PortfolioChatSystemPrompt
 
@@ -66,15 +68,22 @@ class PortfolioChatService:
         self,
         llm_service: LLMService,
         content_policy_service: ContentPolicyService | None = None,
+        github_repo_service: GitHubRepoContextService | None = None,
+        voice_service: PortfolioVoiceService | None = None,
     ) -> None:
         self.llm_service = llm_service
         self.content_policy = content_policy_service or ContentPolicyService()
+        self.github_repo_service = github_repo_service or GitHubRepoContextService()
+        self.voice_service = voice_service or PortfolioVoiceService(
+            content_policy_service=self.content_policy
+        )
         self.logger = get_logger(self.__class__.__name__)
 
     async def chat(
         self,
         request: PortfolioChatRequest,
         visitor_metadata: ChatVisitorMetadata | None = None,
+        public_base_url: str | None = None,
     ) -> PortfolioChatResponse:
         """Process a chat message for a portfolio subdomain."""
         subdomain = request.subdomain.strip().lower()
@@ -103,7 +112,24 @@ class PortfolioChatService:
             raise NotFoundException(message="Portfolio not found")
 
         profile = await Profile.find_one(Profile.user_id == website.user_id)
-        system_prompt = self._build_system_prompt(portfolio, profile)
+        github_repos: list[dict[str, Any]] = []
+        if (
+            website.config.chatbot_github_context_enabled
+            and profile
+            and profile.personal_information
+            and profile.personal_information.github
+        ):
+            github_repos = await self.github_repo_service.get_repo_digest(
+                profile.personal_information.github
+            )
+
+        conversation_mode = request.mode == "conversation"
+        system_prompt = self._build_system_prompt(
+            portfolio,
+            profile,
+            github_repos=github_repos,
+            conversation_mode=conversation_mode,
+        )
 
         conversation_id = request.conversation_id or str(uuid.uuid4())
         store_conversations = website.config.chatbot_store_conversations
@@ -147,9 +173,31 @@ class PortfolioChatService:
                 ),
             )
 
+        audio_url: str | None = None
+        if conversation_mode and self.voice_service.is_voice_configured(website):
+            voice_id = (website.config.voice_provider_voice_id or "").strip()
+            try:
+                audio_bytes = await self.voice_service.synthesize_with_voice_id(
+                    voice_id=voice_id,
+                    text=assistant_response,
+                )
+                clip_id = self.voice_service.store_clip(audio_bytes)
+                clip_path = f"/api/v1/public/portfolio/voice/clips/{clip_id}"
+                audio_url = (
+                    f"{public_base_url.rstrip('/')}{clip_path}"
+                    if public_base_url
+                    else clip_path
+                )
+            except Exception:
+                self.logger.warning(
+                    "Conversation-mode voice synthesis failed for subdomain %s; returning text only",
+                    subdomain,
+                )
+
         return PortfolioChatResponse(
             response=assistant_response,
             conversation_id=conversation_id,
+            audio_url=audio_url,
         )
 
     async def _append_exchange(
@@ -248,7 +296,12 @@ class PortfolioChatService:
         return messages
 
     def _build_system_prompt(
-        self, portfolio: Portfolio, profile: Profile | None
+        self,
+        portfolio: Portfolio,
+        profile: Profile | None,
+        *,
+        github_repos: list[dict[str, Any]] | None = None,
+        conversation_mode: bool = False,
     ) -> str:
         personal = profile.personal_information if profile else None
         full_name = (
@@ -260,19 +313,26 @@ class PortfolioChatService:
         calendly_url = personal.calendly_url if personal else None
         life_story = profile.life_story if profile else None
 
-        knowledge = self._serialize_portfolio_knowledge(portfolio, life_story)
+        knowledge = self._serialize_portfolio_knowledge(
+            portfolio,
+            life_story,
+            github_repos=github_repos,
+        )
         prompt = PortfolioChatSystemPrompt()
         return prompt.format(
             full_name=full_name,
             contact_email=contact_email,
             calendly_url=calendly_url,
             portfolio_knowledge=knowledge,
+            conversation_mode=conversation_mode,
         )
 
     def _serialize_portfolio_knowledge(
         self,
         portfolio: Portfolio,
         life_story: str | None,
+        *,
+        github_repos: list[dict[str, Any]] | None = None,
     ) -> str:
         payload: dict[str, Any] = {
             "sections": [
@@ -283,6 +343,8 @@ class PortfolioChatService:
         }
         if life_story:
             payload["life_story"] = life_story
+        if github_repos:
+            payload["github_repositories"] = github_repos
         return json.dumps(payload, indent=2, default=str)
 
     @staticmethod

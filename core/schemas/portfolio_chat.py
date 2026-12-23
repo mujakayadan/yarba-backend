@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 MAX_CHAT_HISTORY = 20
 MAX_CHAT_MESSAGE_LENGTH = 2000
+MAX_VOICE_TEXT_LENGTH = 600
 
 
 class ChatMessage(BaseModel):
@@ -21,6 +22,7 @@ class PortfolioChatRequest(BaseModel):
     history: list[ChatMessage] = Field(
         default_factory=list, max_length=MAX_CHAT_HISTORY
     )
+    mode: Literal["chat", "conversation"] = "chat"
 
     model_config = ConfigDict(extra="forbid")
 
@@ -28,6 +30,14 @@ class PortfolioChatRequest(BaseModel):
 class PortfolioChatResponse(BaseModel):
     response: str
     conversation_id: str
+    audio_url: str | None = None
+
+
+class PortfolioVoiceRequest(BaseModel):
+    subdomain: str = Field(..., min_length=3, max_length=63)
+    text: str = Field(..., min_length=1, max_length=MAX_VOICE_TEXT_LENGTH)
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class PortfolioChatMessageResponse(BaseModel):
