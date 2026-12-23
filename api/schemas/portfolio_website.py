@@ -44,6 +44,11 @@ class PortfolioWebsiteConfig(BaseModel):
     chatbot_enabled: bool = Field(default=False)
     chatbot_welcome_message: str | None = None
     chatbot_store_conversations: bool = Field(default=False)
+    chatbot_github_context_enabled: bool = Field(default=True)
+
+    # Voice Synthesis Configuration
+    voice_enabled: bool = Field(default=False)
+    voice_provider_voice_id: str | None = Field(default=None, max_length=128)
 
     model_config = NESTED_MODEL_CONFIG
 

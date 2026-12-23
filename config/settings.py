@@ -620,6 +620,25 @@ _ENV_ALIASES = {
 }
 
 
+class IntegrationSettings(BaseSettings):
+    """Optional third-party integration credentials (GitHub, ElevenLabs)."""
+
+    model_config = _settings_config()
+
+    github_token: SecretStr | None = Field(
+        default=None,
+        validation_alias="GITHUB_TOKEN",
+    )
+    elevenlabs_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="ELEVENLABS_API_KEY",
+    )
+    elevenlabs_model_id: str = Field(
+        default="eleven_turbo_v2_5",
+        validation_alias="ELEVENLABS_MODEL_ID",
+    )
+
+
 class Settings(BaseSettings):
     model_config = _settings_config(extra_nested=True)
 
@@ -658,6 +677,7 @@ class Settings(BaseSettings):
     auth: AuthSettings = Field(default_factory=AuthSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     latex: LatexSettings = Field(default_factory=LatexSettings)
+    integrations: IntegrationSettings = Field(default_factory=IntegrationSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     preferences: PreferenceSettings = Field(default_factory=PreferenceSettings)
     api: APISettings = Field(default_factory=APISettings)

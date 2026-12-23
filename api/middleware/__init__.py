@@ -53,6 +53,7 @@ def setup_middlewares(app: FastAPI) -> None:
             r"/api/v1/auth/oauth/nonce/(google|apple)$": (10, 60),
             "/api/v1/public/portfolio/reports": (5, 3600),
             "/api/v1/public/portfolio/chat": (10, 60),
+            "/api/v1/public/portfolio/voice": (10, 60),
             "/api/v1/public/portfolio/analytics/popular": (60, 60),
             "/api/v1/public/portfolio/events": (120, 60),
             "/mcp": (60, 60),

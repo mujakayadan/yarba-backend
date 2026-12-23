@@ -19,7 +19,11 @@ from api.deps import (
     get_portfolio_chat_service,
     get_public_portfolio_service,
 )
-from api.schemas.portfolio_chat import PortfolioChatRequest, PortfolioChatResponse
+from api.schemas.portfolio_chat import (
+    PortfolioChatRequest,
+    PortfolioChatResponse,
+    PortfolioVoiceRequest,
+)
 from api.schemas.portfolio_events import (
     MAX_BATCH_EVENTS,
     PortfolioAnalyticsSummaryResponse,
@@ -31,6 +35,7 @@ from api.schemas.portfolio_events import (
 from api.schemas.public_portfolio import PublicPortfolioContent
 from api.schemas.safety import AbuseReportRequest, AbuseReportResponse
 from core.exceptions.base import (
+    AppException,
     BadRequestException,
     ForbiddenException,
     NotFoundException,
@@ -43,6 +48,7 @@ from core.services.portfolio_chat_service import (
     ChatVisitorMetadata,
     PortfolioChatService,
 )
+from core.services.portfolio_voice_service import PortfolioVoiceService
 from core.services.public_portfolio_service import PublicPortfolioService
 
 router = APIRouter(prefix="/public/portfolio", tags=["public-portfolio"])
@@ -57,6 +63,18 @@ def get_moderation_service() -> ModerationService:
 
 def get_portfolio_analytics_service() -> PortfolioAnalyticsService:
     return PortfolioAnalyticsService()
+
+
+def get_portfolio_voice_service() -> PortfolioVoiceService:
+    return PortfolioVoiceService()
+
+
+def _resolve_public_base_url(request: Request) -> str:
+    base = str(request.base_url).rstrip("/")
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",", 1)[0].strip()
+    if proto == "https" and base.startswith("http://"):
+        base = "https://" + base[len("http://") :]
+    return base
 
 
 def _extract_client_ip(request: Request) -> str:
@@ -131,7 +149,11 @@ async def portfolio_chat(
         referrer=request.headers.get("referer"),
     )
     try:
-        return await service.chat(body, visitor_metadata=visitor_metadata)
+        return await service.chat(
+            body,
+            visitor_metadata=visitor_metadata,
+            public_base_url=_resolve_public_base_url(request),
+        )
     except BadRequestException as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -152,6 +174,78 @@ async def portfolio_chat(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/voice",
+    summary="Synthesize opt-in portfolio voice audio",
+    description=(
+        "Returns an `audio/mpeg` binary stream synthesized with the portfolio owner's "
+        "opt-in ElevenLabs voice_id stored server-side. Returns 403 if the owner has not "
+        "opted in, 404 if the subdomain is unpublished, and 503 if voice synthesis is not configured."
+    ),
+    responses={
+        200: {"content": {"audio/mpeg": {}}, "description": "MP3 audio stream"},
+    },
+)
+async def synthesize_portfolio_voice(
+    body: PortfolioVoiceRequest,
+    service: PortfolioVoiceService = Depends(get_portfolio_voice_service),
+) -> Response:
+    """Synthesize speech audio for an opt-in published portfolio."""
+    try:
+        audio_bytes = await service.synthesize_for_subdomain(body.subdomain, body.text)
+    except BadRequestException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid voice request parameters.",
+        ) from exc
+    except ForbiddenException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Voice synthesis is not enabled for this portfolio.",
+        ) from exc
+    except NotFoundException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio website not found.",
+        ) from exc
+    except AppException as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail="Voice synthesis is currently unavailable.",
+        ) from exc
+
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/voice/clips/{clip_id}",
+    summary="Fetch a short-lived conversation-mode voice clip",
+    responses={
+        200: {"content": {"audio/mpeg": {}}, "description": "MP3 audio clip"},
+    },
+)
+async def get_portfolio_voice_clip(
+    clip_id: str,
+    service: PortfolioVoiceService = Depends(get_portfolio_voice_service),
+) -> Response:
+    """Return a short-lived MP3 audio clip generated during conversation mode."""
+    audio_bytes = service.get_clip(clip_id)
+    if audio_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Voice clip not found or expired.",
+        )
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
 
 
 @router.post(
