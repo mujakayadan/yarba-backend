@@ -59,6 +59,7 @@
     {<< entry["title"] | latex >>}{<< entry["period"] | latex >>}
     {<< entry["subtitle"] | latex >><% if entry["meta"] %> (<< entry["meta"] | latex >>)<% endif %>}{<< entry["location"] | latex >>}
 <% if entry["description"] or entry["bullets"] %>
+    \nopagebreak[4]
     \resumeItemListStart
 <% if entry["description"] %>
 \resumeItem{<< entry["description"] | latex >>}
@@ -84,6 +85,7 @@
 <% endif %>
 {<< entry["period"] | latex >>}
 <% if entry["subtitle"] or entry["description"] or entry["bullets"] %>
+\nopagebreak[4]
 \resumeItemListStart
 <% if entry["subtitle"] %>
 \resumeItem{<< entry["subtitle"] | latex >>}
