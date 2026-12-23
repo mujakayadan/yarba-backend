@@ -3596,6 +3596,15 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "default": "chat",
+            "enum": [
+              "chat",
+              "conversation"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "subdomain": {
             "maxLength": 63,
             "minLength": 3,
@@ -3612,6 +3621,17 @@
       },
       "PortfolioChatResponse": {
         "properties": {
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
           "conversation_id": {
             "title": "Conversation Id",
             "type": "string"
@@ -3857,12 +3877,40 @@
         "title": "PortfolioUpdate",
         "type": "object"
       },
+      "PortfolioVoiceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "subdomain": {
+            "maxLength": 63,
+            "minLength": 3,
+            "title": "Subdomain",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subdomain",
+          "text"
+        ],
+        "title": "PortfolioVoiceRequest",
+        "type": "object"
+      },
       "PortfolioWebsiteConfig": {
         "description": "Configuration for portfolio website generation.",
         "properties": {
           "chatbot_enabled": {
             "default": false,
             "title": "Chatbot Enabled",
+            "type": "boolean"
+          },
+          "chatbot_github_context_enabled": {
+            "default": true,
+            "title": "Chatbot Github Context Enabled",
             "type": "boolean"
           },
           "chatbot_store_conversations": {
@@ -3970,6 +4018,23 @@
             "description": "Website theme to use",
             "title": "Theme",
             "type": "string"
+          },
+          "voice_enabled": {
+            "default": false,
+            "title": "Voice Enabled",
+            "type": "boolean"
+          },
+          "voice_provider_voice_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Provider Voice Id"
           }
         },
         "title": "PortfolioWebsiteConfig",
@@ -11040,6 +11105,91 @@
           }
         },
         "summary": "Submit Abuse Report",
+        "tags": [
+          "public-portfolio",
+          "public-portfolio"
+        ]
+      }
+    },
+    "/api/v1/public/portfolio/voice": {
+      "post": {
+        "description": "Returns an `audio/mpeg` binary stream synthesized with the portfolio owner's opt-in ElevenLabs voice_id stored server-side. Returns 403 if the owner has not opted in, 404 if the subdomain is unpublished, and 503 if voice synthesis is not configured.",
+        "operationId": "synthesize_portfolio_voice_api_v1_public_portfolio_voice_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioVoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/mpeg": {}
+            },
+            "description": "MP3 audio stream"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Synthesize opt-in portfolio voice audio",
+        "tags": [
+          "public-portfolio",
+          "public-portfolio"
+        ]
+      }
+    },
+    "/api/v1/public/portfolio/voice/clips/{clip_id}": {
+      "get": {
+        "description": "Return a short-lived MP3 audio clip generated during conversation mode.",
+        "operationId": "get_portfolio_voice_clip_api_v1_public_portfolio_voice_clips__clip_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clip_id",
+            "required": true,
+            "schema": {
+              "title": "Clip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/mpeg": {}
+            },
+            "description": "MP3 audio clip"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fetch a short-lived conversation-mode voice clip",
         "tags": [
           "public-portfolio",
           "public-portfolio"

@@ -84,6 +84,21 @@ class WebsiteConfig(BaseModel):
         default=False,
         description="Whether visitor chat messages are stored for owner review",
     )
+    chatbot_github_context_enabled: bool = Field(
+        default=True,
+        description="Whether public non-fork GitHub repositories are included in chatbot context",
+    )
+
+    # Voice Synthesis Configuration (opt-in; API keys remain server-side only)
+    voice_enabled: bool = Field(
+        default=False,
+        description="Whether public voice synthesis is enabled for this portfolio",
+    )
+    voice_provider_voice_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Server-side ElevenLabs voice_id for opt-in portfolio voice synthesis",
+    )
 
     # Analytics Configuration
     analytics_enabled: bool = Field(
