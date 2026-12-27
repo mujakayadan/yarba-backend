@@ -158,18 +158,19 @@ wheels = [
 
 [[package]]
 name = "beanie"
-version = "2.2.0"
+version = "2.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
+    { name = "dnspython" },
     { name = "lazy-model" },
     { name = "pydantic" },
     { name = "pymongo" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6b/a1/4abc93d5437999c55465f68c3c81e4735cdfe22827072c0e9cab00f63d11/beanie-2.2.0.tar.gz", hash = "sha256:2dc116e7f4a6650f8066f95851d34d898983af6ffaf5366dcfef892993537a51", size = 70115, upload-time = "2026-08-07T17:15:24.494Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/96/d8be5c9d9a6c866a9a51d4431ec8bfa98e7968543ba47811c2e63f77bdbe/beanie-2.2.1.tar.gz", hash = "sha256:c2a9f658ef07d6314e24acffae9b754240e997fd0dee2676f7de33c01f3b72ad", size = 71517, upload-time = "2026-12-23T13:07:05.647Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c5/ae/2584fb9871b58f3c5334110f8ce00bd1421fe5fbda28eeac9a8d01d10ba6/beanie-2.2.0-py3-none-any.whl", hash = "sha256:4074f893ef00c52b8538b814c9dfd55130eea4ed0579abfae72853657c9029e4", size = 93116, upload-time = "2026-08-07T17:15:22.777Z" },
+    { url = "https://files.pythonhosted.org/packages/62/d1/82ce18215a4eef2de532f8c8f8d4ff82f26e39e8977d07feb66cc511ede7/beanie-2.2.1-py3-none-any.whl", hash = "sha256:9d5d7fb7b5a34a530fcd44e0014544f4aa3a145e0831cce6bc85012a79c960fa", size = 94326, upload-time = "2026-12-23T13:07:04.339Z" },
 ]
 
 [[package]]
