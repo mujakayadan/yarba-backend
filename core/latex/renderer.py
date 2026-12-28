@@ -85,7 +85,7 @@ _LAYOUT_HYGIENE_PREAMBLE = (
     "\n% Prevent orphan role/project headings separated from their bullets\n"
     "\\clubpenalty=10000\n"
     "\\widowpenalty=10000\n"
-    "\\setlist[itemize,2]{before=\\nopagebreak}\n"
+    "\\setlist[itemize,2]{before=\\nopagebreak, topsep=2pt, partopsep=0pt}\n"
 )
 
 _COMPACT_DENSITY_PREAMBLE = (

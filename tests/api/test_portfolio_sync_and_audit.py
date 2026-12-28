@@ -292,6 +292,59 @@ async def test_upsert_entry_pat_scope_enforcement(
     assert allowed.json()["action"] == "created"
 
 
+def test_find_matching_entry_rejects_conflicting_source_key_on_same_title() -> None:
+    from core.services.portfolio_sync_service import _find_matching_entry_index
+
+    entries = [
+        SectionEntry(
+            title="api",
+            source_key="github:org-a/api",
+            url="https://github.com/org-a/api",
+            bullets=["Org A bullet."],
+        ),
+        SectionEntry(
+            title="api",
+            source_key="github:org-b/api",
+            url="https://github.com/org-b/api",
+            bullets=["Org B bullet."],
+        ),
+    ]
+
+    # Exact source_key match at index 1 must beat same-title entry at index 0
+    assert (
+        _find_matching_entry_index(
+            entries,
+            source_key="github:org-b/api",
+            url="https://github.com/org-b/api",
+            title="api",
+        )
+        == 1
+    )
+
+    # Distinct repo with same name must NOT overwrite org-a/api or org-b/api
+    assert (
+        _find_matching_entry_index(
+            entries,
+            source_key="github:org-c/api",
+            url="https://github.com/org-c/api",
+            title="api",
+        )
+        is None
+    )
+
+    # Legacy manual entry without source_key/url still matches by title
+    legacy = [SectionEntry(title="api", bullets=["Manual bullet."])]
+    assert (
+        _find_matching_entry_index(
+            legacy,
+            source_key="github:org-c/api",
+            url="https://github.com/org-c/api",
+            title="api",
+        )
+        == 0
+    )
+
+
 @pytest.mark.asyncio
 async def test_github_import_preview_apply_and_url_validation(
     async_client: AsyncClient,

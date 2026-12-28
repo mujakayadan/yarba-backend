@@ -69,6 +69,22 @@ def test_render_resume_tex_compact_density_all_templates():
         ) < compact_tex.index("\\begin{document}")
 
 
+def test_render_resume_tex_uses_wrapping_tabularx_and_tight_bullet_spacing():
+    content = _sample_content()
+    for template_id in RESUME_TEMPLATES:
+        tex = render_resume_tex(content, template_id=template_id)
+        assert "\\begin{tabularx}" in tex
+        assert "\\begin{tabular*}" not in tex
+        assert "topsep=2pt, partopsep=0pt" in tex
+
+
+def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
+    from prompts.resume_prompt import TEMPLATE
+
+    assert "DO NOT copy the default summary verbatim" in TEMPLATE
+    assert "closest truthful target role title" in TEMPLATE
+
+
 def test_inspect_pdf_layout_empty_and_fallback():
     assert inspect_pdf_layout(b"") == PdfLayoutMetrics(
         page_count=0, last_page_fill_ratio=0.0
