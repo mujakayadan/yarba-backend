@@ -273,7 +273,7 @@ _BROKEN_GRAMMAR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "Use 'an' before vowel-starting word",
         re.compile(
-            r"\ba\s+(?!(?:user|users|unified|unique|unit|units|universal|university|url|urls|ui|ux|use|useful|usable|usage|utility|one|once|european)\b)[aeiou][a-z]{2,}\b",
+            r"\ba\s+(?!(?:user|users|unified|uniform|uniformly|unique|unit|units|universal|university|url|urls|ui|ux|use|useful|usable|usage|utility|utilities|one|once|european)\b)[aeiou][a-z]{2,}\b",
             re.IGNORECASE,
         ),
     ),
@@ -653,6 +653,11 @@ def _as_dict(item: Any) -> dict[str, Any]:
     return dict(item)
 
 
+def _is_education_section(section_title: str) -> bool:
+    lowered = section_title.lower()
+    return any(tok in lowered for tok in ("education", "coursework", "academic"))
+
+
 def audit_sections(sections: list[dict[str, Any]]) -> dict[str, Any]:
     """Audit all entries and bullets across portfolio sections."""
     section_results: list[dict[str, Any]] = []
@@ -666,6 +671,21 @@ def audit_sections(sections: list[dict[str, Any]]) -> dict[str, Any]:
         title = str(section_dict.get("title") or "")
         layout = str(section_dict.get("layout") or "")
         entries_raw = section_dict.get("entries") or []
+
+        # Education sections store short coursework names in `bullets`, not achievement bullets.
+        if _is_education_section(title):
+            section_results.append(
+                {
+                    "section_id": section_id,
+                    "title": title,
+                    "layout": layout,
+                    "entry_count": len(entries_raw),
+                    "bullet_count": 0,
+                    "score": 100,
+                    "entries": [],
+                }
+            )
+            continue
 
         entry_results: list[dict[str, Any]] = []
         section_bullet_scores: list[int] = []
