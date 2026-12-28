@@ -89,18 +89,30 @@ def _find_matching_entry_index(
     norm_url = _normalize_url(url)
     norm_title = _normalize_title(title)
 
+    # 1. Exact source_key match always wins.
     if norm_key:
         for idx, existing in enumerate(entries):
             if _normalize_source_key(existing.source_key) == norm_key:
                 return idx
 
+    # 2. URL match only when source keys do not conflict.
     if norm_url:
         for idx, existing in enumerate(entries):
+            existing_key = _normalize_source_key(existing.source_key)
+            if norm_key and existing_key and existing_key != norm_key:
+                continue
             if _normalize_url(existing.url) == norm_url:
                 return idx
 
+    # 3. Title fallback only when neither source_key nor url conflicts.
     if norm_title:
         for idx, existing in enumerate(entries):
+            existing_key = _normalize_source_key(existing.source_key)
+            if norm_key and existing_key and existing_key != norm_key:
+                continue
+            existing_url = _normalize_url(existing.url)
+            if norm_url and existing_url and existing_url != norm_url:
+                continue
             if _normalize_title(existing.title) == norm_title:
                 return idx
 
