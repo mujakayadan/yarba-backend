@@ -1044,6 +1044,100 @@
         "title": "Body_upload_signature_api_v1_profiles_me_signature_post",
         "type": "object"
       },
+      "BulletAuditResult": {
+        "additionalProperties": false,
+        "description": "Audit result for a single bullet.",
+        "properties": {
+          "index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/BulletIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "word_count": {
+            "minimum": 0.0,
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "word_count",
+          "score"
+        ],
+        "title": "BulletAuditResult",
+        "type": "object"
+      },
+      "BulletIssue": {
+        "additionalProperties": false,
+        "description": "A single deterministic quality finding on a bullet or entry.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "too_short",
+              "too_long",
+              "multi_sentence",
+              "weak_verb",
+              "fluff",
+              "low_specificity",
+              "formatting",
+              "broken_grammar",
+              "duplicate",
+              "entry_bullet_count"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "severity",
+          "message"
+        ],
+        "title": "BulletIssue",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "description": "Change password request schema.",
         "properties": {
@@ -1522,6 +1616,70 @@
         "title": "DisabilityStatus",
         "type": "string"
       },
+      "EntryAuditResult": {
+        "additionalProperties": false,
+        "description": "Audit result for a single portfolio entry.",
+        "properties": {
+          "bullet_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Bullet Count",
+            "type": "integer"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/BulletAuditResult"
+            },
+            "title": "Bullets",
+            "type": "array"
+          },
+          "entry_index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Entry Index",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/BulletIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "source_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Key"
+          },
+          "subtitle": {
+            "default": "",
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "EntryAuditResult",
+        "type": "object"
+      },
       "ExportStatus": {
         "enum": [
           "pending",
@@ -1646,6 +1804,144 @@
           "section"
         ],
         "title": "GenerateSkillsResponse",
+        "type": "object"
+      },
+      "GitHubImportCandidate": {
+        "additionalProperties": false,
+        "description": "A drafted Projects entry candidate derived from a public GitHub repo.",
+        "properties": {
+          "already_exists": {
+            "default": false,
+            "title": "Already Exists",
+            "type": "boolean"
+          },
+          "bullet_audit": {
+            "$ref": "#/components/schemas/EntryAuditResult"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bullets",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "meta": {
+            "default": "",
+            "title": "Meta",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "title": "Period",
+            "type": "string"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "subtitle": {
+            "default": "",
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "source_key",
+          "title",
+          "bullet_audit"
+        ],
+        "title": "GitHubImportCandidate",
+        "type": "object"
+      },
+      "GitHubImportRequest": {
+        "description": "Request to preview or apply GitHub repository imports into Projects.",
+        "properties": {
+          "apply": {
+            "default": false,
+            "title": "Apply",
+            "type": "boolean"
+          },
+          "github_username_or_url": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Github Username Or Url",
+            "type": "string"
+          },
+          "max_repos": {
+            "default": 6,
+            "maximum": 15.0,
+            "minimum": 1.0,
+            "title": "Max Repos",
+            "type": "integer"
+          },
+          "repo_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Names"
+          }
+        },
+        "required": [
+          "github_username_or_url"
+        ],
+        "title": "GitHubImportRequest",
+        "type": "object"
+      },
+      "GitHubImportResponse": {
+        "additionalProperties": false,
+        "description": "Response from GitHub repository import preview or apply.",
+        "properties": {
+          "applied_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Applied Count",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubImportCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "login": {
+            "title": "Login",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login"
+        ],
+        "title": "GitHubImportResponse",
         "type": "object"
       },
       "GoogleOAuthRequest": {
@@ -3134,6 +3430,92 @@
         "title": "PersonalInformation",
         "type": "object"
       },
+      "PolishBulletsRequest": {
+        "description": "Request to polish bullets for a single entry (preview only; never mutates DB).",
+        "properties": {
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Bullets",
+            "type": "array"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "entry_title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Entry Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_title",
+          "bullets"
+        ],
+        "title": "PolishBulletsRequest",
+        "type": "object"
+      },
+      "PolishBulletsResponse": {
+        "additionalProperties": false,
+        "description": "Before/after comparison of polished bullets with deterministic rubric scores.",
+        "properties": {
+          "after_audit": {
+            "$ref": "#/components/schemas/EntryAuditResult"
+          },
+          "after_score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "After Score",
+            "type": "integer"
+          },
+          "before_audit": {
+            "$ref": "#/components/schemas/EntryAuditResult"
+          },
+          "before_score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Before Score",
+            "type": "integer"
+          },
+          "original_bullets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Original Bullets",
+            "type": "array"
+          },
+          "polished_bullets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Polished Bullets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "original_bullets",
+          "polished_bullets",
+          "before_score",
+          "after_score",
+          "before_audit",
+          "after_audit"
+        ],
+        "title": "PolishBulletsResponse",
+        "type": "object"
+      },
       "PopularEngagementItem": {
         "description": "Anonymized per-slug engagement metrics for public sorting.",
         "properties": {
@@ -3397,6 +3779,70 @@
           "days"
         ],
         "title": "PortfolioAnalyticsSummaryResponse",
+        "type": "object"
+      },
+      "PortfolioBulletAuditRequest": {
+        "description": "Optional payload for deterministic portfolio bullet auditing.",
+        "properties": {
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PortfolioSection"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          }
+        },
+        "title": "PortfolioBulletAuditRequest",
+        "type": "object"
+      },
+      "PortfolioBulletAuditResponse": {
+        "additionalProperties": false,
+        "description": "Full deterministic audit report across portfolio sections.",
+        "properties": {
+          "issue_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Issue Counts",
+            "type": "object"
+          },
+          "overall_score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Overall Score",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionAuditResult"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "total_bullets": {
+            "minimum": 0.0,
+            "title": "Total Bullets",
+            "type": "integer"
+          },
+          "total_issues": {
+            "minimum": 0.0,
+            "title": "Total Issues",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "overall_score",
+          "total_bullets",
+          "total_issues"
+        ],
+        "title": "PortfolioBulletAuditResponse",
         "type": "object"
       },
       "PortfolioChatConversationDetailResponse": {
@@ -5658,6 +6104,57 @@
         "title": "ResumeUpdate",
         "type": "object"
       },
+      "SectionAuditResult": {
+        "additionalProperties": false,
+        "description": "Audit result for a single portfolio section.",
+        "properties": {
+          "bullet_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Bullet Count",
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryAuditResult"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "entry_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "layout": {
+            "default": "",
+            "title": "Layout",
+            "type": "string"
+          },
+          "score": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "integer"
+          },
+          "section_id": {
+            "default": "",
+            "title": "Section Id",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "SectionAuditResult",
+        "type": "object"
+      },
       "SectionEntry": {
         "description": "Unified item for timeline and bullet-list sections.",
         "properties": {
@@ -5704,6 +6201,18 @@
             "default": "",
             "title": "Period",
             "type": "string"
+          },
+          "source_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional stable external identifier for idempotent sync (e.g. github:owner/repo).",
+            "title": "Source Key"
           },
           "start_date": {
             "anyOf": [
@@ -6049,6 +6558,138 @@
           }
         },
         "title": "UpdateSetupProgressRequest",
+        "type": "object"
+      },
+      "UpsertPortfolioEntryRequest": {
+        "description": "Idempotent upsert payload for a portfolio section entry.",
+        "properties": {
+          "auto_format": {
+            "default": true,
+            "title": "Auto Format",
+            "type": "boolean"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Bullets",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "meta": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Meta",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Period",
+            "type": "string"
+          },
+          "raw_context": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Context"
+          },
+          "section_title": {
+            "default": "Projects",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Section Title",
+            "type": "string"
+          },
+          "source_key": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Key"
+          },
+          "subtitle": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "UpsertPortfolioEntryRequest",
+        "type": "object"
+      },
+      "UpsertPortfolioEntryResponse": {
+        "description": "Result of an idempotent portfolio entry upsert.",
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "bullet_audit": {
+            "$ref": "#/components/schemas/EntryAuditResult"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/SectionEntry"
+          },
+          "section_id": {
+            "title": "Section Id",
+            "type": "string"
+          },
+          "section_title": {
+            "title": "Section Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "section_id",
+          "section_title",
+          "entry",
+          "bullet_audit"
+        ],
+        "title": "UpsertPortfolioEntryResponse",
         "type": "object"
       },
       "User": {
@@ -9460,6 +10101,60 @@
         ]
       }
     },
+    "/api/v1/portfolios/audit-bullets": {
+      "post": {
+        "description": "Run the deterministic bullet quality rubric on provided or saved portfolio sections.",
+        "operationId": "audit_portfolio_bullets_api_v1_portfolios_audit_bullets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PortfolioBulletAuditRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioBulletAuditResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Audit Portfolio Bullets",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
     "/api/v1/portfolios/by-profile/{profile_id}": {
       "get": {
         "description": "Get a portfolio by profile ID.",
@@ -9505,6 +10200,53 @@
           }
         ],
         "summary": "Get Portfolio By Profile",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/entries/upsert": {
+      "post": {
+        "description": "Idempotently create or update a portfolio section entry (JWT or PAT with portfolios:write).",
+        "operationId": "upsert_portfolio_entry_api_v1_portfolios_entries_upsert_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertPortfolioEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpsertPortfolioEntryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upsert Portfolio Entry",
         "tags": [
           "portfolios"
         ]
@@ -9559,6 +10301,53 @@
           }
         ],
         "summary": "Generate Portfolio Skills",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/import/github": {
+      "post": {
+        "description": "Preview or idempotently import public non-fork GitHub repositories into Projects.",
+        "operationId": "import_github_projects_api_v1_portfolios_import_github_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Github Projects",
         "tags": [
           "portfolios"
         ]
@@ -9700,6 +10489,53 @@
           }
         ],
         "summary": "Parse Transcript Documents",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
+    "/api/v1/portfolios/polish-bullets": {
+      "post": {
+        "description": "Preview rubric-compliant XYZ rewrites for an entry's bullets without mutating the DB.",
+        "operationId": "polish_portfolio_bullets_api_v1_portfolios_polish_bullets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolishBulletsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolishBulletsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Polish Portfolio Bullets",
         "tags": [
           "portfolios"
         ]

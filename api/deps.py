@@ -36,6 +36,7 @@ from core.services.email_resume_service import (
     EmailResumeService,
     build_email_resume_service,
 )
+from core.services.github_repo_context_service import GitHubRepoContextService
 from core.services.job_application_service import JobApplicationService
 from core.services.job_service import JobService
 from core.services.latex_service import LatexService
@@ -44,11 +45,13 @@ from core.services.llm_service import LLMService
 from core.services.moderation_service import ModerationService
 from core.services.native_auth_service import NativeAuthService
 from core.services.oauth_nonce_service import OAuthNonceService
+from core.services.portfolio_bullet_service import PortfolioBulletService
 from core.services.portfolio_chat_conversation_service import (
     PortfolioChatConversationService,
 )
 from core.services.portfolio_chat_service import PortfolioChatService
 from core.services.portfolio_service import PortfolioService
+from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.portfolio_website_service import PortfolioWebsiteService
 from core.services.profile_service import ProfileService
 from core.services.prompt_service import PromptService
@@ -284,6 +287,26 @@ def get_llm_service() -> LLMService:
     return LLMService()
 
 
+def get_github_repo_context_service() -> GitHubRepoContextService:
+    return GitHubRepoContextService()
+
+
+def get_portfolio_bullet_service(
+    llm_service: LLMService = Depends(get_llm_service),
+) -> PortfolioBulletService:
+    return PortfolioBulletService(llm_service=llm_service)
+
+
+def get_portfolio_sync_service(
+    bullet_service: PortfolioBulletService = Depends(get_portfolio_bullet_service),
+    github_service: GitHubRepoContextService = Depends(get_github_repo_context_service),
+) -> PortfolioSyncService:
+    return PortfolioSyncService(
+        bullet_service=bullet_service,
+        github_service=github_service,
+    )
+
+
 def get_document_parser_service(
     llm_service: LLMService = Depends(get_llm_service),
 ) -> DocumentParserService:
@@ -451,6 +474,7 @@ __all__ = [
     "get_current_user",
     "get_document_parser_service",
     "get_email_resume_service",
+    "get_github_repo_context_service",
     "get_job_application_service",
     "get_job_extractor",
     "get_job_service",
@@ -462,9 +486,11 @@ __all__ = [
     "get_oauth_id_token_verifier",
     "get_oauth_nonce_service",
     "get_owned_resource",
+    "get_portfolio_bullet_service",
     "get_portfolio_chat_conversation_service",
     "get_portfolio_chat_service",
     "get_portfolio_service",
+    "get_portfolio_sync_service",
     "get_portfolio_website_service",
     "get_profile_service",
     "get_prompt_service",

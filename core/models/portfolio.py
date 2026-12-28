@@ -47,6 +47,10 @@ class SectionEntry(BaseModel):
     )
     current: bool = Field(default=False)
     url: str | None = Field(default=None)
+    source_key: str | None = Field(
+        default=None,
+        description="Optional stable external identifier for idempotent sync (e.g. github:owner/repo).",
+    )
     meta: str = Field(default="")
     description: str = Field(default="")
     bullets: list[str] = Field(default_factory=list)
