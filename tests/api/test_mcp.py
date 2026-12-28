@@ -27,6 +27,8 @@ async def test_mcp_discovery_and_auth_required(async_client: AsyncClient) -> Non
     assert "create_resume" in body["tools"]
     assert "get_resume_pdf" in body["tools"]
     assert "update_portfolio" in body["tools"]
+    assert "audit_portfolio_bullets" in body["tools"]
+    assert "upsert_portfolio_entry" in body["tools"]
 
     fastapi_app.dependency_overrides.pop(get_current_user, None)
     fastapi_app.dependency_overrides.pop(get_current_active_user, None)
@@ -96,6 +98,7 @@ async def test_mcp_initialize_ping_and_scoped_tools_list(
     tool_names = {t["name"] for t in list_resp.json()["result"]["tools"]}
     assert tool_names == {
         "get_portfolio",
+        "audit_portfolio_bullets",
         "list_resume_templates",
         "list_resumes",
         "get_resume",
@@ -658,3 +661,105 @@ async def test_mcp_update_portfolio_validation_and_atomicity(
     profile_after = await Profile.find_one(Profile.user_id == test_user.id)
     assert profile_after is not None
     assert profile_after.personal_information.phone == original_phone
+
+
+@pytest.mark.asyncio
+async def test_mcp_audit_portfolio_bullets_and_upsert_portfolio_entry(
+    async_client: AsyncClient,
+    test_user,
+    test_portfolio,
+) -> None:
+    test_portfolio.sections = [
+        PortfolioSection(
+            id="proj-1",
+            title="Projects",
+            layout="bullets",
+            order=0,
+            enabled=True,
+            entries=[
+                SectionEntry(
+                    title="YARBA",
+                    source_key="github:alice/yarba",
+                    bullets=["Utilized a AI/ML tool for optimal performance."],
+                )
+            ],
+        )
+    ]
+    await test_portfolio.save()
+
+    fastapi_app.dependency_overrides.pop(get_current_user, None)
+    fastapi_app.dependency_overrides.pop(get_current_active_user, None)
+
+    now = datetime.now(UTC)
+    read_pat = generate_token(AGENT_TOKEN_PREFIX)
+    await AgentAccessToken(
+        token_hash=hash_token(read_pat),
+        user_id=test_user.id,
+        label="read-audit",
+        scopes=["profiles:read"],
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    ).insert()
+
+    write_pat = generate_token(AGENT_TOKEN_PREFIX)
+    await AgentAccessToken(
+        token_hash=hash_token(write_pat),
+        user_id=test_user.id,
+        label="write-upsert",
+        scopes=["portfolios:write"],
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    ).insert()
+
+    # 1. audit_portfolio_bullets succeeds with profiles:read
+    audit_res = await _call_mcp_tool(
+        async_client,
+        name="audit_portfolio_bullets",
+        arguments={},
+        headers={"Authorization": f"Bearer {read_pat}"},
+        rpc_id=100,
+    )
+    assert audit_res["isError"] is False
+    audit_payload = json.loads(audit_res["content"][0]["text"])
+    assert audit_payload["total_bullets"] == 1
+    assert audit_payload["issue_counts"]["weak_verb"] == 1
+    assert audit_payload["issue_counts"]["fluff"] == 1
+
+    # 2. upsert_portfolio_entry denied with profiles:read only
+    denied_upsert = await _call_mcp_tool(
+        async_client,
+        name="upsert_portfolio_entry",
+        arguments={
+            "source_key": "github:alice/yarba",
+            "title": "YARBA",
+            "bullets": [
+                "Architected an async FastAPI backend with Pydantic validation and Redis queues, cutting latency by 40%."
+            ],
+        },
+        headers={"Authorization": f"Bearer {read_pat}"},
+        rpc_id=101,
+    )
+    assert denied_upsert["isError"] is True
+    assert "portfolios:write" in denied_upsert["content"][0]["text"]
+
+    # 3. upsert_portfolio_entry succeeds with portfolios:write and updates idempotently
+    ok_upsert = await _call_mcp_tool(
+        async_client,
+        name="upsert_portfolio_entry",
+        arguments={
+            "source_key": "github:alice/yarba",
+            "title": "YARBA Platform",
+            "bullets": [
+                "Architected an async FastAPI backend with Pydantic validation and Redis queues, cutting latency by 40%."
+            ],
+        },
+        headers={"Authorization": f"Bearer {write_pat}"},
+        rpc_id=102,
+    )
+    assert ok_upsert["isError"] is False
+    upsert_payload = json.loads(ok_upsert["content"][0]["text"])
+    assert upsert_payload["action"] == "updated"
+    assert upsert_payload["entry"]["title"] == "YARBA Platform"
+    assert upsert_payload["bullet_audit"]["score"] == 100

@@ -17,12 +17,15 @@ from api.deps import (
     get_cover_letter_service,
     get_job_application_service,
     get_latex_service,
+    get_portfolio_bullet_service,
     get_portfolio_service,
+    get_portfolio_sync_service,
     get_profile_service,
     get_resume_generation_service,
     get_resume_service,
     parse_object_id,
 )
+from api.schemas.portfolio_quality import UpsertPortfolioEntryRequest
 from api.schemas.resume import ResumeFilter
 from config.logging_config import get_logger
 from core.exceptions.base import AppException
@@ -37,7 +40,9 @@ from core.services.cover_letter_generation_service import CoverLetterGenerationS
 from core.services.cover_letter_service import CoverLetterService
 from core.services.job_application_service import JobApplicationService
 from core.services.latex_service import LatexService
+from core.services.portfolio_bullet_service import PortfolioBulletService
 from core.services.portfolio_service import PortfolioService
+from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
 from core.services.resume_service import ResumeService
@@ -442,6 +447,56 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
             "additionalProperties": False,
         },
     ),
+    _McpToolSpec(
+        name="audit_portfolio_bullets",
+        description=(
+            "Run the deterministic bullet quality rubric across the authenticated user's "
+            "portfolio sections and return overall score, issue counts, and per-bullet findings."
+        ),
+        required_scopes=("profiles:read",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "sections": {
+                    "type": "array",
+                    "description": "Optional sections override; defaults to the user's saved portfolio sections.",
+                    "items": {"type": "object"},
+                },
+            },
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="upsert_portfolio_entry",
+        description=(
+            "Idempotently create or update an entry in a target portfolio section (default: Projects), "
+            "matching by source_key, normalized url, or title. Optionally drafts 3-5 XYZ bullets "
+            "from raw_context when bullets is empty."
+        ),
+        required_scopes=("portfolios:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "section_title": {"type": "string", "default": "Projects"},
+                "source_key": {"type": ["string", "null"]},
+                "title": {"type": "string", "minLength": 1},
+                "subtitle": {"type": "string", "default": ""},
+                "period": {"type": "string", "default": ""},
+                "url": {"type": ["string", "null"]},
+                "meta": {"type": "string", "default": ""},
+                "description": {"type": "string", "default": ""},
+                "bullets": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "default": [],
+                },
+                "raw_context": {"type": ["string", "null"]},
+                "auto_format": {"type": "boolean", "default": True},
+            },
+            "required": ["title"],
+            "additionalProperties": False,
+        },
+    ),
 )
 
 _TOOL_BY_NAME: dict[str, _McpToolSpec] = {t.name: t for t in MCP_TOOLS}
@@ -558,6 +613,10 @@ async def mcp_endpoint(
         get_cover_letter_generation_service
     ),
     application_service: JobApplicationService = Depends(get_job_application_service),
+    portfolio_bullet_service: PortfolioBulletService = Depends(
+        get_portfolio_bullet_service
+    ),
+    portfolio_sync_service: PortfolioSyncService = Depends(get_portfolio_sync_service),
 ) -> Response:
     """Handle MCP Streamable HTTP JSON-RPC 2.0 requests for the authenticated user."""
     try:
@@ -681,6 +740,8 @@ async def mcp_endpoint(
             cover_letter_service=cover_letter_service,
             cover_letter_generation_service=cover_letter_generation_service,
             application_service=application_service,
+            portfolio_bullet_service=portfolio_bullet_service,
+            portfolio_sync_service=portfolio_sync_service,
         )
         elapsed_ms = round((time.monotonic() - started) * 1000)
         logger.info(
@@ -764,6 +825,8 @@ async def _dispatch_tool(
     cover_letter_service: CoverLetterService,
     cover_letter_generation_service: CoverLetterGenerationService,
     application_service: JobApplicationService,
+    portfolio_bullet_service: PortfolioBulletService,
+    portfolio_sync_service: PortfolioSyncService,
 ) -> Any:
     if tool_name == "get_portfolio":
         profile = await profile_service.get_profile_by_user_id(user_id)
@@ -1054,5 +1117,24 @@ async def _dispatch_tool(
                 for app in items
             ],
         }
+
+    if tool_name == "audit_portfolio_bullets":
+        raw_sections = arguments.get("sections")
+        if raw_sections is not None:
+            if not isinstance(raw_sections, list):
+                raise ValueError("sections must be a list of portfolio sections.")
+            report = portfolio_bullet_service.audit_sections(raw_sections)
+        else:
+            portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
+            report = portfolio_bullet_service.audit_sections(portfolio.sections)
+        return report.model_dump(mode="json")
+
+    if tool_name == "upsert_portfolio_entry":
+        upsert_req = UpsertPortfolioEntryRequest.model_validate(arguments)
+        result = await portfolio_sync_service.upsert_entry(
+            user_id=user_id,
+            request=upsert_req,
+        )
+        return result.model_dump(mode="json")
 
     raise ValueError(f"Unknown tool: {tool_name}")

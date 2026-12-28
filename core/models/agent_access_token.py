@@ -16,6 +16,7 @@ VALID_SCOPES: frozenset[str] = frozenset(
         "cover_letters:write",
         "profiles:read",
         "profiles:write",
+        "portfolios:write",
         "applications:read",
         "applications:write",
         "applications:demographics:read",

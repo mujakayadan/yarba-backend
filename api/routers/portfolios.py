@@ -7,18 +7,35 @@ from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, status
 from pydantic import BaseModel
 
+from api.schemas.portfolio_quality import (
+    GitHubImportRequest,
+    GitHubImportResponse,
+    PolishBulletsRequest,
+    PolishBulletsResponse,
+    PortfolioBulletAuditRequest,
+    PortfolioBulletAuditResponse,
+    UpsertPortfolioEntryRequest,
+    UpsertPortfolioEntryResponse,
+)
 from config.logging_config import get_logger
 from config.settings import settings
+from core.exceptions.base import NotFoundException
 from core.models.portfolio import Portfolio, PortfolioSection, normalize_sections
 from core.models.profile import Profile
 from core.services.document_parser_service import DocumentParserService
+from core.services.portfolio_bullet_service import PortfolioBulletService
+from core.services.portfolio_sync_service import PortfolioSyncService
 
 from ..deps import (
     DOCUMENT_ALLOWED_MAGIC,
+    AuthenticatedUser,
     CurrentActiveUser,
     get_document_parser_service,
     get_owned_resource,
+    get_portfolio_bullet_service,
+    get_portfolio_sync_service,
     parse_object_id,
+    require_scopes,
     validate_upload,
 )
 
@@ -517,3 +534,160 @@ async def generate_portfolio_skills(
         return GenerateSkillsResponse(section=generated_section, portfolio=portfolio)
 
     return GenerateSkillsResponse(section=generated_section, portfolio=None)
+
+
+@router.post(
+    "/audit-bullets",
+    response_model=PortfolioBulletAuditResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def audit_portfolio_bullets(
+    current_user: CurrentActiveUser,
+    payload: PortfolioBulletAuditRequest | None = None,
+    bullet_service: PortfolioBulletService = Depends(get_portfolio_bullet_service),
+) -> PortfolioBulletAuditResponse:
+    """Run the deterministic bullet quality rubric on provided or saved portfolio sections."""
+    request = payload or PortfolioBulletAuditRequest()
+    if request.sections is not None:
+        source_sections = request.sections
+    else:
+        portfolio = await Portfolio.find_one(Portfolio.user_id == current_user.id)
+        if not portfolio:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Portfolio not found",
+            )
+        source_sections = portfolio.sections
+
+    return bullet_service.audit_sections(source_sections)
+
+
+@router.post(
+    "/polish-bullets",
+    response_model=PolishBulletsResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def polish_portfolio_bullets(
+    payload: PolishBulletsRequest,
+    current_user: CurrentActiveUser,
+    bullet_service: PortfolioBulletService = Depends(get_portfolio_bullet_service),
+) -> PolishBulletsResponse:
+    """Preview rubric-compliant XYZ rewrites for an entry's bullets without mutating the DB."""
+    try:
+        return await bullet_service.polish_bullets(
+            entry_title=payload.entry_title,
+            bullets=payload.bullets,
+            context=payload.context,
+            user_id=str(current_user.id),
+        )
+    except ValueError as ve:
+        logger.warning(
+            "Invalid polish_portfolio_bullets request for user %s: %s",
+            current_user.id,
+            ve,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not polish bullets. Check your input and try again.",
+        ) from ve
+    except Exception as exc:
+        logger.error(
+            "Unexpected error in polish_portfolio_bullets for user %s: %s",
+            current_user.id,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while polishing bullets. Please try again.",
+        ) from exc
+
+
+@router.post(
+    "/entries/upsert",
+    response_model=UpsertPortfolioEntryResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def upsert_portfolio_entry(
+    payload: UpsertPortfolioEntryRequest,
+    current_user: Annotated[
+        AuthenticatedUser, Depends(require_scopes("portfolios:write"))
+    ],
+    sync_service: PortfolioSyncService = Depends(get_portfolio_sync_service),
+) -> UpsertPortfolioEntryResponse:
+    """Idempotently create or update a portfolio section entry (JWT or PAT with portfolios:write)."""
+    try:
+        return await sync_service.upsert_entry(
+            user_id=PydanticObjectId(current_user.id),
+            request=payload,
+        )
+    except NotFoundException as nf:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio not found",
+        ) from nf
+    except ValueError as ve:
+        logger.warning(
+            "Invalid upsert_portfolio_entry request for user %s: %s",
+            current_user.id,
+            ve,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not upsert portfolio entry. Check your payload and try again.",
+        ) from ve
+    except Exception as exc:
+        logger.error(
+            "Unexpected error in upsert_portfolio_entry for user %s: %s",
+            current_user.id,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while saving the portfolio entry. Please try again.",
+        ) from exc
+
+
+@router.post(
+    "/import/github",
+    response_model=GitHubImportResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def import_github_projects(
+    payload: GitHubImportRequest,
+    current_user: CurrentActiveUser,
+    sync_service: PortfolioSyncService = Depends(get_portfolio_sync_service),
+) -> GitHubImportResponse:
+    """Preview or idempotently import public non-fork GitHub repositories into Projects."""
+    try:
+        return await sync_service.import_from_github(
+            user_id=PydanticObjectId(current_user.id),
+            request=payload,
+        )
+    except NotFoundException as nf:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Portfolio not found",
+        ) from nf
+    except ValueError as ve:
+        logger.warning(
+            "Invalid import_github_projects request for user %s: %s",
+            current_user.id,
+            ve,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid GitHub username or profile URL.",
+        ) from ve
+    except Exception as exc:
+        logger.error(
+            "Unexpected error in import_github_projects for user %s: %s",
+            current_user.id,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while importing GitHub repositories. Please try again.",
+        ) from exc
