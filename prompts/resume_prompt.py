@@ -8,7 +8,7 @@ CRITICAL INSTRUCTIONS:
 - Use ONLY the information provided in the portfolio and profile data.
 - DO NOT invent, assume, or add any details, roles, degrees, dates, or skills not explicitly given.
 - Preserve the candidate's actual profession, domain, section titles, and skill category names verbatim. Never rewrite non-technical roles or skills into IT/software terminology.
-- Copy factual details (job titles, organizations, dates, degrees, bullet points, skill names) VERBATIM from the portfolio — select the most relevant items rather than fabricating or paraphrasing facts.
+- Copy factual details in `timeline`, `bullets`, and `grouped_tags` (job titles, organizations, dates, degrees, bullet points, skill names) VERBATIM from the portfolio — select the most relevant items rather than fabricating or paraphrasing facts. The `summary` section is the one section you MUST actively tailor to the target job description (never copy the default summary verbatim).
 - Return ONLY a single valid JSON object matching the target schema (no markdown fences, no commentary).
 
 ### Personal Information
@@ -16,7 +16,7 @@ Include only factual contact details explicitly provided in `portfolio_data.pers
 
 ### Dynamic Sections (`sections`)
 The candidate's portfolio provides an ordered list of `sections`, each with a `title` and `layout`:
-- `summary`: Tailor a concise professional summary grounded strictly in the candidate's real background ({{ preferences.career_summary.min_words }}–{{ preferences.career_summary.max_words }} words).
+- `summary`: Actively tailor a concise professional summary ({{ preferences.career_summary.min_words }}–{{ preferences.career_summary.max_words }} words) specifically for the target job description — DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3–4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
 - `grouped_tags`: Select up to {{ preferences.skills.max_categories }} most relevant groups and between {{ preferences.skills.min_per_category }} and {{ preferences.skills.max_per_category }} tags per group (or all available if fewer exist). Preserve exact group `label` names and verbatim `tags`.
 - `timeline`: Order entries reverse-chronologically (most recent first). Select the most relevant entries (up to {{ preferences.work_experience.max_jobs }} work/experience entries with up to {{ preferences.work_experience.bullet_points_per_job }} bullets each; up to {{ preferences.education.max_entries }} education entries with up to {{ preferences.education.max_courses }} courses/bullets each). Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
