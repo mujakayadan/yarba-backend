@@ -230,3 +230,96 @@ class GitHubRepoContextService:
                     repo["readme_excerpt"] = excerpt
 
             return filtered
+
+    async def get_repos_for_import(
+        self,
+        github_value: str,
+        *,
+        repo_names: list[str] | None = None,
+        max_repos: int = 6,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Return (login, selected_repos) with README excerpts for portfolio import.
+
+        Raises ValueError when github_value is not a valid GitHub username or github.com URL.
+        """
+        login = extract_github_login(github_value)
+        if not login:
+            raise ValueError("Invalid GitHub username or profile URL.")
+
+        clamped_max = max(1, min(int(max_repos), 15))
+        all_repos = await self.get_repo_digest(login)
+        if not all_repos:
+            return login, []
+
+        if repo_names:
+            wanted = {
+                name.strip().lower() for name in repo_names if name and name.strip()
+            }
+            selected = [
+                dict(repo)
+                for repo in all_repos
+                if str(repo.get("name") or "").strip().lower() in wanted
+            ]
+        else:
+            selected = [dict(repo) for repo in all_repos]
+
+        selected = selected[:clamped_max]
+        if not selected:
+            return login, []
+
+        # Fetch README excerpts for any selected repo that wasn't covered by the top-6 digest cache
+        missing_readme = [
+            repo["name"] for repo in selected if not repo.get("readme_excerpt")
+        ]
+        if missing_readme:
+            try:
+                async with httpx.AsyncClient(
+                    timeout=GITHUB_HTTP_TIMEOUT_SECONDS,
+                    follow_redirects=False,
+                ) as client:
+                    sem = asyncio.Semaphore(4)
+
+                    async def _fetch_missing(name: str) -> tuple[str, str | None]:
+                        async with sem:
+                            try:
+                                resp = await client.get(
+                                    f"https://api.github.com/repos/{login}/{name}/readme",
+                                    headers=self._build_headers(
+                                        accept="application/vnd.github.raw+json"
+                                    ),
+                                )
+                                if resp.status_code == 200 and resp.text:
+                                    return name, _trim_readme(resp.text)
+                            except httpx.HTTPError:
+                                return name, None
+                            return name, None
+
+                    results = await asyncio.gather(
+                        *(_fetch_missing(name) for name in missing_readme)
+                    )
+                    by_name = {name: excerpt for name, excerpt in results if excerpt}
+                    for repo in selected:
+                        if not repo.get("readme_excerpt") and repo["name"] in by_name:
+                            repo["readme_excerpt"] = by_name[repo["name"]]
+            except httpx.HTTPError as exc:
+                self.logger.warning(
+                    "Supplementary GitHub README fetch failed for %s (%s)",
+                    login,
+                    type(exc).__name__,
+                )
+
+        # Ensure every html_url is a valid github.com URL via urlparse hostname check
+        for repo in selected:
+            raw_url = repo.get("html_url")
+            if isinstance(raw_url, str) and raw_url.strip():
+                parsed = urlparse(raw_url.strip())
+                host = (parsed.hostname or "").lower()
+                if parsed.scheme != "https" or host not in {
+                    "github.com",
+                    "www.github.com",
+                }:
+                    repo["html_url"] = f"https://github.com/{login}/{repo['name']}"
+            else:
+                repo["html_url"] = f"https://github.com/{login}/{repo['name']}"
+
+        return login, selected
