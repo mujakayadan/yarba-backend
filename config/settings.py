@@ -258,7 +258,14 @@ class LLMSettings(BaseSettings):
         default=None, validation_alias="ANTHROPIC_API_KEY"
     )
     gemini_api_key: str | None = Field(default=None, validation_alias="GEMINI_API_KEY")
-    default_model: str = "gpt-4.1"
+    default_model: str = Field(
+        default="gpt-6.2-sol",
+        validation_alias=AliasChoices("LLM_DEFAULT_MODEL", "DEFAULT_MODEL"),
+    )
+    fast_model: str = Field(
+        default="gpt-6-luna",
+        validation_alias="LLM_FAST_MODEL",
+    )
     temperature: float = 0.1
     max_tokens: int = 12000
     moderation_model: str = Field(
@@ -273,13 +280,13 @@ class LLMSettings(BaseSettings):
     )
     json_compatible_models: list[str] = Field(
         default=[
-            "gpt-4.1-mini-2025-04-14",
-            "gpt-4",
-            "gpt-4-turbo",
-            "gpt-4o",
-            "claude-3-opus",
-            "claude-3-sonnet",
-            "gemini-1.5-pro",
+            "gpt-6.2-sol",
+            "gpt-6.1-terra",
+            "gpt-6-luna",
+            "gemini/gemini-3.1-flash-lite",
+            "gemini/gemini-3.8-flash",
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
         ],
         validation_alias="JSON_COMPATIBLE_MODELS",
     )
