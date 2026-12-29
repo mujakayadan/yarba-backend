@@ -187,3 +187,35 @@ def test_audit_sections_aggregates_scores_and_counts() -> None:
     assert report["issue_counts"]["too_short"] == 1
     assert report["issue_counts"]["broken_grammar"] == 1
     assert report["sections"][0]["entries"][0]["source_key"] == "github:alice/alpha"
+
+
+def test_audit_flags_empty_body_and_unmatched_quotes() -> None:
+    empty_pub = audit_entry(
+        {
+            "title": "Egg Shape Index Paper",
+            "subtitle": "Nature Scientific Reports",
+            "description": "",
+            "bullets": [],
+        },
+        section_title="Publications",
+        layout="bullets",
+    )
+    assert "empty_body" in {i["kind"] for i in empty_pub["issues"]}
+    assert empty_pub["score"] < 100
+
+    unmatched_award = audit_entry(
+        {
+            "title": "TUBITAK Winner",
+            "description": 'Egg Sex Classification" won first prize in 2019.',
+            "bullets": [],
+        },
+        section_title="Awards",
+        layout="bullets",
+    )
+    assert "formatting" in {i["kind"] for i in unmatched_award["issues"]}
+    assert unmatched_award["score"] < 100
+
+    unmatched_bullet = audit_bullet(
+        'Built an async FastAPI pipeline for "real-time ingestion across 12,000 daily uploads.'
+    )
+    assert "formatting" in {i["kind"] for i in unmatched_bullet["issues"]}

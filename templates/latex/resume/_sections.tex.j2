@@ -79,17 +79,14 @@
 <% for entry in section["entries"] %>
 \resumeProjectHeading
 <% if entry["url"] %>
-{\href{<< entry["url"] | latex >>}{<< entry["title"] | latex >><% if entry["meta"] %> \textit{<< entry["meta"] | latex >>}<% endif %> \textit{\small \underline{[link]}}}}
+{\href{<< entry["url"] | latex >>}{<< entry["title"] | latex >>}<% if entry["subtitle"] %> \normalfont\textit{--- << entry["subtitle"] | latex >>}<% endif %><% if entry["meta"] %> \normalfont\textit{(<< entry["meta"] | latex >>)}<% endif %> \href{<< entry["url"] | latex >>}{\normalfont\textit{\small \underline{[link]}}}}
 <% else %>
-{<< entry["title"] | latex >><% if entry["meta"] %> \textit{<< entry["meta"] | latex >>}<% endif %>}
+{<< entry["title"] | latex >><% if entry["subtitle"] %> \normalfont\textit{--- << entry["subtitle"] | latex >>}<% endif %><% if entry["meta"] %> \normalfont\textit{(<< entry["meta"] | latex >>)}<% endif %>}
 <% endif %>
 {<< entry["period"] | latex >>}
-<% if entry["subtitle"] or entry["description"] or entry["bullets"] %>
+<% if entry["description"] or entry["bullets"] %>
 \nopagebreak[4]
 \resumeItemListStart
-<% if entry["subtitle"] %>
-\resumeItem{<< entry["subtitle"] | latex >>}
-<% endif %>
 <% if entry["description"] %>
 \resumeItem{<< entry["description"] | latex >>}
 <% endif %>

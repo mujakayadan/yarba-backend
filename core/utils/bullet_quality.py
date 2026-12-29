@@ -16,6 +16,7 @@ IssueKind = Literal[
     "broken_grammar",
     "duplicate",
     "entry_bullet_count",
+    "empty_body",
 ]
 
 IssueSeverity = Literal["error", "warning", "info"]
@@ -494,7 +495,17 @@ def audit_bullet(text: str, *, index: int = 0) -> dict[str, Any]:
             }
         )
 
-    # 6. Broken grammar
+    # 6. Broken grammar & unmatched quotes
+    if clean_for_checks.count('"') % 2 == 1:
+        issues.append(
+            {
+                "kind": "formatting",
+                "severity": "warning",
+                "message": "Unmatched double quotation mark in bullet.",
+                "match": '"',
+            }
+        )
+
     for msg, pattern in _BROKEN_GRAMMAR_PATTERNS:
         gm = pattern.search(clean_for_checks)
         if gm:
@@ -598,7 +609,39 @@ def audit_entry(
         bullet_results.append(res)
 
     entry_issues: list[dict[str, Any]] = []
+    description_text = str(entry.get("description") or "").strip()
+    if description_text:
+        if description_text.count('"') % 2 == 1:
+            entry_issues.append(
+                {
+                    "kind": "formatting",
+                    "severity": "warning",
+                    "message": "Unmatched double quotation mark in entry description.",
+                    "match": '"',
+                }
+            )
+        for msg, pattern in _BROKEN_GRAMMAR_PATTERNS:
+            gm = pattern.search(description_text)
+            if gm:
+                entry_issues.append(
+                    {
+                        "kind": "broken_grammar",
+                        "severity": "error",
+                        "message": f"Grammar issue in description near '{gm.group(0)}': {msg}.",
+                        "match": gm.group(0),
+                    }
+                )
+
     bullet_count = len(bullet_results)
+    if layout == "bullets" and bullet_count == 0 and not description_text:
+        entry_issues.append(
+            {
+                "kind": "empty_body",
+                "severity": "warning",
+                "message": "Entry has no description or bullets; add a concise summary of the contribution or impact.",
+                "match": None,
+            }
+        )
     if (
         _is_project_section(section_title, layout)
         and bullet_count > MAX_PROJECT_BULLETS
@@ -631,6 +674,8 @@ def audit_entry(
         avg_score = round(sum(b["score"] for b in bullet_results) / len(bullet_results))
         if entry_issues:
             avg_score = max(0, avg_score - 10)
+    elif entry_issues:
+        avg_score = max(0, 100 - min(40, len(entry_issues) * 15))
     else:
         avg_score = 100
 
@@ -718,6 +763,8 @@ def audit_sections(sections: list[dict[str, Any]]) -> dict[str, Any]:
             sec_score = round(sum(section_bullet_scores) / len(section_bullet_scores))
             if section_advisories:
                 sec_score = max(0, sec_score - min(15, section_advisories * 5))
+        elif section_advisories:
+            sec_score = max(0, 100 - min(40, section_advisories * 15))
         else:
             sec_score = 100
 
