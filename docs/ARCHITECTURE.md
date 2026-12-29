@@ -200,7 +200,7 @@ sequenceDiagram
 
 1. **Load context** — `get_resume_data()` fetches the `Resume`, linked `Profile`, and `Portfolio`.
 2. **Clearance gate** — `JobService.check_job_restrictions()` blocks generation when the job requires clearance and the user has that preference enabled.
-3. **Configure LLM** — `LLMService.configure_for_user()` applies per-user model, temperature, and API keys from profile preferences.
+3. **Configure LLM** — `LLMService.configure_for_user()` reads model, temperature, and API keys from profile preferences. GPT-6 requests omit temperature to preserve reasoning defaults.
 4. **Build prompt** — `PromptService` loads Jinja2 templates from `prompts/`, injects:
    - `portfolio_data` (full serialized portfolio)
    - `job_description`
