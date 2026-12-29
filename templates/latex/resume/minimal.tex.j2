@@ -47,8 +47,8 @@
 \color{inkcolor}
 
 \titleformat{\section}{
-  \vspace{2pt}\color{slatecolor}\normalsize\bfseries\MakeUppercase
-}{}{0em}{}[\color{hairlinecolor}\titlerule[0.5pt]\vspace{-4pt}]
+  \vspace{2pt}\color{slatecolor}\normalsize\bfseries
+}{}{0em}{\MakeUppercase}[\color{hairlinecolor}{\titlerule[0.5pt]}\vspace{-4pt}]
 
 \pdfgentounicode=1
 
@@ -75,13 +75,13 @@
     \end{tabularx}\vspace{-6pt}
 }
 \newcommand{\resumeSkillHeading}[2]{
-  \itemsep -0.3em
-  \parsep 0em
+  \itemsep 1pt
+  \parsep 0pt
   \item{\textbf{\small\color{slatecolor}#1 }}{\small\color{inkcolor}#2}
 }
 \newcommand{\resumeAwardHeading}[2]{
-  \itemsep -0.3em
-  \parsep 0em
+  \itemsep 1pt
+  \parsep 0pt
   \small{\item{\textbf{\color{inkcolor}#1: }\color{mutedcolor}#2 }}
 }
 \renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}

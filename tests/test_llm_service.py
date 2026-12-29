@@ -24,7 +24,7 @@ def sample_profile():
 @patch("core.services.llm_service.litellm")
 async def test_llm_init(mock_litellm):
     llm = LLMService()
-    assert llm.model == "gpt-4.1"
+    assert llm.model == "gpt-6.2-sol"
     assert llm.temperature == 0.1
 
     llm = LLMService(
@@ -103,7 +103,7 @@ async def test_get_completion_json_mode(mock_litellm, mock_acompletion, sample_p
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "model_name",
-    ["claude-sonnet-4-20250514", "claude-3-5-sonnet-20241022", "gpt-4.1"],
+    ["claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.2-sol", "gpt-6-luna"],
 )
 @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
 @patch("core.services.llm_service.litellm")

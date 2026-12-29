@@ -78,6 +78,7 @@ class JobService:
                 prompt=folder_prompt,
                 schema_model=JobInfoSchema,
                 # system_prompt=None, # Optional: Add specific system prompt if needed
+                tier="fast",
                 tags=tags,
                 fallback_to_text=False,  # We strictly need the JSON structure
             )

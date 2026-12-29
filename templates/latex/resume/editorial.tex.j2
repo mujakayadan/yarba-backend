@@ -46,7 +46,7 @@
 
 \titleformat{\section}{
   \vspace{2pt}\color{accentcolor}\scshape\raggedright\large\bfseries
-}{}{0em}{}[\color{rulecolor}\titlerule[0.6pt]\vspace{-4pt}]
+}{}{0em}{}[\color{rulecolor}{\titlerule[0.6pt]}\vspace{-4pt}]
 
 \pdfgentounicode=1
 
@@ -73,13 +73,13 @@
     \end{tabularx}\vspace{-6pt}
 }
 \newcommand{\resumeSkillHeading}[2]{
-  \itemsep -0.35em
-  \parsep 0em
+  \itemsep 1pt
+  \parsep 0pt
   \item{\textbf{\small\color{accentcolor}#1 }}{\small\color{inkcolor}#2}
 }
 \newcommand{\resumeAwardHeading}[2]{
-  \itemsep -0.35em
-  \parsep 0em
+  \itemsep 1pt
+  \parsep 0pt
   \small{\item{\textbf{\color{inkcolor}#1: }\color{mutedcolor}#2 }}
 }
 \renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
