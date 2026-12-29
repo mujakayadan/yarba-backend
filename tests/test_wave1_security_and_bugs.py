@@ -19,7 +19,6 @@ from api.schemas.resume import ResumeUpdate
 from config.settings import AuthSettings, DatabaseSettings, Settings, settings
 from core.exceptions.base import DeploymentException
 from core.job_extractor.url_utils import validate_safe_external_url
-from core.latex.utils.safety import sanitize_latex
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.portfolio_website import PortfolioWebsite
@@ -116,11 +115,6 @@ async def test_purpose_scoped_jwt_rejected_for_bearer_auth(beanie_db) -> None:
         )
 
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
-
-
-def test_sanitize_latex_preserves_dollar_amounts() -> None:
-    result = sanitize_latex("Saved $50K to $10K annually")
-    assert result == r"Saved \$50K to \$10K annually"
 
 
 def test_assert_safe_environment_blocks_prod_targets_in_non_prod(

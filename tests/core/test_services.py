@@ -1,6 +1,6 @@
 """Tests for core services."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from beanie import PydanticObjectId
@@ -9,7 +9,6 @@ from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
 from core.models.resume import Resume
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
-from core.services.latex_service import LatexService
 from core.services.resume_generation_service import ResumeGenerationService
 from core.services.resume_service import ResumeService
 from tests.factories import make_resume, make_user
@@ -77,15 +76,6 @@ class TestResumeService:
             )
 
 
-class TestLatexService:
-    def test_sanitize_for_path(self):
-        service = LatexService(portfolio_service=MagicMock())
-        assert (
-            service._sanitize_for_path("Acme Corp!", default_name="unknown")
-            == "acme_corp"
-        )
-
-
 class TestResumeGenerationService:
     @pytest.fixture
     def generation_service(self):
@@ -94,7 +84,7 @@ class TestResumeGenerationService:
             profile_service=AsyncMock(),
             portfolio_service=AsyncMock(),
             llm_service=AsyncMock(),
-            latex_service=AsyncMock(),
+            typst_service=AsyncMock(),
             job_service=AsyncMock(),
         )
 
@@ -113,7 +103,7 @@ class TestCoverLetterGenerationService:
         return CoverLetterGenerationService(
             llm_service=AsyncMock(),
             prompt_service=AsyncMock(),
-            latex_service=AsyncMock(),
+            typst_service=AsyncMock(),
         )
 
     @pytest.mark.asyncio

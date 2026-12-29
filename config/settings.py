@@ -302,34 +302,6 @@ class LLMSettings(BaseSettings):
     model_pricing: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
-class LatexSettings(BaseSettings):
-    compiler_path: str = "pdflatex"
-    output_dir: Path = Path("output")
-    templates_dir: Path = Path("templates/latex")
-    temp_extensions: list[str] = Field(default=[".aux", ".log", ".out"])
-    compiler_options: list[str] = Field(
-        default_factory=lambda: ["-interaction=nonstopmode", "-no-shell-escape"]
-    )
-    cleanup_temp_files: bool = True
-    suppress_logs: bool = True
-    log_level: str = "ERROR"
-    default_resume_template_id: str = "classic"
-    default_cover_letter_template_id: str = "standard"
-
-    @field_validator("output_dir", "templates_dir")
-    @classmethod
-    def create_directory_if_not_exists(cls, v: Path) -> Path:
-        return _ensure_directory(v)
-
-    @field_validator("log_level")
-    @classmethod
-    def validate_log_level(cls, v: str) -> str:
-        valid = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-        if v.upper() not in valid:
-            raise ValueError(f"Log level must be one of {sorted(valid)}")
-        return v.upper()
-
-
 class LoggingSettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: str = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -353,7 +325,7 @@ class LoggingSettings(BaseSettings):
 
 
 class PreferenceSettings(BaseSettings):
-    default_latex_templates: dict[str, str] = Field(
+    default_typst_templates: dict[str, str] = Field(
         default={
             "default_resume_template_id": "classic",
             "default_cover_letter_template_id": "standard",
@@ -684,7 +656,6 @@ class Settings(BaseSettings):
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
-    latex: LatexSettings = Field(default_factory=LatexSettings)
     integrations: IntegrationSettings = Field(default_factory=IntegrationSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     preferences: PreferenceSettings = Field(default_factory=PreferenceSettings)

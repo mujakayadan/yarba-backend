@@ -157,10 +157,10 @@ class SystemPreferences(BaseModel):
         description="LLM configuration preferences",
     )
 
-    # LaTeX template preferences
+    # Typst template preferences
     templates: dict[str, str] = Field(
-        default_factory=lambda: settings.preferences.default_latex_templates.copy(),
-        description="LaTeX template IDs for resume and cover letter generation",
+        default_factory=lambda: settings.preferences.default_typst_templates.copy(),
+        description="Typst template IDs for resume and cover letter generation",
     )
 
     model_config = NESTED_MODEL_CONFIG

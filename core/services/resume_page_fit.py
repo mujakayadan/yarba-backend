@@ -7,13 +7,13 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from config.logging_config import get_logger
-from core.latex.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.models.profile import Profile
 from core.models.resume import Resume
 from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
-from core.services.latex_service import LatexService
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
+from core.services.typst_service import TypstService
+from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.utils.json_helper import convert_to_serializable
 
 logger = get_logger(__name__)
@@ -128,7 +128,7 @@ def _build_adjustment_prompt(
         )
 
     return (
-        "Task: Adjust the structured resume JSON so the compiled LaTeX PDF matches "
+        "Task: Adjust the structured resume JSON so the compiled Typst PDF matches "
         f"the target length of {target_pages} page(s).\n\n"
         f"{direction}\n\n"
         "CRITICAL RULES:\n"
@@ -176,7 +176,7 @@ async def _compile_and_measure(
     resume: Resume,
     content: dict[str, Any],
     profile: Profile,
-    latex_service: LatexService,
+    typst_service: TypstService,
     layout_density: Literal["normal", "compact"],
 ) -> tuple[bytes, PdfLayoutMetrics]:
     """Render and compile a candidate resume content dict and measure its PDF layout."""
@@ -185,17 +185,12 @@ async def _compile_and_measure(
     try:
         resume.content = content
         resume.layout_density = layout_density
-        tex = await latex_service.generate_resume_latex(
+        document = await typst_service.generate_resume_typst(
             resume=resume,
             profile=profile,
             layout_density=layout_density,
         )
-        pdf_bytes = await latex_service.compile_latex_to_pdf(
-            tex,
-            is_cover_letter=False,
-            company_name=resume.company_name,
-            job_title=resume.job_title,
-        )
+        pdf_bytes = await typst_service.compile_typst_to_pdf(document)
         if not pdf_bytes:
             raise ValueError("PDF compilation returned empty bytes")
         metrics = await asyncio.to_thread(inspect_pdf_layout, pdf_bytes)
@@ -210,7 +205,7 @@ async def fit_resume_to_pages(
     resume: Resume,
     profile: Profile,
     target_pages: int,
-    latex_service: LatexService,
+    typst_service: TypstService,
     llm_service: LLMService,
     prompt_service: PromptService,
     portfolio_data: dict[str, Any],
@@ -226,7 +221,7 @@ async def fit_resume_to_pages(
         resume=resume,
         content=resume.content,
         profile=profile,
-        latex_service=latex_service,
+        typst_service=typst_service,
         layout_density="normal",
     )
     best = _Candidate(
@@ -264,7 +259,7 @@ async def fit_resume_to_pages(
             resume=resume,
             content=resume.content,
             profile=profile,
-            latex_service=latex_service,
+            typst_service=typst_service,
             layout_density="compact",
         )
         compact_score = score_page_fit(compact_metrics, target_pages)
@@ -348,7 +343,7 @@ async def fit_resume_to_pages(
             resume=resume,
             content=candidate_content,
             profile=profile,
-            latex_service=latex_service,
+            typst_service=typst_service,
             layout_density="normal",
         )
         cand_density: Literal["normal", "compact"] = "normal"
@@ -362,7 +357,7 @@ async def fit_resume_to_pages(
                 resume=resume,
                 content=candidate_content,
                 profile=profile,
-                latex_service=latex_service,
+                typst_service=typst_service,
                 layout_density="compact",
             )
             if score_page_fit(comp_metrics, target_pages) < score_page_fit(

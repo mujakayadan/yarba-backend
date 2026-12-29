@@ -6,7 +6,7 @@ This document describes how to use the JSON schema output feature in YARBA.
 
 YARBA supports structured JSON output from LLM models, which provides several advantages:
 
-1. **Structured Data**: Instead of receiving LaTeX-formatted text that needs further processing, you get structured data objects
+1. **Structured Data**: Instead of receiving Typst-formatted text that needs further processing, you get structured data objects
 2. **Schema Validation**: Responses are validated against Pydantic models to ensure data integrity
 3. **Improved Processing**: Working with JSON objects is typically easier than parsing text
 4. **Model Compatibility**: Works with models that support JSON schema (like OpenAI, Anthropic, and Google models)

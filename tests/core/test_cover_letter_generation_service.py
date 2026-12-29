@@ -17,7 +17,7 @@ def generation_service():
     return CoverLetterGenerationService(
         llm_service=AsyncMock(),
         prompt_service=AsyncMock(),
-        latex_service=AsyncMock(),
+        typst_service=AsyncMock(),
     )
 
 
@@ -102,10 +102,8 @@ async def test_generate_pdf_skips_content_generation_when_present(
         return_value=(cover_letter, profile, portfolio, resume)
     )
     generation_service.generate_cover_letter_content = AsyncMock()
-    generation_service.generate_latex = AsyncMock(
-        return_value="\\documentclass{article}"
-    )
-    generation_service.latex_service.compile_latex_to_pdf = AsyncMock(
+    generation_service.generate_typst = AsyncMock(return_value="{}")
+    generation_service.typst_service.compile_typst_to_pdf = AsyncMock(
         return_value=b"%PDF-1.4"
     )
 
