@@ -127,7 +127,7 @@ async def authenticate_google(
             expected_nonce_hash=nonce_hash,
         )
         result = await service.oauth_login(verified, request.legal_acceptance)
-    except (InvalidOAuthNonceException, OAuthVerificationException):
+    except InvalidOAuthNonceException, OAuthVerificationException:
         return _oauth_error_response(InvalidOAuthNonceException())
     except AppException as exc:
         return _oauth_error_response(exc)
@@ -160,7 +160,7 @@ async def authenticate_apple(
             display_name=request.display_name,
         )
         result = await service.oauth_login(verified, request.legal_acceptance)
-    except (InvalidOAuthNonceException, OAuthVerificationException):
+    except InvalidOAuthNonceException, OAuthVerificationException:
         return _oauth_error_response(InvalidOAuthNonceException())
     except AppException as exc:
         return _oauth_error_response(exc)

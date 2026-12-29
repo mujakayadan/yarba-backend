@@ -2,7 +2,7 @@
 
 ## Stack
 
-- Python 3.13, FastAPI, Beanie/MongoDB, uv, Ruff, ty, pytest
+- Python 3.14, FastAPI, Beanie/MongoDB, uv 0.14.0, Ruff, ty, pytest
 
 ## Local Services
 

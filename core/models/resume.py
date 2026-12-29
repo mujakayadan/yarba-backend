@@ -101,7 +101,7 @@ class Resume(Document):
     )
     layout_density: str = Field(
         default="normal",
-        description="LaTeX spacing density preset ('normal' or 'compact')",
+        description="Typst spacing density preset ('normal' or 'compact')",
     )
 
     # Job targeting information

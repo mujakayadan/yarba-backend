@@ -64,7 +64,7 @@ class ResumeUpdate(BaseModel):
         None, description="Optional target PDF page count (1 or 2)"
     )
     layout_density: Literal["normal", "compact"] | None = Field(
-        None, description="LaTeX layout spacing density"
+        None, description="Typst layout spacing density"
     )
     content: dict[str, Any] | None = Field(None, description="Resume content")
 
@@ -82,7 +82,7 @@ class ResumeResponse(BaseModel):
         None, description="Optional target PDF page count (1 or 2)"
     )
     layout_density: str = Field(
-        "normal", description="LaTeX layout spacing density ('normal' or 'compact')"
+        "normal", description="Typst layout spacing density ('normal' or 'compact')"
     )
     job_title: str | None = Field(None, description="Job title")
     company_name: str | None = Field(None, description="Company name")
@@ -138,7 +138,7 @@ class ResumeFitPagesResponse(BaseModel):
         ..., description="Vertical fill ratio (0.0-1.0) of the final PDF page"
     )
     layout_density: Literal["normal", "compact"] = Field(
-        ..., description="Winning LaTeX layout density"
+        ..., description="Winning Typst layout density"
     )
     iterations: int = Field(
         ..., description="Number of LLM adjustment passes performed"

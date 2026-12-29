@@ -955,6 +955,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "Portfolio document (PDF or DOCX) to upload and parse.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -971,6 +972,7 @@
             "description": "One or more PDF or DOCX documents to merge and parse into dynamic portfolio sections.",
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -989,6 +991,7 @@
             "description": "One or more academic transcript documents (PDF or DOCX) to extract an Education section.",
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1006,6 +1009,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "PDF file to upload",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1020,6 +1024,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1034,6 +1039,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -5747,7 +5753,7 @@
             "type": "number"
           },
           "layout_density": {
-            "description": "Winning LaTeX layout density",
+            "description": "Winning Typst layout density",
             "enum": [
               "normal",
               "compact"
@@ -5893,7 +5899,7 @@
           },
           "layout_density": {
             "default": "normal",
-            "description": "LaTeX layout spacing density ('normal' or 'compact')",
+            "description": "Typst layout spacing density ('normal' or 'compact')",
             "title": "Layout Density",
             "type": "string"
           },
@@ -6083,7 +6089,7 @@
                 "type": "null"
               }
             ],
-            "description": "LaTeX layout spacing density",
+            "description": "Typst layout spacing density",
             "title": "Layout Density"
           },
           "target_pages": {
@@ -6364,7 +6370,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "LaTeX template IDs for resume and cover letter generation",
+            "description": "Typst template IDs for resume and cover letter generation",
             "title": "Templates",
             "type": "object"
           }
@@ -12244,7 +12250,7 @@
     },
     "/api/v1/resumes/templates": {
       "get": {
-        "description": "Get available resume LaTeX templates.",
+        "description": "Get available resume Typst templates.",
         "operationId": "get_available_templates_api_v1_resumes_templates_get",
         "responses": {
           "200": {

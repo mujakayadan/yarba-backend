@@ -18,7 +18,7 @@ def generation_service():
         profile_service=AsyncMock(),
         portfolio_service=AsyncMock(),
         llm_service=AsyncMock(),
-        latex_service=AsyncMock(),
+        typst_service=AsyncMock(),
         job_service=AsyncMock(),
     )
 

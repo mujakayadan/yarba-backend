@@ -199,7 +199,7 @@ async def list_applications(
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     application_service: JobApplicationService = Depends(get_job_application_service),
 ) -> PaginatedJobApplicationResponse:
-    items, total = await application_service.list(
+    items, total = await application_service.list_applications(
         require_object_id(current_user.id),
         status=status_filter,
         skip=skip,

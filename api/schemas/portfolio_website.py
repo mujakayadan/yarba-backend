@@ -88,7 +88,7 @@ class PortfolioWebsiteRequest(BaseModel):
     force_rebuild: bool = Field(
         default=False, description="Force rebuild even if no changes"
     )
-    publication_acknowledgement: "WebsitePublicationAcknowledgement | None" = None
+    publication_acknowledgement: WebsitePublicationAcknowledgement | None = None
 
 
 class WebsitePublicationAcknowledgement(BaseModel):

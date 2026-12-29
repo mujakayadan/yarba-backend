@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import escape
-from typing import Any, cast
+from typing import Any
 from urllib.parse import urlencode
 
 from beanie import PydanticObjectId
@@ -438,7 +438,7 @@ class NativeAuthService:
         )
         if document is None:
             raise BadRequestException("Invalid or expired action token")
-        return cast(AuthActionToken, AuthActionToken.model_validate(document))
+        return AuthActionToken.model_validate(document)
 
     async def _require_action_user(self, token: AuthActionToken) -> User:
         user = await User.get(token.user_id)

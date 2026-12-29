@@ -4,13 +4,13 @@ This document provides guidance on implementing PDF generation and preview funct
 
 ## Overview
 
-YARBA uses LaTeX to generate professional-quality PDF documents for resumes and cover letters. The frontend needs to interface with the backend API to request PDF generation and then display or download the resulting files.
+YARBA uses Typst to generate professional-quality PDF documents for resumes and cover letters. The frontend needs to interface with the backend API to request PDF generation and then display or download the resulting files.
 
 ## PDF Generation Flow
 
 1. User creates or updates a resume/cover letter document
 2. Frontend requests PDF generation via the API
-3. Backend processes the request and generates a PDF using LaTeX
+3. Backend processes the request and generates a PDF using Typst
 4. Frontend receives the PDF data or a URL to download the generated file
 5. Frontend displays the PDF or provides a download option
 
@@ -262,64 +262,7 @@ export default PdfDocumentViewer;
 
 ## Handling PDF Generation Errors
 
-PDF generation can fail for various reasons, such as:
-
-1. Invalid LaTeX syntax in the document
-2. LaTeX compiler errors
-3. Timeout during PDF generation
-4. Server errors
-
-The API provides debugging endpoints to help diagnose PDF generation issues:
-
-```
-POST /api/v1/resumes/{resume_id}/debug-pdf
-```
-
-Response:
-```json
-{
-  "success": false,
-  "error": "LaTeX compilation failed",
-  "latex_log": "...",
-  "steps_completed": ["template_loading", "content_generation"],
-  "steps_failed": ["latex_compilation"],
-  "compilation_output": "..."
-}
-```
-
-Implement a function to call this debugging endpoint:
-
-```typescript
-const debugResumePdf = async (resumeId: string): Promise<any> => {
-  const token = getToken();
-
-  if (!token) {
-    throw new Error('No authentication token found');
-  }
-
-  try {
-    const response = await fetch(`/api/v1/resumes/${resumeId}/debug-pdf`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Debug request failed');
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('PDF debug error:', error);
-    throw error;
-  }
-};
-```
-
-Use this function to show detailed error information to the user when PDF generation fails, helping them understand and potentially fix the issues.
+Handle missing document data, compiler failures and timeouts as failed requests. Display a concise error and allow a retry. Only preview successful PDF responses. Compiler output can contain private document data and stays out of API responses.
 
 ## Performance Considerations
 

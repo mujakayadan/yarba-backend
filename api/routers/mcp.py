@@ -16,13 +16,13 @@ from api.deps import (
     get_cover_letter_generation_service,
     get_cover_letter_service,
     get_job_application_service,
-    get_latex_service,
     get_portfolio_bullet_service,
     get_portfolio_service,
     get_portfolio_sync_service,
     get_profile_service,
     get_resume_generation_service,
     get_resume_service,
+    get_typst_service,
     parse_object_id,
 )
 from api.schemas.portfolio_quality import UpsertPortfolioEntryRequest
@@ -39,13 +39,13 @@ from core.schemas.portfolio_patch import (
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 from core.services.cover_letter_service import CoverLetterService
 from core.services.job_application_service import JobApplicationService
-from core.services.latex_service import LatexService
 from core.services.portfolio_bullet_service import PortfolioBulletService
 from core.services.portfolio_service import PortfolioService
 from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
 from core.services.resume_service import ResumeService
+from core.services.typst_service import TypstService
 from core.utils.object_id import require_object_id
 from core.utils.resume_pdf_filename import build_resume_pdf_filename
 from core.utils.storage import get_storage_provider
@@ -314,7 +314,7 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
     ),
     _McpToolSpec(
         name="list_resume_templates",
-        description="List available YARBA LaTeX resume templates.",
+        description="List available YARBA Typst resume templates.",
         required_scopes=("resumes:read",),
         input_schema={
             "type": "object",
@@ -355,7 +355,7 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
         name="create_resume",
         description=(
             "Create a tailored resume from the user's verified portfolio for a job description, "
-            "optionally fit it to 1 or 2 pages, compile the LaTeX PDF on the server, and return "
+            "optionally fit it to 1 or 2 pages, compile the Typst PDF on the server, and return "
             "the resume metadata, PDF URL, and optional base64 PDF bytes."
         ),
         required_scopes=("resumes:write",),
@@ -607,7 +607,7 @@ async def mcp_endpoint(
     resume_generation_service: ResumeGenerationService = Depends(
         get_resume_generation_service
     ),
-    latex_service: LatexService = Depends(get_latex_service),
+    typst_service: TypstService = Depends(get_typst_service),
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
     cover_letter_generation_service: CoverLetterGenerationService = Depends(
         get_cover_letter_generation_service
@@ -736,7 +736,7 @@ async def mcp_endpoint(
             portfolio_service=portfolio_service,
             resume_service=resume_service,
             resume_generation_service=resume_generation_service,
-            latex_service=latex_service,
+            typst_service=typst_service,
             cover_letter_service=cover_letter_service,
             cover_letter_generation_service=cover_letter_generation_service,
             application_service=application_service,
@@ -821,7 +821,7 @@ async def _dispatch_tool(
     portfolio_service: PortfolioService,
     resume_service: ResumeService,
     resume_generation_service: ResumeGenerationService,
-    latex_service: LatexService,
+    typst_service: TypstService,
     cover_letter_service: CoverLetterService,
     cover_letter_generation_service: CoverLetterGenerationService,
     application_service: JobApplicationService,
@@ -871,7 +871,7 @@ async def _dispatch_tool(
         }
 
     if tool_name == "list_resume_templates":
-        return {"templates": latex_service.get_available_resume_templates()}
+        return {"templates": typst_service.get_available_resume_templates()}
 
     if tool_name == "list_resumes":
         limit = max(1, min(int(arguments.get("limit", 10)), 50))
@@ -1091,7 +1091,7 @@ async def _dispatch_tool(
     if tool_name == "list_applications":
         limit = max(1, min(int(arguments.get("limit", 20)), 50))
         status_filter = arguments.get("status")
-        items, total = await application_service.list(
+        items, total = await application_service.list_applications(
             user_id=user_id,
             status=str(status_filter) if status_filter else None,
             skip=0,

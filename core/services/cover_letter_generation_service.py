@@ -10,26 +10,26 @@ from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
 from core.models.resume import Resume
-from core.services.latex_service import LatexService
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
+from core.services.typst_service import TypstService
 from core.utils.object_id import require_object_id
 
 logger = get_logger(__name__)
 
 
 class CoverLetterGenerationService:
-    """Service for generating cover letter content using LLM and creating LaTeX documents."""
+    """Service for generating cover letter content using LLM and creating Typst documents."""
 
     def __init__(
         self,
-        latex_service: LatexService,
+        typst_service: TypstService,
         llm_service: LLMService | None = None,
         prompt_service: PromptService | None = None,
     ):
         self.prompt_service = prompt_service or PromptService()
         self.llm_service = llm_service or LLMService()
-        self.latex_service = latex_service
+        self.typst_service = typst_service
         self.logger = get_logger(self.__class__.__name__)
 
     async def configure_for_user(self, user_id: PydanticObjectId) -> None:
@@ -281,17 +281,17 @@ Candidate Name: {candidate_name}
             self.logger.error(f"Error generating cover letter: {e}")
             raise ValueError(f"Error generating cover letter: {e}") from e
 
-    async def generate_latex(
+    async def generate_typst(
         self,
         cover_letter_id: PydanticObjectId,
     ) -> str:
-        """Generate LaTeX code for a cover letter.
+        """Generate Typst input for a cover letter.
 
         Args:
             cover_letter_id: Cover letter ID
 
         Returns:
-            LaTeX code for the cover letter
+            Typst input for the cover letter
 
         Raises:
             ValueError: If cover letter, profile, or portfolio is not found
@@ -332,23 +332,23 @@ Candidate Name: {candidate_name}
                         "Failed to generate cover letter content after attempt"
                     )
 
-            # Generate LaTeX
-            self.logger.info(f"Generating LaTeX for cover letter: {cover_letter_id}")
-            latex = await self.latex_service.generate_cover_letter_latex(
+            # Generate Typst
+            self.logger.info(f"Generating Typst for cover letter: {cover_letter_id}")
+            typst = await self.typst_service.generate_cover_letter_typst(
                 cover_letter, profile, resume
             )
 
-            if not latex:
-                raise ValueError("LaTeX generation produced empty content")
+            if not typst:
+                raise ValueError("Typst generation produced empty content")
 
             self.logger.info(
-                f"Successfully generated LaTeX for cover letter: {cover_letter_id}"
+                f"Successfully generated Typst for cover letter: {cover_letter_id}"
             )
-            return latex
+            return typst
 
         except Exception as e:
-            self.logger.error(f"Error generating LaTeX: {e}")
-            raise ValueError(f"Failed to generate LaTeX: {str(e)}") from e
+            self.logger.error(f"Error generating Typst: {e}")
+            raise ValueError(f"Failed to generate Typst: {str(e)}") from e
 
     async def generate_pdf(
         self,
@@ -402,20 +402,15 @@ Candidate Name: {candidate_name}
                     )
 
             # Generate PDF
-            # Generate LaTeX using the generate_latex method
-            self.logger.info(f"Generating LaTeX for cover letter: {cover_letter_id}")
-            latex = await self.generate_latex(cover_letter_id)
+            # Generate Typst using the generate_typst method
+            self.logger.info(f"Generating Typst for cover letter: {cover_letter_id}")
+            document = await self.generate_typst(cover_letter_id)
 
-            # Compile to PDF using LatexService
+            # Compile to PDF using TypstService
             self.logger.info(
-                f"Compiling LaTeX to PDF for cover letter: {cover_letter_id}"
+                f"Compiling Typst to PDF for cover letter: {cover_letter_id}"
             )
-            pdf_bytes = await self.latex_service.compile_latex_to_pdf(
-                latex,
-                is_cover_letter=True,
-                company_name=resume.company_name,
-                job_title=resume.job_title,
-            )
+            pdf_bytes = await self.typst_service.compile_typst_to_pdf(document)
 
             if not pdf_bytes or len(pdf_bytes) == 0:
                 self.logger.error("PDF compilation returned empty bytes")
