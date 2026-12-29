@@ -9,8 +9,8 @@ from beanie import PydanticObjectId
 from pydantic import BaseModel
 
 from config.settings import LLMSettings, settings
-from core.models.profile import Profile
 from core.schemas.job_schemas import JobInfoSchema
+from core.services import llm_service as llm_service_module
 from core.services.job_service import JobService
 from core.services.llm_service import LLMService, is_retired_model
 from core.services.portfolio_bullet_service import (
@@ -34,6 +34,14 @@ def _make_profile(model_name: str | None = None, temperature: float | None = Non
     profile.system_preferences = MagicMock(llm=llm_prefs)
     profile.api_keys = {}
     return profile
+
+
+def _patch_profile_lookup(monkeypatch: pytest.MonkeyPatch, profile: MagicMock) -> None:
+    """Patch Profile in llm_service so tests are order-independent without Beanie init."""
+    mock_profile_cls = MagicMock()
+    mock_profile_cls.user_id = MagicMock()
+    mock_profile_cls.find_one = AsyncMock(return_value=profile)
+    monkeypatch.setattr(llm_service_module, "Profile", mock_profile_cls)
 
 
 def _make_mock_response(content: str = '{"value": "ok"}') -> MagicMock:
@@ -165,7 +173,7 @@ class TestRetiredModelAutoUpgrade:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         profile = _make_profile(model_name=retired_model)
-        monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=profile))
+        _patch_profile_lookup(monkeypatch, profile)
 
         llm = LLMService()
         with caplog.at_level(logging.INFO):
@@ -185,7 +193,7 @@ class TestRetiredModelAutoUpgrade:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         profile = _make_profile(model_name="claude-sonnet-5-5", temperature=0.4)
-        monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=profile))
+        _patch_profile_lookup(monkeypatch, profile)
 
         llm = LLMService()
         resolved_model, resolved_temp, _ = await llm._resolve_user_runtime_config(
@@ -224,7 +232,7 @@ class TestFastTierModelRouting:
 
         for saved_model in (None, settings.llm.default_model, "gpt-4.1", "gpt-5-mini"):
             profile = _make_profile(model_name=saved_model)
-            monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=profile))
+            _patch_profile_lookup(monkeypatch, profile)
             await llm.get_structured_completion(
                 prompt="Extract",
                 schema_model=_DummyOutput,
@@ -244,7 +252,7 @@ class TestFastTierModelRouting:
     ) -> None:
         mock_acompletion.return_value = _make_mock_response("ok")
         profile = _make_profile(model_name="gemini/gemini-3.8-flash")
-        monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=profile))
+        _patch_profile_lookup(monkeypatch, profile)
 
         llm = LLMService()
         llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
@@ -264,7 +272,7 @@ class TestFastTierModelRouting:
     ) -> None:
         mock_acompletion.return_value = _make_mock_response("ok")
         profile = _make_profile(model_name="claude-sonnet-5-5")
-        monkeypatch.setattr(Profile, "find_one", AsyncMock(return_value=profile))
+        _patch_profile_lookup(monkeypatch, profile)
 
         llm = LLMService()
         llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
