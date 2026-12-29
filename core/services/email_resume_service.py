@@ -2,32 +2,24 @@
 
 import re
 
-from beanie import PydanticObjectId
 from pymongo.errors import DuplicateKeyError
 
 from config.logging_config import get_logger
 from config.settings import settings
-from core.job_extractor.extract_job import JobExtractor
 from core.models.inbound_email import InboundEmail
-from core.models.resume import Resume
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
 from core.services.email_clients.resend_client import ResendClient, get_resend_client
-from core.services.job_service import JobService
-from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
-from core.services.prompt_service import PromptService
 from core.services.resume_generation_service import (
     ClearanceRequiredException,
-    ResumeGenerationService,
 )
-from core.services.resume_service import ResumeService
 from core.services.resume_with_pdf_orchestrator import create_resume_with_pdf
-from core.services.typst_service import TypstService
 from core.utils.email_body_parser import extract_job_description
 from core.utils.object_id import require_object_id
 from core.utils.resume_pdf_filename import build_resume_pdf_filename
+from core.utils.storage import get_storage_provider
 
 logger = get_logger(__name__)
 
@@ -48,14 +40,10 @@ class EmailResumeService:
         *,
         profile_service: ProfileService,
         portfolio_service: PortfolioService,
-        resume_service: ResumeService,
-        resume_generation_service: ResumeGenerationService,
         resend_client: ResendClient,
     ) -> None:
         self.profile_service = profile_service
         self.portfolio_service = portfolio_service
-        self.resume_service = resume_service
-        self.resume_generation_service = resume_generation_service
         self.resend_client = resend_client
         self.logger = logger
 
@@ -142,13 +130,14 @@ class EmailResumeService:
             return
 
         try:
-            resume, pdf_bytes = await self._create_resume_with_pdf(
+            resume = await create_resume_with_pdf(
                 user_id=user_id,
-                profile_id=require_object_id(profile.id),
-                portfolio_id=require_object_id(portfolio.id),
                 job_description=job_description,
-                profile=profile,
+                job_description_url=None,
             )
+            if not resume.resume_pdf_key:
+                raise ValueError("Missing generated PDF")
+            pdf_bytes = await get_storage_provider().get_file(resume.resume_pdf_key)
         except ClearanceRequiredException:
             await self._send_error(
                 sender,
@@ -194,27 +183,6 @@ class EmailResumeService:
         )
         await self.mark_inbound_status(email_id, "completed")
         self.logger.info("Sent resume PDF for inbound email %s to %s", email_id, sender)
-
-    async def _create_resume_with_pdf(
-        self,
-        *,
-        user_id: PydanticObjectId,
-        profile_id: PydanticObjectId,
-        portfolio_id: PydanticObjectId,
-        job_description: str,
-        profile,
-    ) -> tuple[Resume, bytes]:
-        resume, pdf_bytes = await create_resume_with_pdf(
-            user_id=user_id,
-            profile_id=profile_id,
-            portfolio_id=portfolio_id,
-            job_description=job_description,
-            job_description_url=None,
-            profile=profile,
-            resume_service=self.resume_service,
-            resume_generation_service=self.resume_generation_service,
-        )
-        return resume, pdf_bytes
 
     async def _handle_unknown_sender(
         self, sender: str, subject: str, email_id: str
@@ -273,29 +241,8 @@ class EmailResumeService:
 
 def build_email_resume_service() -> EmailResumeService:
     """Construct EmailResumeService with default dependencies (for background tasks)."""
-    prompt_service = PromptService()
-    profile_service = ProfileService()
-    portfolio_service = PortfolioService()
-    llm_service = LLMService()
-    typst_service = TypstService()
-    job_service = JobService(
-        llm_service=llm_service,
-        prompt_service=prompt_service,
-        job_extractor=JobExtractor(),
-    )
-    resume_service = ResumeService(job_service=job_service)
-    resume_generation_service = ResumeGenerationService(
-        prompt_service=prompt_service,
-        profile_service=profile_service,
-        portfolio_service=portfolio_service,
-        llm_service=llm_service,
-        typst_service=typst_service,
-        job_service=job_service,
-    )
     return EmailResumeService(
-        profile_service=profile_service,
-        portfolio_service=portfolio_service,
-        resume_service=resume_service,
-        resume_generation_service=resume_generation_service,
+        profile_service=ProfileService(),
+        portfolio_service=PortfolioService(),
         resend_client=get_resend_client(settings.resend.resume_from_address),
     )

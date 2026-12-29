@@ -95,6 +95,7 @@ class Resume(Document):
 
     title: str | None = "My Resume"
     version: int = 1
+    generation_job_id: PydanticObjectId | None = None
     template_id: str | None = None
     target_pages: int | None = Field(
         default=None, description="Optional target PDF page count (1 or 2)"

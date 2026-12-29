@@ -26,8 +26,6 @@ def _build_service() -> EmailResumeService:
     return EmailResumeService(
         profile_service=AsyncMock(),
         portfolio_service=AsyncMock(),
-        resume_service=AsyncMock(),
-        resume_generation_service=AsyncMock(),
         resend_client=mock_resend,
     )
 
@@ -86,5 +84,6 @@ async def test_unknown_sender_skips_resume_generation(beanie_db):
 
     await service.process_inbound_email("email-1")
 
-    service.resume_service.create_resume.assert_not_awaited()
-    service.resume_generation_service.generate_resume_textual_content.assert_not_awaited()
+    from core.models.resume_job import ResumeJob
+
+    assert await ResumeJob.count() == 0

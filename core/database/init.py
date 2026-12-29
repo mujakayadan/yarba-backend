@@ -27,6 +27,7 @@ from core.models.portfolio_website import PortfolioWebsite
 from core.models.profile import Profile
 from core.models.refresh_token_session import RefreshTokenSession
 from core.models.resume import Resume
+from core.models.resume_job import ResumeJob
 from core.models.safety import AbuseReport, ModerationAuditEvent
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
@@ -73,6 +74,7 @@ async def init_db() -> AsyncMongoClientType | None:
             AuthIdentity,
             OAuthNonce,
             RefreshTokenSession,
+            ResumeJob,
             Resume,
             CoverLetter,
             Profile,

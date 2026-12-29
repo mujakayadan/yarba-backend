@@ -22,10 +22,10 @@ async def test_create_resume(async_client: AsyncClient, auth_headers: dict):
         headers=auth_headers,
     )
 
-    assert response.status_code == status.HTTP_201_CREATED, response.text
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.text
     body = response.json()
-    assert body["job_description"] == "Senior Python developer role."
-    assert "id" in body
+    assert body["state"] == "queued"
+    assert "job_id" in body
 
 
 @pytest.mark.asyncio

@@ -90,6 +90,7 @@ class ResumeService:
         job_description_url: str | None = None,
         template_id: str | None = None,
         target_pages: int | None = None,
+        draft_id: PydanticObjectId | None = None,
     ) -> Resume:
         user = await User.get(user_id)
         if not user:
@@ -121,6 +122,9 @@ class ResumeService:
             job_description_url=job_description_url,
             content={},
         )
+        if draft_id is not None:
+            resume.id = draft_id
+            return resume
         await resume.insert()
         self.logger.info("Resume created: %s for user %s", resume.id, user_id)
         return resume
