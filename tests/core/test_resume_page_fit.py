@@ -108,6 +108,18 @@ def test_render_resume_tex_bullets_subtitle_inline_not_bullet():
     assert "\\resumeItem{Nature Scientific Reports}" not in body
     assert "\\resumeItemListStart" not in body
 
+    # Description-only entry (no bullets) renders as plain text without a bullet dot
+    content["sections"][0]["entries"][0]["description"] = (
+        "Published a non-invasive pre-incubation chick sexing method."
+    )
+    desc_tex = render_resume_tex(content, template_id="classic")
+    desc_body = desc_tex.split("\\begin{document}", 1)[1]
+    assert (
+        "\\small Published a non-invasive pre-incubation chick sexing method."
+        in desc_body
+    )
+    assert "\\resumeItemListStart" not in desc_body
+
 
 def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
     from prompts.resume_prompt import TEMPLATE
