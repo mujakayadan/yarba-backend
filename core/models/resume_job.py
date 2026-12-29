@@ -36,6 +36,7 @@ class ResumeJob(Document):
     user_id: PydanticObjectId
     key: str
     request: dict[str, Any]
+    source_updated: datetime | None = None
     state: Stage
     created: datetime
     available: datetime | None

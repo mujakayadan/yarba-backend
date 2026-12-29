@@ -51,12 +51,31 @@ def generation_service() -> ResumeGenerationService:
     )
 
 
+class SourceChanged(Exception):
+    """A newer edit or deletion takes precedence over a generation job."""
+
+
 class Run:
     def __init__(self, row: Row):
         self.row = row
         self.match = {"_id": row["_id"], "lease": row["lease"]}
         self.owner = PydanticObjectId(row["user_id"])
         self.job_id = PydanticObjectId(row["_id"])
+        self.source_id = row["request"].get("resume_id")
+
+    async def published(self) -> bool:
+        if not self.source_id:
+            return await Resume.get(self.job_id) is not None
+        return bool(
+            await Resume.get_pymongo_collection().find_one(
+                {
+                    "_id": self.source_id,
+                    "user_id": self.owner,
+                    "generation_job_id": self.job_id,
+                },
+                {"_id": 1},
+            )
+        )
 
     async def emit(
         self,
@@ -72,7 +91,7 @@ class Run:
             raise LeaseLost
 
     async def execute(self) -> None:
-        # The reserved document ID makes a crash after insert safe to replay.
+        # The reserved document ID makes a crash after publication safe to replay.
         owner = await User.get(self.owner)
         if not owner or not owner.is_active:
             raise ValueError("Inactive account")
@@ -83,7 +102,7 @@ class Run:
             return
         request = dict(self.row["request"])
         compile_pdf = request.pop("compile_pdf", True)
-        target = request.get("target_pages")
+
         await self.emit("analyzing", "Checking job and portfolio")
         service = generation_service()
         profile = await service.profile_service.get_profile_by_user_id(self.owner)
@@ -92,13 +111,25 @@ class Run:
         if self.row.get("draft"):
             resume = Resume.model_validate(self.row["draft"])
         else:
-            resume = await ResumeService(service.job_service).create_resume(
-                user_id=self.owner,
-                profile_id=profile.id,
-                portfolio_id=portfolio.id,
-                draft_id=self.job_id,
-                **request,
-            )
+            if self.source_id:
+                resume = await Resume.find_one(
+                    {
+                        "_id": self.source_id,
+                        "user_id": self.owner,
+                        "updated_at": self.row["source_updated"],
+                    }
+                )
+                if resume is None:
+                    raise SourceChanged
+                resume.resume_pdf_key = None
+            else:
+                resume = await ResumeService(service.job_service).create_resume(
+                    user_id=self.owner,
+                    profile_id=profile.id,
+                    portfolio_id=portfolio.id,
+                    draft_id=self.job_id,
+                    **request,
+                )
             await self.emit(
                 "tailoring", "Selecting portfolio items and tailoring résumé"
             )
@@ -107,6 +138,7 @@ class Run:
         if not resume.content:
             raise ValueError("Missing résumé content")
         service.llm_service.draft = resume
+        target = resume.target_pages
         fit = None
         pdf = None
         if compile_pdf:
@@ -169,17 +201,57 @@ class Run:
     async def publish(self, resume: Resume, fit: Row | None) -> None:
         if not await jobs().find_one(self.match, {"_id": 1}):
             raise LeaseLost
+        if self.source_id:
+            await self.replace_content(resume)
+        else:
+            await self.insert(resume)
+        await self.emit(
+            "completed", "Ready", details={"resume_id": str(resume.id), "page_fit": fit}
+        )
+
+    async def replace_content(self, resume: Resume) -> None:
+        values = resume.model_dump(
+            include={
+                "content",
+                "match_analysis",
+                "layout_density",
+                "llm_settings",
+                "llm_usage",
+                "resume_pdf_key",
+            }
+        )
+        values.update(updated_at=now(), generation_job_id=self.job_id)
+        original = await Resume.get_pymongo_collection().find_one_and_update(
+            {
+                "_id": self.source_id,
+                "user_id": self.owner,
+                "updated_at": self.row["source_updated"],
+            },
+            {"$set": values},
+            projection={"resume_pdf_key": 1},
+        )
+        if original is None:
+            if await self.published():
+                return
+            if resume.resume_pdf_key:
+                await get_storage_provider().delete_file(resume.resume_pdf_key)
+            raise SourceChanged
+        old_pdf = original.get("resume_pdf_key")
+        if old_pdf and old_pdf != resume.resume_pdf_key:
+            try:
+                await get_storage_provider().delete_file(old_pdf)
+            except Exception as exc:
+                logger.warning(
+                    "Could not remove superseded PDF (%s)", type(exc).__name__
+                )
+
+    async def insert(self, resume: Resume) -> None:
         try:
             await resume.insert()
         except DuplicateKeyError:
             existing = await Resume.get(self.job_id)
             if not existing or existing.user_id != self.owner:
                 raise
-        await self.emit(
-            "completed",
-            "Ready",
-            details={"resume_id": str(self.job_id), "page_fit": fit},
-        )
 
 
 async def run_one() -> bool:
@@ -188,7 +260,7 @@ async def run_one() -> bool:
         return False
     run = Run(row)
     if row["attempts"] > MAX_ATTEMPTS and not (
-        row.get("ready") and await Resume.get(run.job_id)
+        row.get("ready") and await run.published()
     ):
         await run.emit("failed", "Recovery limit reached. Start a new request.")
         return True
@@ -204,6 +276,12 @@ async def run_one() -> bool:
                     if not renewed.matched_count:
                         raise LeaseLost
             await task
+    except SourceChanged:
+        await transition(
+            run.match,
+            "failed",
+            "Résumé changed or was deleted. Reload before regenerating.",
+        )
     except LeaseLost:
         pass
     except Exception as exc:
@@ -213,8 +291,8 @@ async def run_one() -> bool:
             if isinstance(exc, ClearanceRequiredException)
             else "Generation failed. Retry or review your settings."
         )
-        # A lost acknowledgement after insert must not turn a published résumé into a failed job.
-        if await Resume.get(run.job_id):
+        # A lost acknowledgement after publication must not turn a published résumé into a failed job.
+        if await run.published():
             return True
         await transition(
             run.match,

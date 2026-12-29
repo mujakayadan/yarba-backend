@@ -482,7 +482,6 @@ class LLMService:
         kwargs: dict[str, Any] = {
             "model": resolved_model,
             "messages": effective_messages,
-            "temperature": resolved_temp,
             "max_tokens": resolved_max,
             "timeout": 60,
             "metadata": {
@@ -490,6 +489,9 @@ class LLMService:
                 "user_id": str(user_id) if user_id else None,
             },
         }
+        # GPT-6 reasoning rejects custom temperatures. Leave sampling to the model.
+        if not resolved_model.removeprefix("openai/").startswith("gpt-6"):
+            kwargs["temperature"] = resolved_temp
         if response_format is not None:
             kwargs["response_format"] = response_format
         if provider and api_keys.get(provider):

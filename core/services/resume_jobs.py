@@ -10,6 +10,7 @@ from beanie import PydanticObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from core.models.resume import Resume
 from core.models.resume_job import TERMINAL, JobStatus, ResumeJob, Stage
 
 type Row = dict[str, Any]
@@ -35,10 +36,30 @@ def status(row: Row, sequence: int | None = None) -> JobStatus:
     return JobStatus(job_id=str(row["_id"]), sequence=index, **row["events"][index - 1])
 
 
-async def submit(
-    owner: PydanticObjectId, request: Row, key: str | None = None
+async def regenerate(
+    owner: PydanticObjectId, resume: Resume, generate_pdf: bool, key: str | None
 ) -> JobStatus:
-    if not 1 <= len(request["job_description"].strip()) <= 100000:
+    if resume.user_id != owner or not resume.job_description.strip():
+        raise ValueError("A job description is required for regeneration.")
+    return await submit(
+        owner,
+        {"resume_id": resume.id, "compile_pdf": generate_pdf},
+        key,
+        source_updated=resume.updated_at,
+    )
+
+
+async def submit(
+    owner: PydanticObjectId,
+    request: Row,
+    key: str | None = None,
+    *,
+    source_updated: datetime | None = None,
+) -> JobStatus:
+    if (
+        source_updated is None
+        and not 1 <= len(request["job_description"].strip()) <= 100000
+    ):
         raise ValueError("Invalid job description length")
     identity = {"user_id": owner, "key": key or uuid4().hex}
     instant = now()
@@ -46,6 +67,7 @@ async def submit(
         **identity,
         "_id": PydanticObjectId(),
         "request": request,
+        "source_updated": source_updated,
         "created": instant,
         "available": instant,
         "attempts": 0,

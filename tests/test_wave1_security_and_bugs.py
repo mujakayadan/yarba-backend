@@ -363,7 +363,9 @@ async def test_llm_service_provider_mapping_and_zero_temperature() -> None:
         new_callable=AsyncMock,
         return_value=mock_response,
     ) as mock_acompletion:
-        await llm.get_completion(prompt="hi", temperature=0.0)
+        await llm.get_completion(
+            prompt="hi", model="claude-sonnet-5-5", temperature=0.0
+        )
 
     call_kwargs = mock_acompletion.await_args.kwargs
     assert call_kwargs["temperature"] == 0.0

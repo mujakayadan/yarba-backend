@@ -203,6 +203,19 @@ class TestRetiredModelAutoUpgrade:
         assert resolved_temp == 0.4
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6-luna", "openai/gpt-6.1-terra"])
+@patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
+async def test_gpt6_uses_model_sampling(
+    mock_acompletion: AsyncMock, model: str
+) -> None:
+    mock_acompletion.return_value = _make_mock_response('{"value": "ok"}')
+    await LLMService().get_structured_completion(
+        prompt="Extract", schema_model=_DummyOutput, model=model, temperature=0.1
+    )
+    assert "temperature" not in mock_acompletion.await_args.kwargs
+
+
 class TestFastTierModelRouting:
     """Verify 2-tier routing between default_model and fast_model."""
 

@@ -48,7 +48,7 @@ class PersonalInformationPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def validate_non_empty_and_email(self) -> "PersonalInformationPatch":
+    def validate_non_empty_and_email(self) -> PersonalInformationPatch:
         if not self.model_fields_set:
             raise ValueError("personal_information must include at least one field")
         if "email" in self.model_fields_set and self.email is None:
@@ -66,7 +66,7 @@ class BulletPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def validate_operation(self) -> "BulletPatch":
+    def validate_operation(self) -> BulletPatch:
         if self.op == "append":
             if self.index is not None:
                 raise ValueError("bullet_patches append must not specify index")
@@ -112,7 +112,7 @@ class EntryPatch(BaseModel):
         return "patch" if self.index is not None else "append"
 
     @model_validator(mode="after")
-    def validate_operation(self) -> "EntryPatch":
+    def validate_operation(self) -> EntryPatch:
         op = self.effective_op
         content_fields = self.model_fields_set - {"op", "index"}
 
@@ -174,7 +174,7 @@ class TagGroupPatch(BaseModel):
         return "append"
 
     @model_validator(mode="after")
-    def validate_operation(self) -> "TagGroupPatch":
+    def validate_operation(self) -> TagGroupPatch:
         op = self.effective_op
         content_fields = self.model_fields_set - {"op", "index", "match_label"}
 
@@ -236,7 +236,7 @@ class SectionPatch(BaseModel):
         return "patch" if self.id is not None else "create"
 
     @model_validator(mode="after")
-    def validate_operation(self) -> "SectionPatch":
+    def validate_operation(self) -> SectionPatch:
         op = self.effective_op
         content_fields = self.model_fields_set - {"op", "id"}
 
@@ -294,7 +294,7 @@ class PortfolioPartialUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def validate_has_updates(self) -> "PortfolioPartialUpdate":
+    def validate_has_updates(self) -> PortfolioPartialUpdate:
         if not self.model_fields_set:
             raise ValueError(
                 "Provide at least one of personal_information, life_story, or sections"

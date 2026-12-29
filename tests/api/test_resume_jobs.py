@@ -157,6 +157,27 @@ async def test_mcp_stream(async_client, worker):
     }
     result = await async_client.post("/mcp", json=payload)
     assert not result.json()["result"]["isError"]
+    payload["params"] = {
+        "name": "regenerate_resume",
+        "arguments": {"resume_id": data["resume_id"], "generate_pdf": False},
+        "_meta": {"progressToken": "regeneration"},
+    }
+    task = asyncio.create_task(process())
+    response = await async_client.post(
+        "/mcp", json=payload, headers={"Accept": "application/json, text/event-stream"}
+    )
+    await task
+    events = [
+        json.loads(line[6:])
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert events[0]["params"]["progressToken"] == "regeneration"
+    outcome = json.loads(events[-1]["result"]["content"][0]["text"])
+    assert (
+        outcome["resume_id"] == data["resume_id"]
+        and outcome["job_id"] != data["job_id"]
+    )
 
 
 async def test_retry_uses_checkpoint_and_publishes_once(async_client, worker):
@@ -239,3 +260,48 @@ async def test_live_stream_delivers_before_worker_and_resumes(async_client, work
         finally:
             server.should_exit = True
             await task
+
+
+async def test_regeneration_preserves_original_on_failure_and_reuses_id(
+    async_client, worker
+):
+    service, storage = worker
+    rid = (await async_client.post("/api/v1/resumes", json=PAYLOAD)).json()["job_id"]
+    await resume_worker.run_one()
+    url = f"/api/v1/resumes/{rid}"
+    before = (await async_client.get(url)).json()
+    assert before["has_pdf"]
+    headers = {"Idempotency-Key": "regenerate"}
+    r = await async_client.post(url + "/regenerate", headers=headers)
+    assert r.status_code == 202
+    jid = r.json()["job_id"]
+    assert jid != rid
+    assert (await async_client.post(url + "/regenerate", headers=headers)).json()[
+        "job_id"
+    ] == jid
+    service.llm_service.get_structured_completion.side_effect = ValueError("provider")
+    await resume_worker.run_one()
+    assert (await async_client.get(url)).json() == before
+    assert (await async_client.get(f"{ROOT}/{jid}")).json()["state"] == "failed"
+    service.llm_service.get_structured_completion.side_effect = None
+    storage.save_resume_pdf.return_value = "new.pdf"
+    await async_client.post(f"{ROOT}/{jid}/retry")
+    await resume_worker.run_one()
+    assert (await async_client.get(f"{ROOT}/{jid}")).json()["resume_id"] == rid
+    assert (await Resume.get(PydanticObjectId(rid))).resume_pdf_key == "new.pdf"
+    storage.delete_file.assert_awaited_once_with("resume.pdf")
+    assert not await Resume.get(PydanticObjectId(jid))
+
+
+async def test_regeneration_rejects_stale_edits(async_client, worker):
+    rid = (await async_client.post("/api/v1/resumes", json=PAYLOAD)).json()["job_id"]
+    await resume_worker.run_one()
+    url = f"/api/v1/resumes/{rid}"
+    jid = (await async_client.post(url + "/regenerate")).json()["job_id"]
+    await Resume.get_pymongo_collection().update_one(
+        {"_id": PydanticObjectId(rid)},
+        {"$set": {"title": "Edited", "updated_at": now() + timedelta(seconds=1)}},
+    )
+    await resume_worker.run_one()
+    assert (await async_client.get(f"{ROOT}/{jid}")).json()["state"] == "failed"
+    assert (await async_client.get(url)).json()["title"] == "Edited"

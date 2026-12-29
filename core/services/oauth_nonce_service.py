@@ -126,11 +126,7 @@ class OAuthNonceService:
             {"$set": {"consumed_at": consumed_at}},
             return_document=ReturnDocument.AFTER,
         )
-        consumed = (
-            cast(OAuthNonce, OAuthNonce.model_validate(document))
-            if document is not None
-            else None
-        )
+        consumed = OAuthNonce.model_validate(document) if document is not None else None
         if consumed is None or bound_provider is not provider:
             raise InvalidOAuthNonceException()
         return consumed.nonce_hash

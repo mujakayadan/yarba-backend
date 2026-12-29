@@ -45,7 +45,7 @@ from core.services.portfolio_service import PortfolioService
 from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
-from core.services.resume_jobs import history, owned, submit
+from core.services.resume_jobs import history, owned, regenerate, submit
 from core.services.resume_jobs import status as job_status
 from core.services.resume_service import ResumeService
 from core.services.typst_service import TypstService
@@ -377,6 +377,22 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
                 "include_pdf_base64": {"type": "boolean", "default": False},
             },
             "required": ["job_description"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="regenerate_resume",
+        description="Queue regeneration of an owned résumé. Stream progress with a progress token or follow with get_resume_job.",
+        required_scopes=("resumes:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "resume_id": {"type": "string"},
+                "generate_pdf": {"type": "boolean", "default": True},
+                "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+                "include_pdf_base64": {"type": "boolean", "default": False},
+            },
+            "required": ["resume_id"],
             "additionalProperties": False,
         },
     ),
@@ -746,7 +762,7 @@ async def mcp_endpoint(
 
     started = time.monotonic()
     try:
-        if tool_name in {"create_resume", "get_resume_job"}:
+        if tool_name in {"create_resume", "regenerate_resume", "get_resume_job"}:
             return await _resume_job_rpc(
                 request,
                 rpc_id,
@@ -852,10 +868,18 @@ async def _resume_job_rpc(
     token = meta.get("progressToken") if isinstance(meta, dict) else None
     if token is not None and type(token) not in (int, str):
         raise ValueError("Invalid progress token")
-    if name == "create_resume":
-        key = args.get("idempotency_key")
-        if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 128):
-            raise ValueError("Invalid idempotency key")
+    key = args.get("idempotency_key")
+    if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 128):
+        raise ValueError("Invalid idempotency key")
+    if name == "regenerate_resume":
+        generate_pdf = args.get("generate_pdf", True)
+        if not isinstance(generate_pdf, bool):
+            raise ValueError("Invalid generate_pdf")
+        source = await resumes.get_resume_by_id(
+            parse_object_id(str(args.get("resume_id", "")), "resume_id"), owner
+        )
+        event = await regenerate(owner, source, generate_pdf, key)
+    elif name == "create_resume":
         try:
             data = ResumeCreate.model_validate(args, strict=True)
         except ValueError:
@@ -1136,7 +1160,7 @@ async def _dispatch_tool(
     if tool_name == "list_applications":
         limit = max(1, min(int(arguments.get("limit", 20)), 50))
         status_filter = arguments.get("status")
-        items, total = await application_service.list(
+        items, total = await application_service.list_applications(
             user_id=user_id,
             status=str(status_filter) if status_filter else None,
             skip=0,

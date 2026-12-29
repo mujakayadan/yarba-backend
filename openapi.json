@@ -955,6 +955,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "Portfolio document (PDF or DOCX) to upload and parse.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -971,6 +972,7 @@
             "description": "One or more PDF or DOCX documents to merge and parse into dynamic portfolio sections.",
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -989,6 +991,7 @@
             "description": "One or more academic transcript documents (PDF or DOCX) to extract an Education section.",
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1006,6 +1009,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "PDF file to upload",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1020,6 +1024,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1034,6 +1039,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -13054,7 +13060,7 @@
     },
     "/api/v1/resumes/{resume_id}/regenerate": {
       "post": {
-        "description": "Regenerate resume content and optionally recompile PDF.",
+        "description": "Queue regeneration and publish to this r\u00e9sum\u00e9 after successful generation.",
         "operationId": "regenerate_resume_api_v1_resumes__resume_id__regenerate_post",
         "parameters": [
           {
@@ -13076,14 +13082,32 @@
               "title": "Generate Pdf",
               "type": "boolean"
             }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResumeResponse"
+                  "$ref": "#/components/schemas/JobStatus"
                 }
               }
             },

@@ -10,7 +10,6 @@ from pydantic import BaseModel
 from api.deps import (
     CurrentActiveUser,
     CurrentUser,
-    get_profile_service,
     get_resume_generation_service,
     get_resume_service,
     get_typst_service,
@@ -37,9 +36,8 @@ from api.schemas.resume import (
 from config import get_logger
 from core.models.resume import Resume
 from core.models.resume_job import JobStatus
-from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
-from core.services.resume_jobs import submit
+from core.services.resume_jobs import regenerate, submit
 from core.services.resume_service import ResumeService
 from core.utils.object_id import require_object_id
 from core.utils.resume_pdf_filename import build_resume_pdf_filename
@@ -356,51 +354,26 @@ async def fit_resume_pages(
     )
 
 
-@router.post("/{resume_id}/regenerate", response_model=ResumeResponse)
+@router.post(
+    "/{resume_id}/regenerate",
+    response_model=JobStatus,
+    status_code=202,
+    dependencies=[Depends(require_scopes("resumes:write"))],
+)
 async def regenerate_resume(
     resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
-    current_user: CurrentUser,
+    current_user: CurrentActiveUser,
     generate_pdf: bool = Query(True),
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
     resume_service: ResumeService = Depends(get_resume_service),
-    resume_generation_service: ResumeGenerationService = Depends(
-        get_resume_generation_service
-    ),
-    profile_service: ProfileService = Depends(get_profile_service),
-) -> ResumeResponse:
-    """Regenerate resume content and optionally recompile PDF."""
-    user_id = PydanticObjectId(current_user.id)
-    await resume_service.get_resume_by_id(resume_id=resume_id, user_id=user_id)
-    await resume_generation_service.generate_resume_textual_content(resume_id=resume_id)
-
-    if generate_pdf:
-        updated = await resume_service.get_resume_by_id(
-            resume_id=resume_id, user_id=user_id
-        )
-        storage = get_storage_provider()
-        if updated.target_pages in (1, 2):
-            pdf_bytes, _ = await resume_generation_service.fit_resume_pages(
-                resume_id=resume_id, target_pages=updated.target_pages
-            )
-            pdf_key = await storage.save_resume_pdf(pdf_bytes, str(resume_id))
-            await resume_service.set_resume_pdf_key(
-                resume_id=resume_id, user_id=user_id, pdf_key=pdf_key
-            )
-        else:
-            profile = await profile_service.get_profile_by_id(updated.profile_id)
-            await _compile_and_store_resume_pdf(
-                updated,
-                profile,
-                user_id,
-                timeout=60,
-                resume_service=resume_service,
-                resume_generation_service=resume_generation_service,
-                storage_provider=storage,
-            )
-
-    final_resume = await resume_service.get_resume_by_id(
-        resume_id=resume_id, user_id=user_id
-    )
-    return convert_resume_to_response(final_resume)
+) -> JobStatus:
+    """Queue regeneration and publish to this résumé after successful generation."""
+    owner = PydanticObjectId(current_user.id)
+    resume = await resume_service.get_resume_by_id(resume_id, owner)
+    try:
+        return await regenerate(owner, resume, generate_pdf, idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.delete("/{resume_id}/pdf", response_model=ResumePDFResponse)

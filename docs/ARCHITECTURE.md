@@ -177,14 +177,15 @@ REST and MCP submit work to the same MongoDB collection. The email and applicati
 
 1. The API validates input and stores an owner-scoped request. A unique index on user and idempotency key prevents duplicate submissions. Reusing a key with different content returns HTTP 409.
 2. Each worker atomically claims one available job for 60 seconds and renews the lease every 10 seconds. A new claim changes the lease token. Updates from a superseded runner cannot advance the job. Work interrupted during an external call can repeat.
-3. The worker loads the profile and portfolio, checks eligibility, extracts the role and tailors a private draft. Selection and summary writing share one model call. Successful tailoring is checkpointed before PDF compilation.
+3. The worker loads the profile and portfolio, checks eligibility, extracts the role and tailors a private draft. Selection and summary writing share one model call. GPT-6 requests omit temperature to preserve reasoning defaults. Successful tailoring is checkpointed before PDF compilation.
 4. Typst compiles the draft. For a one- or two-page target, pdfminer measures each candidate. The fitter can try compact spacing and up to two model revisions. The final result includes actual page count, last-page fill and fit status. A best-effort fit can miss the target.
-5. The worker saves the PDF when requested, records the winning draft and storage key, then inserts the complete résumé at the reserved job ID. Recovery can repeat publication without inserting a second résumé. Completion clears the draft.
+5. The worker saves the PDF when requested, records the winning draft and storage key, then inserts the complete résumé at the reserved job ID. Recovery can repeat publication without inserting a second résumé. Regeneration publishes to the existing ID only if the owner and original update timestamp still match. Failed or cancelled regeneration leaves the saved résumé intact. Completion clears the draft.
 6. Cancellation invalidates the lease before finalization. A provider call already in progress can still incur cost. Failed jobs can be retried within a four-claim budget. A claim times out after ten minutes. MongoDB expires terminal job records after seven days. Account deletion also removes the user's jobs.
 
 ### Progress delivery
 
 Each state transition appends an event and updates the job in one MongoDB operation. Event IDs start at 1. The REST stream replays events after the supplied cursor and sends idle comments roughly every 12 seconds. Disconnecting leaves generation running. Responses exclude request and draft data. The MCP stream uses the same ordered events and returns a single terminal JSON-RPC result.
+
 
 Cover letters use the same compiler through `CoverLetterGenerationService`.
 
@@ -318,7 +319,7 @@ Routers mounted in `api/main.py`:
 | `/api/v1/cover-letters` | `cover-letters` | Cover letter CRUD, generation, PDF |
 | `/api/v1/portfolios` | `portfolios` | Portfolio CRUD, parsing, import |
 | `/api/v1` | `portfolio-websites` | Website generation and deployment |
-| `/api/v1/jobs` | `job_router` | Job URL extraction |
+| `/api/v1/jobs` | `job_router` | Job URL extraction and résumé job progress, replay and control |
 | `/api/v1/webhooks` | `webhooks` | Inbound email (Resend) |
 
 OpenAPI documentation is auto-generated at `/docs` and `/redoc`.
@@ -334,7 +335,7 @@ OpenAPI documentation is auto-generated at `/docs` and `/redoc`.
 | LLM format | `tests/test_resume_llm_format.py` | Schema validation without live API calls |
 | Fixtures | `tests/conftest.py` | Shared mocks, mongomock for async MongoDB |
 
-CI (`.github/workflows/ci.yml`) runs Ruff, mypy, and pytest on every push and pull request. **187 tests** as of the last collection run.
+CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.14.
 
 ---
 
@@ -342,12 +343,9 @@ CI (`.github/workflows/ci.yml`) runs Ruff, mypy, and pytest on every push and pu
 
 ### Docker
 
-Two-stage build:
+The root `Dockerfile` uses a pinned Python 3.14 slim image. Its `base` stage installs uv, locked dependencies, DejaVu fonts and Playwright browsers. The application stage copies the source and starts Uvicorn.
 
-1. **`Dockerfile.base`** — Python 3.13, uv, Typst Python bindings, DejaVu fonts and Playwright browsers. Published to `ghcr.io/mujakayadan/yarba-backend-base`.
-2. **`Dockerfile`** — Slim image; copies application source on top of the base. Rebuilds in ~1–2 minutes for code-only changes.
-
-GitHub Actions workflow `build-base-image.yml` rebuilds the base when `Dockerfile.base`, `pyproject.toml`, or `uv.lock` change.
+The `build-base-image.yml` workflow builds the same `base` target and publishes it to `ghcr.io/mujakayadan/yarba-backend-base` on pushes to dev and main.
 
 ### DigitalOcean App Platform
 
