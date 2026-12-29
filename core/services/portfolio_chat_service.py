@@ -143,6 +143,7 @@ class PortfolioChatService:
 
         result = await self.llm_service.get_chat_completion(
             messages=messages,
+            tier="fast",
             user_id=str(website.user_id),
             tags=["operation:portfolio_chat"],
             temperature=0.7,

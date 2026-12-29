@@ -101,12 +101,13 @@ JSON schema support can be configured in the settings:
 ENABLE_JSON_SCHEMA = True
 JSON_SCHEMA_VALIDATION = True
 JSON_COMPATIBLE_MODELS = [
-    "gpt-4",
-    "gpt-4-turbo",
-    "gpt-4o",
-    "claude-3-opus",
-    "claude-3-sonnet",
-    "gemini-1.5-pro",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+    "gpt-6-luna",
+    "gemini/gemini-3.1-flash-lite",
+    "gemini/gemini-3.8-flash",
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5",
 ]
 ```
 

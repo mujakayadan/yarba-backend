@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import litellm
 from beanie.odm.fields import PydanticObjectId
@@ -54,6 +54,29 @@ _PROVIDER_KEY_ENV_MAP = {
     "MISTRAL_API_KEY": "mistral",
     "COHERE_API_KEY": "cohere",
 }
+
+LLMTier = Literal["default", "fast"]
+
+_RETIRED_MODEL_EXACT = frozenset({"gpt-4", "gpt-5", "o3"})
+_RETIRED_MODEL_PREFIXES = (
+    "gpt-4-",
+    "gpt-4.",
+    "gpt-4o",
+    "gpt-5-",
+    "o3-",
+)
+
+
+def is_retired_model(model: str | None) -> bool:
+    """Return True when *model* matches a retired OpenAI model ID (gpt-4*, gpt-5, o3)."""
+    if not model or not isinstance(model, str):
+        return False
+    normalized = model.strip().lower()
+    if normalized.startswith("openai/"):
+        normalized = normalized.removeprefix("openai/")
+    return normalized in _RETIRED_MODEL_EXACT or normalized.startswith(
+        _RETIRED_MODEL_PREFIXES
+    )
 
 
 def _is_transient_error(exc: Exception) -> bool:
@@ -107,11 +130,11 @@ class LLMService:
 
     def __init__(
         self,
-        model: str = "gpt-4.1",
+        model: str | None = None,
         temperature: float = 0.1,
         enable_json_validation: bool = True,
     ):
-        self.model = model
+        self.model = model or settings.llm.default_model
         self.temperature = temperature
         self.max_tokens = settings.llm.max_tokens
         self.enable_json_validation = enable_json_validation
@@ -163,10 +186,16 @@ class LLMService:
             except Exception as e:
                 self.logger.warning(f"Error registering pricing for {model_name}: {e}")
 
+    def _tier_default_model(self, tier: LLMTier = "default") -> str:
+        return settings.llm.fast_model if tier == "fast" else self.model
+
     async def _resolve_user_runtime_config(
-        self, user_id: str | PydanticObjectId | None
+        self,
+        user_id: str | PydanticObjectId | None,
+        *,
+        tier: LLMTier = "default",
     ) -> tuple[str, float, dict[str, str | None]]:
-        model = self.model
+        model = self._tier_default_model(tier)
         temperature = self.temperature
         keys = dict(self._default_api_keys)
         if not user_id:
@@ -184,8 +213,25 @@ class LLMService:
 
         llm_prefs = getattr(getattr(profile, "system_preferences", None), "llm", None)
         if isinstance(llm_prefs, dict):
-            if llm_prefs.get("model_name"):
-                model = llm_prefs["model_name"]
+            saved_model = llm_prefs.get("model_name")
+            if saved_model:
+                if is_retired_model(saved_model):
+                    target = (
+                        settings.llm.fast_model
+                        if tier == "fast"
+                        else settings.llm.default_model
+                    )
+                    self.logger.info(
+                        "Upgrading retired profile model %r to %r for user %s",
+                        saved_model,
+                        target,
+                        user_id,
+                    )
+                    model = target
+                elif tier == "fast" and saved_model == settings.llm.default_model:
+                    model = settings.llm.fast_model
+                else:
+                    model = saved_model
             if llm_prefs.get("temperature") is not None:
                 temperature = llm_prefs["temperature"]
 
@@ -389,6 +435,7 @@ class LLMService:
         *,
         messages: list[dict[str, Any]],
         model: str | None = None,
+        tier: LLMTier = "default",
         temperature: float | None = None,
         max_tokens: int | None = None,
         user_id: str | None = None,
@@ -413,7 +460,7 @@ class LLMService:
                 )
 
         user_model, user_temp, api_keys = await self._resolve_user_runtime_config(
-            user_id
+            user_id, tier=tier
         )
         resolved_model = model or user_model
         resolved_temp = temperature if temperature is not None else user_temp
@@ -487,6 +534,7 @@ class LLMService:
         prompt: str,
         system_prompt: str | None = None,
         model: str | None = None,
+        tier: LLMTier = "default",
         temperature: float | None = None,
         max_tokens: int | None = None,
         user_id: str | None = None,
@@ -515,12 +563,15 @@ class LLMService:
         messages.append({"role": "user", "content": substituted_prompt})
 
         response_format = None
-        if json_response and self.model_supports_json_mode(model or self.model):
+        if json_response and self.model_supports_json_mode(
+            model or self._tier_default_model(tier)
+        ):
             response_format = {"type": "json_object"}
 
         _, content, _ = await self._complete(
             messages=messages,
             model=model,
+            tier=tier,
             temperature=temperature,
             max_tokens=max_tokens,
             user_id=user_id,
@@ -537,6 +588,7 @@ class LLMService:
         self,
         messages: list[dict[str, Any]],
         model: str | None = None,
+        tier: LLMTier = "default",
         temperature: float | None = None,
         max_tokens: int | None = None,
         user_id: str | None = None,
@@ -547,6 +599,7 @@ class LLMService:
         _, content, _ = await self._complete(
             messages=messages,
             model=model,
+            tier=tier,
             temperature=temperature,
             max_tokens=max_tokens,
             user_id=user_id,
@@ -593,6 +646,7 @@ class LLMService:
         schema_model: type[BaseModel],
         system_prompt: str | None = None,
         model: str | None = None,
+        tier: LLMTier = "default",
         temperature: float | None = None,
         max_tokens: int | None = None,
         fallback_to_text: bool = True,
@@ -601,7 +655,7 @@ class LLMService:
         cache_system_prompt: bool = False,
     ) -> tuple[BaseModel | str, litellm.ModelResponse | None]:
         """Get a structured Pydantic model completion using LiteLLM response_format."""
-        target_model = model or self.model
+        target_model = model or self._tier_default_model(tier)
         supports_json = self.model_supports_json_mode(target_model)
         if not supports_json and not fallback_to_text:
             raise ValueError(
@@ -628,6 +682,7 @@ class LLMService:
         response, _, used_kwargs = await self._complete(
             messages=messages,
             model=model,
+            tier=tier,
             temperature=temperature,
             max_tokens=max_tokens,
             user_id=user_id,
