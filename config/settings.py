@@ -622,6 +622,7 @@ class IntegrationSettings(BaseSettings):
 class Settings(BaseSettings):
     model_config = _settings_config(extra_nested=True)
 
+    resume_workers: int = Field(default=1, ge=0, le=8)
     app_env: Literal["local", "staging", "production", "test"] = "local"
     env: str = "development"
     debug: bool = False

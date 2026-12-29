@@ -134,6 +134,7 @@ class LLMService:
         temperature: float = 0.1,
         enable_json_validation: bool = True,
     ):
+        self.draft: Resume | None = None
         self.model = model or settings.llm.default_model
         self.temperature = temperature
         self.max_tokens = settings.llm.max_tokens
@@ -358,7 +359,12 @@ class LLMService:
                 (Resume, resume_id),
                 (CoverLetter, cover_letter_id),
             ):
-                if doc_id and (doc := await doc_cls.get(doc_id)):
+                draft = (
+                    self.draft
+                    if doc_cls is Resume and self.draft and self.draft.id == doc_id
+                    else None
+                )
+                if doc_id and (doc := draft or await doc_cls.get(doc_id)):
                     _apply_usage_stats(
                         doc.llm_usage,
                         tokens_used=total_tokens,
@@ -370,7 +376,8 @@ class LLMService:
                         now=now,
                     )
                     doc.updated_at = now
-                    await doc.save()
+                    if draft is None:
+                        await doc.save()
         except Exception as e:
             self.logger.error(f"Error tracking LLM usage: {e}")
 
