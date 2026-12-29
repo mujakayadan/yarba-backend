@@ -38,7 +38,7 @@ class CoverLetter(Document):
     portfolio_id: PydanticObjectId | None = None
     portfolio: Link[Portfolio] | None = None
     resume_id: PydanticObjectId
-    resume: Link["Resume"] | None = None
+    resume: Link[Resume] | None = None
 
     title: str | None = None
     template_id: str | None = "default"

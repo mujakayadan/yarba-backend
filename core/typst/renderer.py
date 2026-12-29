@@ -88,7 +88,7 @@ def _parse_content(content: Any) -> Any:
         try:
             parsed = json.loads(content)
             return parsed if parsed else None
-        except (json.JSONDecodeError, TypeError, ValueError):
+        except json.JSONDecodeError, TypeError, ValueError:
             return content
     return str(content)
 
