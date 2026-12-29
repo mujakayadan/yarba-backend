@@ -10,7 +10,7 @@
 config/firebase_credentials.json
 
 # Python virtual environment & cache files
-.venv/
+.venv*/
 venv/
 env/
 *.pyc

@@ -7,7 +7,7 @@
 *Portfolio-first AI for resumes, cover letters, portfolio sites, and job applications — the LLM selects from your real experience, it never invents it.*
 
 [![CI](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.14-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async%20API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Beanie%20ODM-47A248?logo=mongodb&logoColor=white)](https://beanie-odm.dev/)
 [![Tests](https://img.shields.io/badge/tests-257-brightgreen?logo=pytest&logoColor=white)](tests/)
@@ -160,7 +160,7 @@ flowchart TB
 
 | Layer | Technologies |
 |-------|--------------|
-| **Runtime** | Python 3.13 (default) or 3.14, [uv 0.14.0](https://docs.astral.sh/uv/) |
+| **Runtime** | Python 3.14, [uv 0.14.0](https://docs.astral.sh/uv/) |
 | **API** | FastAPI, Uvicorn, Pydantic v2, python-multipart |
 | **Database** | MongoDB, Beanie ODM, custom migration runner |
 | **Auth** | PyJWT, password sessions, Google and Apple OAuth |
@@ -189,10 +189,10 @@ templates/    # Typst and portfolio website themes
 
 ## Quick start
 
-**Prerequisites:** Python 3.13 (default) or 3.14, [uv 0.14.0](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
+**Prerequisites:** Python 3.14, [uv 0.14.0](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
 
 ```bash
-uv python pin 3.13
+uv python pin 3.14
 uv sync --locked
 uv run playwright install chromium   # required for job scraping and auto-apply
 docker compose up -d                 # isolated local MongoDB (27017) + Mailpit (1025 / 8025)
@@ -226,11 +226,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 **Docker (local):**
 
 ```bash
-docker build -f Dockerfile.base -t yarba-base .
-docker build --build-arg BASE_IMAGE=yarba-base -t yarba-backend .
+docker build -t yarba-backend .
 ```
 
-**DigitalOcean App Platform** uses the slim root `Dockerfile` on top of `ghcr.io/mujakayadan/yarba-backend-base`. After changing `Dockerfile.base`, `pyproject.toml`, or `uv.lock`, GitHub Actions rebuilds the base image; routine app pushes only copy source (~1–2 min). First-time setup: run **Actions → Build base image → Run workflow**, make the GHCR package public (or add GHCR credentials in App Platform), then deploy.
+**DigitalOcean App Platform** builds the root `Dockerfile`. The Python 3.14 base stage installs dependencies before the application source is copied, so Docker can reuse cached layers for source-only changes.
 
 ---
 

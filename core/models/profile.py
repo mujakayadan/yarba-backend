@@ -189,7 +189,7 @@ class FlatPreference:
     - profile.flat_prefs.career_summary_min_words
     """
 
-    def __init__(self, profile: "Profile"):
+    def __init__(self, profile: Profile):
         """Initialize with a profile object."""
         self._profile = profile
 
@@ -247,7 +247,7 @@ class FlatPreference:
         try:
             value = getattr(self, name)
             return value if value is not None else default
-        except (AttributeError, KeyError):
+        except AttributeError, KeyError:
             return default
 
 

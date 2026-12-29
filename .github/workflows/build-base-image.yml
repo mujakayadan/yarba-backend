@@ -4,13 +4,15 @@ on:
   push:
     branches: [main, dev]
     paths:
-      - Dockerfile.base
+      - Dockerfile
+      - .python-version
       - pyproject.toml
       - uv.lock
       - .github/workflows/build-base-image.yml
   pull_request:
     paths:
-      - Dockerfile.base
+      - Dockerfile
+      - .python-version
       - pyproject.toml
       - uv.lock
       - .github/workflows/build-base-image.yml
@@ -46,7 +48,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: Dockerfile.base
+          target: base
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

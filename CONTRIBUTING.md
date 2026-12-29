@@ -2,13 +2,13 @@
 
 ## Prerequisites
 
-- Python 3.13 ([uv](https://docs.astral.sh/uv/) recommended)
+- Python 3.14 ([uv](https://docs.astral.sh/uv/) recommended)
 - Docker (for isolated local MongoDB 7 + Mailpit via `docker-compose.yml`)
 
 ## Setup
 
 ```bash
-uv python pin 3.13
+uv python pin 3.14
 uv sync --locked
 uv run playwright install chromium
 docker compose up -d

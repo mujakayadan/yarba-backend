@@ -1091,7 +1091,7 @@ async def _dispatch_tool(
     if tool_name == "list_applications":
         limit = max(1, min(int(arguments.get("limit", 20)), 50))
         status_filter = arguments.get("status")
-        items, total = await application_service.list(
+        items, total = await application_service.list_applications(
             user_id=user_id,
             status=str(status_filter) if status_filter else None,
             skip=0,

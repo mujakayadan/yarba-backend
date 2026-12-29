@@ -1,22 +1,34 @@
-# App image: copies source on top of the pre-built base (deps + Playwright).
-# Rebuild the base when pyproject.toml, uv.lock, or Dockerfile.base changes.
-#
-# Local build (no registry):
-#   docker build -f Dockerfile.base -t yarba-base .
-#   docker build --build-arg BASE_IMAGE=yarba-base -t yarba-backend .
-#
-# DigitalOcean pulls the published base from GHCR (public package, or add GHCR credentials in App settings).
-
-# ghcr.io/mujakayadan/yarba-backend-base:7f6ce55bfcef076b8170ab9bf99c109d6543b7a9
-ARG BASE_IMAGE=ghcr.io/mujakayadan/yarba-backend-base@sha256:422ca6f62885dfd180cf31be1506a53e6bde0a508901def632b24522ac3201af
-FROM ${BASE_IMAGE}
+# python:3.14-slim
+FROM python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS base
 
 WORKDIR /app
 
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    build-essential \
+    fonts-dejavu-core \
+    git \
+    ca-certificates \
+    && apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 # ghcr.io/astral-sh/uv:0.14.0
 COPY --from=ghcr.io/astral-sh/uv@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /bin/
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev && .venv/bin/python -m playwright install chromium
+
+RUN mkdir -p logs && chmod 755 logs
+
+COPY .python-version pyproject.toml uv.lock ./
+
+RUN uv sync --frozen --no-dev \
+    && .venv/bin/python -m playwright install --with-deps
+
+ENV PATH="/app/.venv/bin:${PATH}"
+ENV PYTHONUNBUFFERED=1
+ENV PYTHON_PATH=/app
+ENV PORT=8000
+ENV LOG_LEVEL=INFO
+
+FROM base AS app
 
 COPY . .
 

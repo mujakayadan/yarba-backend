@@ -58,7 +58,7 @@ class SectionEntry(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
     @model_validator(mode="after")
-    def populate_period_from_structured_dates(self) -> "SectionEntry":
+    def populate_period_from_structured_dates(self) -> SectionEntry:
         """Derive display period when valid structured YYYY-MM dates are provided."""
         if (
             self.start_date
@@ -139,7 +139,7 @@ class Portfolio(Document):
         bson_encoders = BSON_DATETIME_ENCODERS
 
     @model_validator(mode="after")
-    def normalize_section_order(self) -> "Portfolio":
+    def normalize_section_order(self) -> Portfolio:
         """Keep sections uniquely identified and ordered."""
         self.sections = normalize_sections(self.sections)
         return self

@@ -358,7 +358,7 @@ OpenAPI documentation is auto-generated at `/docs` and `/redoc`.
 | LLM format | `tests/test_resume_llm_format.py` | Schema validation without live API calls |
 | Fixtures | `tests/conftest.py` | Shared mocks, mongomock for async MongoDB |
 
-CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.13 and 3.14. MongoDB migration checks use Python 3.13.
+CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.14.
 
 ---
 
@@ -366,12 +366,9 @@ CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.13 and 3.14. MongoDB mig
 
 ### Docker
 
-Two-stage build:
+The root `Dockerfile` uses a pinned Python 3.14 slim image. Its `base` stage installs uv, locked dependencies, DejaVu fonts and Playwright browsers. The application stage copies the source and starts Uvicorn.
 
-1. **`Dockerfile.base`** — Python 3.13, uv, Typst Python bindings, DejaVu fonts and Playwright browsers. Published to `ghcr.io/mujakayadan/yarba-backend-base`.
-2. **`Dockerfile`** — Slim image; copies application source on top of the base. Rebuilds in ~1–2 minutes for code-only changes.
-
-GitHub Actions workflow `build-base-image.yml` rebuilds the base when `Dockerfile.base`, `pyproject.toml`, or `uv.lock` change.
+The `build-base-image.yml` workflow builds the same `base` target and publishes it to `ghcr.io/mujakayadan/yarba-backend-base` on pushes to dev and main.
 
 ### DigitalOcean App Platform
 

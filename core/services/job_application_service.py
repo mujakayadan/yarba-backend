@@ -113,7 +113,7 @@ class JobApplicationService:
             raise NotFoundException(f"Application {application_id} not found")
         return record
 
-    async def list(
+    async def list_applications(
         self,
         user_id: PydanticObjectId,
         *,
