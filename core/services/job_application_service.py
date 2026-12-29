@@ -18,8 +18,6 @@ from core.services.application_profile_service import ApplicationProfileService
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 from core.services.cover_letter_service import CoverLetterService
 from core.services.job_service import JobService
-from core.services.resume_generation_service import ResumeGenerationService
-from core.services.resume_service import ResumeService
 from core.services.resume_with_pdf_orchestrator import create_resume_with_pdf
 from core.utils.object_id import require_object_id
 
@@ -41,15 +39,11 @@ class JobApplicationService:
     def __init__(
         self,
         application_profile_service: ApplicationProfileService,
-        resume_service: ResumeService,
-        resume_generation_service: ResumeGenerationService,
         job_service: JobService,
         cover_letter_service: CoverLetterService | None = None,
         cover_letter_generation_service: CoverLetterGenerationService | None = None,
     ) -> None:
         self.application_profile_service = application_profile_service
-        self.resume_service = resume_service
-        self.resume_generation_service = resume_generation_service
         self.job_service = job_service
         self.cover_letter_service = cover_letter_service
         self.cover_letter_generation_service = cover_letter_generation_service
@@ -228,15 +222,10 @@ class JobApplicationService:
         if not description.strip():
             raise NotFoundException("Could not resolve job description")
 
-        resume, _pdf_bytes = await create_resume_with_pdf(
+        resume = await create_resume_with_pdf(
             user_id=user_id,
-            profile_id=require_object_id(profile.id),
-            portfolio_id=require_object_id(portfolio.id),
             job_description=description,
             job_description_url=job_url,
-            profile=profile,
-            resume_service=self.resume_service,
-            resume_generation_service=self.resume_generation_service,
             compile_pdf=compile_pdf,
         )
 

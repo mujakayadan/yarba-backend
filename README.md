@@ -202,6 +202,23 @@ uv run uvicorn api.main:app --reload --reload-dir api --reload-dir config --relo
 
 Open **http://127.0.0.1:8000/docs** for interactive API documentation.
 
+### Resume generation jobs
+
+Send an authenticated `POST /api/v1/resumes` with `job_description`, optional `template_id`, `job_description_url`, `target_pages` (1 or 2) and `compile_pdf` (defaults to true). Send an `Idempotency-Key` of up to 128 characters and reuse it for transport retries. HTTP 202 returns `job_id`, `state`, `sequence` and `message`. Personal access tokens need `resumes:write` for job operations.
+
+| Endpoint under `/api/v1` | Result |
+| --- | --- |
+| `GET /jobs` | Latest 30 jobs for the caller |
+| `GET /jobs/{job_id}` | Current status, including `resume_id` on completion |
+| `GET /jobs/{job_id}/events` | SSE progress with JSON data. Pass `Last-Event-ID` to resume |
+| `POST /jobs/{job_id}/cancel` | Stop before finalization |
+| `POST /jobs/{job_id}/retry` | Requeue a retryable failed job |
+| `GET /resumes/{resume_id}` | Published résumé |
+
+With MCP, call `create_resume` and then `get_resume_job` with the returned job ID. To stream a call, send `Accept: application/json, text/event-stream` and a string or integer `params._meta.progressToken`. The server emits `notifications/progress` until the result. Use `include_pdf_base64` on the call that retrieves the completed document.
+
+The API runs one worker per process by default. Set `RESUME_WORKERS` from 0 to 8. For separate workers, set it to 0 on the API and run `uv run python -m core.services.resume_worker` per worker with the same database, storage, and provider configuration. Use shared storage across hosts. Disable proxy buffering for event streams. See [job lifecycle](docs/ARCHITECTURE.md#job-lifecycle).
+
 ---
 
 ## Development

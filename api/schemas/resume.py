@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from core.schemas.resume_schemas import (  # noqa: F401
     MatchAnalysis,
@@ -32,6 +32,14 @@ class ResumeCreate(BaseModel):
     job_description: str = Field(
         ..., description="Job description to tailor the resume for"
     )
+
+    @field_validator("job_description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        if not value.strip() or len(value) > 100_000:
+            raise ValueError("Provide a job description of at most 100000 characters")
+        return value.strip()
+
     job_description_url: str | None = Field(
         None, description="URL of the job description"
     )
@@ -45,7 +53,7 @@ class ResumeCreate(BaseModel):
     )
     compile_pdf: bool = Field(
         True,
-        description="Whether to compile PDF immediately after resume creation (requires content to be populated)",
+        description="Compile the PDF before publishing the résumé",
     )
 
 

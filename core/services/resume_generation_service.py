@@ -158,6 +158,12 @@ class ResumeGenerationService:
     ) -> dict[str, Any]:
         """Generate tailored structured resume content and save it on the Resume."""
         resume, profile, portfolio = await self.get_resume_data(resume_id)
+        return await self.tailor(resume, profile, portfolio, persist=True)
+
+    async def tailor(
+        self, resume: Resume, profile: Profile, portfolio: Portfolio, *, persist: bool
+    ) -> dict[str, Any]:
+        resume_id = resume.id
         if not resume.job_description:
             raise ValueError("Job description is required for resume generation")
 
@@ -221,6 +227,8 @@ class ResumeGenerationService:
             resume.match_analysis = match_analysis
             resume.updated_at = datetime.now(UTC)
 
+            if not persist:
+                return resume.content
             # Use partial $set update so usage stats persisted by LLMService._track_usage are preserved.
             await resume.set(
                 {
@@ -239,7 +247,7 @@ class ResumeGenerationService:
             raise
         except Exception as exc:
             self.logger.error(
-                f"Error in generate_resume_textual_content for {resume_id}: {exc}"
+                f"Error generating content for {resume_id}: {type(exc).__name__}"
             )
             raise ValueError(f"Failed to generate resume content: {exc}") from exc
 

@@ -9,7 +9,7 @@ from typing import Any
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from api.deps import (
     CurrentActiveUser,
@@ -26,11 +26,12 @@ from api.deps import (
     parse_object_id,
 )
 from api.schemas.portfolio_quality import UpsertPortfolioEntryRequest
-from api.schemas.resume import ResumeFilter
+from api.schemas.resume import ResumeCreate, ResumeFilter
 from config.logging_config import get_logger
 from core.exceptions.base import AppException
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
+from core.models.resume_job import TERMINAL, JobStatus
 from core.schemas.portfolio_patch import (
     PortfolioPartialUpdate,
     apply_section_patches,
@@ -44,6 +45,8 @@ from core.services.portfolio_service import PortfolioService
 from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
+from core.services.resume_jobs import history, owned, submit
+from core.services.resume_jobs import status as job_status
 from core.services.resume_service import ResumeService
 from core.services.typst_service import TypstService
 from core.utils.object_id import require_object_id
@@ -356,13 +359,14 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
         description=(
             "Create a tailored resume from the user's verified portfolio for a job description, "
             "optionally fit it to 1 or 2 pages, compile the Typst PDF on the server, and return "
-            "the resume metadata, PDF URL, and optional base64 PDF bytes."
+            "a job ID. Follow with get_resume_job or supply a progress token and accept SSE for the final result."
         ),
         required_scopes=("resumes:write",),
         input_schema={
             "type": "object",
             "properties": {
                 "job_description": {"type": "string", "minLength": 10},
+                "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
                 "job_description_url": {"type": "string"},
                 "template_id": {
                     "type": "string",
@@ -373,6 +377,20 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
                 "include_pdf_base64": {"type": "boolean", "default": False},
             },
             "required": ["job_description"],
+            "additionalProperties": False,
+        },
+    ),
+    _McpToolSpec(
+        name="get_resume_job",
+        description="Read generation progress and retrieve the completed résumé and optional PDF.",
+        required_scopes=("resumes:write",),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "include_pdf_base64": {"type": "boolean"},
+            },
+            "required": ["job_id"],
             "additionalProperties": False,
         },
     ),
@@ -728,6 +746,16 @@ async def mcp_endpoint(
 
     started = time.monotonic()
     try:
+        if tool_name in {"create_resume", "get_resume_job"}:
+            return await _resume_job_rpc(
+                request,
+                rpc_id,
+                user_id,
+                tool_name,
+                arguments,
+                params.get("_meta"),
+                resume_service,
+            )
         data = await _dispatch_tool(
             tool_name=tool_name,
             arguments=arguments,
@@ -810,6 +838,91 @@ async def mcp_endpoint(
                 is_error=True,
             ),
         )
+
+
+async def _resume_job_rpc(
+    request: Request,
+    rpc_id: Any,
+    owner: PydanticObjectId,
+    name: str,
+    args: dict[str, Any],
+    meta: Any,
+    resumes: ResumeService,
+) -> Response:
+    token = meta.get("progressToken") if isinstance(meta, dict) else None
+    if token is not None and type(token) not in (int, str):
+        raise ValueError("Invalid progress token")
+    if name == "create_resume":
+        key = args.get("idempotency_key")
+        if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 128):
+            raise ValueError("Invalid idempotency key")
+        try:
+            data = ResumeCreate.model_validate(args, strict=True)
+        except ValueError:
+            raise ValueError("Invalid résumé request") from None
+        if len(data.job_description) < 10:
+            raise ValueError("Job description is too short")
+        event = await submit(owner, data.model_dump(), key)
+    else:
+        row = await owned(owner, parse_object_id(str(args.get("job_id", "")), "job_id"))
+        if not row:
+            raise ValueError("Job not found")
+        event = job_status(row)
+
+    async def result(item: JobStatus) -> dict[str, Any]:
+        body = item.model_dump()
+        if item.state == "completed" and item.resume_id:
+            resume = await resumes.get_resume_by_id(
+                PydanticObjectId(item.resume_id), owner
+            )
+            body["resume"] = _serialize_resume_summary(resume)
+            body["filename"] = build_resume_pdf_filename(
+                resume.company_name, resume.job_title
+            )
+            storage = get_storage_provider()
+            body["pdf_url"] = storage.get_url(resume.resume_pdf_key)
+            if args.get("include_pdf_base64") is True and resume.resume_pdf_key:
+                pdf = await storage.get_file(resume.resume_pdf_key)
+                body.update(
+                    pdf_base64=base64.b64encode(pdf).decode("ascii"),
+                    size_bytes=len(pdf),
+                )
+        return _tool_text_result(body, is_error=item.state in {"failed", "cancelled"})
+
+    if token is None or "text/event-stream" not in request.headers.get("accept", ""):
+        return _rpc_result(rpc_id, await result(event))
+
+    async def messages():
+        try:
+            async for update in history(
+                owner, PydanticObjectId(event.job_id), event.sequence - 1
+            ):
+                if update is None:
+                    yield ": keepalive\n\n"
+                    continue
+                if update.state in TERMINAL:
+                    yield f"data: {bytes(_rpc_result(rpc_id, await result(update)).body).decode()}\n\n"
+                    return
+                notification = {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/progress",
+                    "params": {
+                        "progressToken": token,
+                        "progress": update.sequence,
+                        "message": update.message,
+                        "_meta": {"job_id": update.job_id},
+                    },
+                }
+                yield f"data: {json.dumps(notification)}\n\n"
+        except Exception as exc:
+            logger.warning("MCP job stream stopped (%s)", type(exc).__name__)
+        yield f"data: {bytes(_rpc_result(rpc_id, _tool_text_result({'job_id': event.job_id, 'message': 'Check job status'}, is_error=True)).body).decode()}\n\n"
+
+    return StreamingResponse(
+        messages(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 async def _dispatch_tool(
@@ -911,74 +1024,6 @@ async def _dispatch_tool(
                 else None
             ),
         }
-
-    if tool_name == "create_resume":
-        job_description = str(arguments.get("job_description") or "").strip()
-        if len(job_description) < 10:
-            raise ValueError("job_description must be at least 10 characters.")
-        target_pages = arguments.get("target_pages")
-        if target_pages is not None and target_pages not in (1, 2):
-            raise ValueError("target_pages must be 1 or 2.")
-        template_id = arguments.get("template_id")
-        compile_pdf = bool(arguments.get("compile_pdf", True))
-        include_base64 = bool(arguments.get("include_pdf_base64", False))
-
-        profile = await profile_service.get_profile_by_user_id(user_id)
-        portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
-        resume = await resume_service.create_resume(
-            user_id=user_id,
-            profile_id=require_object_id(profile.id),
-            portfolio_id=require_object_id(portfolio.id),
-            job_description=job_description,
-            job_description_url=arguments.get("job_description_url"),
-            template_id=template_id,
-            target_pages=target_pages,
-        )
-        rid = require_object_id(resume.id)
-        await resume_generation_service.generate_resume_textual_content(resume_id=rid)
-        resume = await resume_service.get_resume_by_id(rid, user_id)
-
-        pdf_url: str | None = None
-        pdf_bytes = b""
-        fit_meta: dict[str, Any] | None = None
-        if compile_pdf:
-            if target_pages in (1, 2):
-                (
-                    pdf_bytes,
-                    fit_result,
-                ) = await resume_generation_service.fit_resume_pages(
-                    resume_id=rid, target_pages=target_pages
-                )
-                fit_meta = {
-                    "target_pages": fit_result.target_pages,
-                    "actual_pages": fit_result.actual_pages,
-                    "last_page_fill_ratio": fit_result.last_page_fill_ratio,
-                    "layout_density": fit_result.layout_density,
-                    "iterations": fit_result.iterations,
-                    "status": fit_result.status,
-                    "message": fit_result.message,
-                }
-            else:
-                pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
-            storage = get_storage_provider()
-            pdf_key = await storage.save_resume_pdf(pdf_bytes, str(rid))
-            resume = await resume_service.set_resume_pdf_key(
-                resume_id=rid, user_id=user_id, pdf_key=pdf_key
-            )
-            pdf_url = storage.get_url(pdf_key)
-
-        filename = build_resume_pdf_filename(resume.company_name, resume.job_title)
-        response: dict[str, Any] = {
-            "resume": _serialize_resume_summary(resume),
-            "pdf_url": pdf_url,
-            "filename": filename,
-        }
-        if fit_meta is not None:
-            response["page_fit"] = fit_meta
-        if include_base64 and pdf_bytes:
-            response["pdf_base64"] = base64.b64encode(pdf_bytes).decode("ascii")
-            response["size_bytes"] = len(pdf_bytes)
-        return response
 
     if tool_name == "fit_resume_pages":
         rid = parse_object_id(str(arguments.get("resume_id", "")), "resume_id")

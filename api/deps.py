@@ -417,10 +417,6 @@ def get_job_application_service(
     application_profile_service: ApplicationProfileService = Depends(
         get_application_profile_service
     ),
-    resume_service: ResumeService = Depends(get_resume_service),
-    resume_generation_service: ResumeGenerationService = Depends(
-        get_resume_generation_service
-    ),
     job_service: JobService = Depends(get_job_service),
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
     cover_letter_generation_service: CoverLetterGenerationService = Depends(
@@ -429,8 +425,6 @@ def get_job_application_service(
 ) -> JobApplicationService:
     return JobApplicationService(
         application_profile_service=application_profile_service,
-        resume_service=resume_service,
-        resume_generation_service=resume_generation_service,
         job_service=job_service,
         cover_letter_service=cover_letter_service,
         cover_letter_generation_service=cover_letter_generation_service,

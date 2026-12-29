@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -102,7 +103,18 @@ async def lifespan(_app: FastAPI):
     )
     logger.info("Application startup complete")
 
-    yield
+    from core.services.resume_worker import serve
+
+    workers = [
+        asyncio.create_task(serve())
+        for _ in range(settings.resume_workers if settings.app_env != "test" else 0)
+    ]
+    try:
+        yield
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
 
     # Shutdown: Clean up resources
     _app.state.mongo_client = None

@@ -3,18 +3,18 @@
 from typing import Annotated, Any
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from api.deps import (
     CurrentActiveUser,
     CurrentUser,
-    get_portfolio_service,
     get_profile_service,
     get_resume_generation_service,
     get_resume_service,
     get_typst_service,
+    require_scopes,
 )
 from api.pdf_helpers import (
     compile_pdf_with_timeout,
@@ -35,11 +35,11 @@ from api.schemas.resume import (
     SortOptions,
 )
 from config import get_logger
-from core.exceptions.base import InternalServerException
 from core.models.resume import Resume
-from core.services.portfolio_service import PortfolioService
+from core.models.resume_job import JobStatus
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
+from core.services.resume_jobs import submit
 from core.services.resume_service import ResumeService
 from core.utils.object_id import require_object_id
 from core.utils.resume_pdf_filename import build_resume_pdf_filename
@@ -123,66 +123,23 @@ async def list_resumes_for_selection(
     return ResumeSelectionList(resumes=items)
 
 
-@router.post("", response_model=ResumeResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_scopes("resumes:write"))],
+)
 async def create_resume(
     request: ResumeCreate,
-    current_user: CurrentUser,
-    resume_service: ResumeService = Depends(get_resume_service),
-    resume_generation_service: ResumeGenerationService = Depends(
-        get_resume_generation_service
-    ),
-    profile_service: ProfileService = Depends(get_profile_service),
-    portfolio_service: PortfolioService = Depends(get_portfolio_service),
-) -> ResumeResponse:
-    """Create a resume, generate tailored content via LLM, and optionally compile PDF."""
-    user_id = PydanticObjectId(current_user.id)
-    profile = await profile_service.get_profile_by_user_id(user_id)
-    portfolio = await portfolio_service.get_portfolio_by_user_id(user_id)
-
-    resume = await resume_service.create_resume(
-        user_id=user_id,
-        profile_id=require_object_id(profile.id),
-        portfolio_id=require_object_id(portfolio.id),
-        job_description=request.job_description,
-        job_description_url=request.job_description_url,
-        template_id=request.template_id,
-        target_pages=request.target_pages,
-    )
-    rid = require_object_id(resume.id)
-
+    current_user: CurrentActiveUser,
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
+) -> JobStatus:
+    """Queue résumé generation. Follow /jobs/{job_id}/events for progress."""
     try:
-        await resume_generation_service.generate_resume_textual_content(resume_id=rid)
-    except Exception as exc:
-        logger.exception("Failed to generate resume text content for %s", rid)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Resume record was created, but content generation failed. Please try again.",
-        ) from exc
-
-    resume = await resume_service.get_resume_by_id(rid, user_id)
-
-    if request.compile_pdf:
-        if not resume.content:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot compile PDF: Text content was not populated or is missing.",
-            )
-        if request.target_pages in (1, 2):
-            pdf_bytes, _ = await resume_generation_service.fit_resume_pages(
-                resume_id=rid, target_pages=request.target_pages
-            )
-        else:
-            pdf_bytes = await resume_generation_service.compile_pdf(resume, profile)
-        if not pdf_bytes:
-            raise InternalServerException(
-                f"Failed to compile PDF content for resume {resume.id}"
-            )
-        pdf_key = await get_storage_provider().save_resume_pdf(pdf_bytes, str(rid))
-        resume = await resume_service.set_resume_pdf_key(
-            resume_id=rid, user_id=user_id, pdf_key=pdf_key
+        return await submit(
+            PydanticObjectId(current_user.id), request.model_dump(), idempotency_key
         )
-
-    return convert_resume_to_response(resume)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("", response_model=PaginatedResumeResponse)

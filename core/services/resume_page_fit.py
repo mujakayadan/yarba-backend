@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -209,6 +210,8 @@ async def fit_resume_to_pages(
     llm_service: LLMService,
     prompt_service: PromptService,
     portfolio_data: dict[str, Any],
+    persist: bool = True,
+    progress: Callable[[PdfLayoutMetrics, int], Awaitable[None]] | None = None,
 ) -> tuple[bytes, PageFitResult]:
     """Fit a resume to target_pages (1 or 2), persisting winning content and density."""
     if target_pages not in (1, 2):
@@ -224,6 +227,8 @@ async def fit_resume_to_pages(
         typst_service=typst_service,
         layout_density="normal",
     )
+    if progress:
+        await progress(initial_metrics, 0)
     best = _Candidate(
         score=score_page_fit(initial_metrics, target_pages),
         content=dict(resume.content),
@@ -234,7 +239,7 @@ async def fit_resume_to_pages(
     )
 
     if is_good_page_fit(initial_metrics, target_pages):
-        await _persist_fit(resume, best, target_pages)
+        await _apply_fit(resume, best, target_pages, persist)
         return best.pdf_bytes, PageFitResult(
             target_pages=target_pages,
             actual_pages=best.metrics.page_count,
@@ -273,7 +278,7 @@ async def fit_resume_to_pages(
                 match_analysis=resume.match_analysis,
             )
         if is_good_page_fit(compact_metrics, target_pages):
-            await _persist_fit(resume, best, target_pages)
+            await _apply_fit(resume, best, target_pages, persist)
             return best.pdf_bytes, PageFitResult(
                 target_pages=target_pages,
                 actual_pages=best.metrics.page_count,
@@ -301,6 +306,8 @@ async def fit_resume_to_pages(
 
     min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
     for iteration in range(1, MAX_LLM_ITERATIONS + 1):
+        if progress:
+            await progress(current_metrics, iteration)
         iterations_run = iteration
         was_expanding = current_metrics.page_count < target_pages or (
             current_metrics.page_count == target_pages
@@ -400,7 +407,7 @@ async def fit_resume_to_pages(
         current_content = candidate_content
         current_metrics = cand_metrics
 
-    await _persist_fit(resume, best, target_pages)
+    await _apply_fit(resume, best, target_pages, persist)
     final_status: FitStatus = (
         "fitted" if is_good_page_fit(best.metrics, target_pages) else "best_effort"
     )
@@ -420,10 +427,11 @@ async def fit_resume_to_pages(
     )
 
 
-async def _persist_fit(
+async def _apply_fit(
     resume: Resume,
     best: _Candidate,
     target_pages: int,
+    persist: bool,
 ) -> None:
     """Persist winning content, layout density, and target_pages with partial $set."""
     resume.content = best.content
@@ -442,4 +450,5 @@ async def _persist_fit(
     if best.match_analysis is not None:
         update_fields["match_analysis"] = best.match_analysis.model_dump(mode="json")
 
-    await resume.set(update_fields)
+    if persist:
+        await resume.set(update_fields)

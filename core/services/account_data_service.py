@@ -38,6 +38,7 @@ from core.models.portfolio_website import PortfolioWebsite
 from core.models.profile import Profile
 from core.models.refresh_token_session import RefreshTokenSession
 from core.models.resume import Resume
+from core.models.resume_job import ResumeJob
 from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
 from core.services.aws_deployment_service import AWSDeploymentService
@@ -394,6 +395,7 @@ class AccountDataService:
             PortfolioWebsite,
             JobApplication,
             CoverLetter,
+            ResumeJob,
             Resume,
             Portfolio,
             Profile,
