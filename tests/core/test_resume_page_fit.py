@@ -108,12 +108,57 @@ def test_render_resume_tex_bullets_subtitle_inline_not_bullet():
     assert "\\resumeItem{Nature Scientific Reports}" not in body
     assert "\\resumeItemListStart" not in body
 
+    # Description-only entry (no bullets) renders as plain text without a bullet dot
+    content["sections"][0]["entries"][0]["description"] = (
+        "Published a non-invasive pre-incubation chick sexing method."
+    )
+    desc_tex = render_resume_tex(content, template_id="classic")
+    desc_body = desc_tex.split("\\begin{document}", 1)[1]
+    assert (
+        "\\small Published a non-invasive pre-incubation chick sexing method."
+        in desc_body
+    )
+    assert "\\resumeItemListStart" not in desc_body
+
 
 def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
     from prompts.resume_prompt import TEMPLATE
 
     assert "DO NOT copy the default summary verbatim" in TEMPLATE
     assert "closest truthful target role title" in TEMPLATE
+
+
+def test_resume_prompt_dynamic_vs_manual_selection_mode():
+    from config.settings import settings
+    from core.models.profile import PromptPreferences
+    from prompts.resume_prompt import RESUME_PROMPT
+
+    assert PromptPreferences().selection_mode == "dynamic"
+
+    base_prefs = settings.preferences.get_prompt_variables()
+    dynamic_prompt = RESUME_PROMPT.format(
+        preferences={**base_prefs, "selection_mode": "dynamic"},
+        job_description="ML Systems Engineer",
+        portfolio_data="{}",
+        length_guidance="",
+    )
+    assert (
+        "Dynamically choose which work/experience and education entries"
+        in dynamic_prompt
+    )
+    assert "up to 4 work/experience entries" not in dynamic_prompt
+
+    manual_prompt = RESUME_PROMPT.format(
+        preferences={
+            **base_prefs,
+            "selection_mode": "manual",
+            "work_experience": {"max_jobs": 3, "bullet_points_per_job": 5},
+        },
+        job_description="ML Systems Engineer",
+        portfolio_data="{}",
+        length_guidance="",
+    )
+    assert "up to 3 work/experience entries with up to 5 bullets each" in manual_prompt
 
 
 def test_inspect_pdf_layout_empty_and_fallback():

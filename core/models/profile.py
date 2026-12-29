@@ -1,7 +1,7 @@
 """Profile model for MongoDB using Beanie ODM."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from beanie import Document, Link, PydanticObjectId
 from pydantic import BaseModel, EmailStr, Field
@@ -70,8 +70,16 @@ class LLMUsage(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
 
+SelectionMode = Literal["dynamic", "manual"]
+
+
 class PromptPreferences(BaseModel):
     """Preferences specifically for LLM prompt generation and content control."""
+
+    selection_mode: SelectionMode = Field(
+        default="dynamic",
+        description="Content selection mode: 'dynamic' lets AI choose items/bullets by relevance; 'manual' enforces per-section numeric caps.",
+    )
 
     # Project preferences
     project: dict[str, Any] = Field(

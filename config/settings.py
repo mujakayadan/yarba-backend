@@ -398,6 +398,7 @@ class PreferenceSettings(BaseSettings):
 
     def get_prompt_variables(self) -> dict[str, Any]:
         return {
+            "selection_mode": "dynamic",
             "career_summary": {
                 "min_words": self.career_summary_min_words,
                 "max_words": self.career_summary_max_words,

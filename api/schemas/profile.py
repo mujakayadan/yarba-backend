@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from core.schemas.application_preferences import ApplicationPreferences
 
 AppearanceMode = Literal["default", "light", "dark"]
+SelectionMode = Literal["dynamic", "manual"]
 
 
 class FeaturePreferencesUpdate(BaseModel):
@@ -64,6 +65,7 @@ class PersonalInfoUpdate(BaseModel):
 class PromptPreferencesUpdate(BaseModel):
     """Schema for updating prompt preferences. All fields are optional."""
 
+    selection_mode: SelectionMode | None = None
     project: dict[str, Any] | None = None
     work_experience: dict[str, Any] | None = None
     skills: dict[str, Any] | None = None
