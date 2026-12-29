@@ -128,6 +128,39 @@ def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
     assert "closest truthful target role title" in TEMPLATE
 
 
+def test_resume_prompt_dynamic_vs_manual_selection_mode():
+    from config.settings import settings
+    from core.models.profile import PromptPreferences
+    from prompts.resume_prompt import RESUME_PROMPT
+
+    assert PromptPreferences().selection_mode == "dynamic"
+
+    base_prefs = settings.preferences.get_prompt_variables()
+    dynamic_prompt = RESUME_PROMPT.format(
+        preferences={**base_prefs, "selection_mode": "dynamic"},
+        job_description="ML Systems Engineer",
+        portfolio_data="{}",
+        length_guidance="",
+    )
+    assert (
+        "Dynamically choose which work/experience and education entries"
+        in dynamic_prompt
+    )
+    assert "up to 4 work/experience entries" not in dynamic_prompt
+
+    manual_prompt = RESUME_PROMPT.format(
+        preferences={
+            **base_prefs,
+            "selection_mode": "manual",
+            "work_experience": {"max_jobs": 3, "bullet_points_per_job": 5},
+        },
+        job_description="ML Systems Engineer",
+        portfolio_data="{}",
+        length_guidance="",
+    )
+    assert "up to 3 work/experience entries with up to 5 bullets each" in manual_prompt
+
+
 def test_inspect_pdf_layout_empty_and_fallback():
     assert inspect_pdf_layout(b"") == PdfLayoutMetrics(
         page_count=0, last_page_fill_ratio=0.0
