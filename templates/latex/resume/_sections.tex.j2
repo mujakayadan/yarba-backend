@@ -84,7 +84,7 @@
 {<< entry["title"] | latex >><% if entry["subtitle"] %> \normalfont\textit{--- << entry["subtitle"] | latex >>}<% endif %><% if entry["meta"] %> \normalfont\textit{(<< entry["meta"] | latex >>)}<% endif %>}
 <% endif %>
 {<< entry["period"] | latex >>}
-<% if entry["description"] or entry["bullets"] %>
+<% if entry["bullets"] %>
 \nopagebreak[4]
 \resumeItemListStart
 <% if entry["description"] %>
@@ -94,6 +94,8 @@
 \resumeItem{<< bullet | latex >>}
 <% endfor %>
 \resumeItemListEnd
+<% elif entry["description"] %>
+\par\nopagebreak[4]\vspace{6pt}{\small << entry["description"] | latex >>}\vspace{2pt}
 <% endif %>
 <% endfor %>
 \resumeSubHeadingListEnd
