@@ -11,7 +11,6 @@ from core.models.profile import Profile
 from core.models.resume import Resume
 from core.schemas.resume_schemas import ResumeOutputSchema
 from core.services.job_service import JobService
-from core.services.latex_service import LatexService
 from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
@@ -21,6 +20,7 @@ from core.services.resume_page_fit import (
     build_length_guidance,
     fit_resume_to_pages,
 )
+from core.services.typst_service import TypstService
 from core.utils.json_helper import convert_to_serializable
 
 logger = get_logger(__name__)
@@ -41,7 +41,7 @@ class ClearanceRequiredException(Exception):
 
 
 class ResumeGenerationService:
-    """Generate tailored resume JSON via LLM and compile PDFs via LatexService."""
+    """Generate tailored resume JSON via LLM and compile PDFs via TypstService."""
 
     def __init__(
         self,
@@ -49,14 +49,14 @@ class ResumeGenerationService:
         profile_service: ProfileService,
         portfolio_service: PortfolioService,
         llm_service: LLMService,
-        latex_service: LatexService,
+        typst_service: TypstService,
         job_service: JobService,
     ):
         self.prompt_service = prompt_service
         self.profile_service = profile_service
         self.portfolio_service = portfolio_service
         self.llm_service = llm_service
-        self.latex_service = latex_service
+        self.typst_service = typst_service
         self.job_service = job_service
         self.logger = logger
 
@@ -120,8 +120,8 @@ class ResumeGenerationService:
         ]
         return result
 
-    async def generate_latex(self, resume: Resume, profile: Profile) -> str:
-        """Generate LaTeX for a resume, generating content first if missing."""
+    async def generate_typst(self, resume: Resume, profile: Profile) -> str:
+        """Generate Typst for a resume, generating content first if missing."""
         if not resume.content:
             if not resume.id:
                 raise ValueError("Resume object missing ID and content is empty.")
@@ -134,22 +134,17 @@ class ResumeGenerationService:
             resume = reloaded
 
         try:
-            return await self.latex_service.generate_resume_latex(
+            return await self.typst_service.generate_resume_typst(
                 resume=resume, profile=profile
             )
         except Exception as exc:
-            raise ValueError(f"Failed to generate LaTeX: {exc}") from exc
+            raise ValueError(f"Failed to generate Typst: {exc}") from exc
 
     async def compile_pdf(self, resume: Resume, profile: Profile) -> bytes:
         """Compile resume content into PDF bytes."""
         try:
-            resume_latex = await self.generate_latex(resume, profile)
-            pdf_bytes = await self.latex_service.compile_latex_to_pdf(
-                resume_latex,
-                is_cover_letter=False,
-                company_name=resume.company_name,
-                job_title=resume.job_title,
-            )
+            resume_document = await self.generate_typst(resume, profile)
+            pdf_bytes = await self.typst_service.compile_typst_to_pdf(resume_document)
             if not pdf_bytes:
                 raise ValueError("PDF compilation failed - empty result")
             return pdf_bytes
@@ -260,7 +255,7 @@ class ResumeGenerationService:
             resume=resume,
             profile=profile,
             target_pages=target_pages,
-            latex_service=self.latex_service,
+            typst_service=self.typst_service,
             llm_service=self.llm_service,
             prompt_service=self.prompt_service,
             portfolio_data=portfolio_data,

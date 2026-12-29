@@ -1,0 +1,20 @@
+# Typst PDF templates
+
+Run `uv sync --frozen` to install the compiler and test dependencies. The container includes DejaVu Sans. Local sans-serif layouts also support Arial and Liberation Sans. Font availability can affect pagination.
+
+| Document | Style IDs | Default |
+| --- | --- | --- |
+| Résumé | classic, editorial, minimal, modern, academic | classic |
+| Cover letter | standard, editorial, minimal, modern | standard |
+
+The template endpoints list IDs from [the renderer](../core/typst/renderer.py). An explicit choice takes priority over the document template and profile preference. Unknown IDs use the document default.
+
+## Editing layouts
+
+- [theme.typ](../templates/typst/theme.typ) defines fonts, colors and the shared contact header. Register new styles in the renderer and define their appearance here.
+- [resume.typ](../templates/typst/resume.typ) renders enabled sections in order. The supported layouts are `summary`, `grouped_tags`, `timeline` and `bullets`. Education timelines display coursework together. Compact density reduces margins and spacing. Section and entry headings stay with their content.
+- [cover_letter.typ](../templates/typst/cover_letter.typ) renders the recipient, date, body paragraphs, closing and applicant name.
+
+The worker receives UTF-8 JSON on standard input. Templates decode `sys.inputs.document` and display strings directly. Keep template paths fixed and treat every document field as data. Only HTTP and HTTPS web links are emitted. Email and phone links use fixed schemes.
+
+Run `uv run pytest tests/core/test_typst_renderer.py tests/core/test_resume_page_fit.py` to check compiled text, page density and pagination.

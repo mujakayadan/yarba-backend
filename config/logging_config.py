@@ -60,15 +60,15 @@ def configure_logging() -> None:
     ):
         logging.getLogger(noisy_logger).setLevel(logging.WARNING)
 
-    # Set DEBUG level for LaTeX-related operations only when debug mode is enabled outside prod
+    # Set DEBUG level for Typst-related operations only when debug mode is enabled outside prod
     module_level = (
         logging.DEBUG
         if settings.debug and settings.app_env != "production"
         else settings.logging.log_level
     )
     for module_name in (
-        "core.latex",
-        "core.services.latex_service",
+        "core.typst",
+        "core.services.typst_service",
         "core.services.resume_generation_service",
         "core.services.cover_letter_generation_service",
         "api.routers.resumes",

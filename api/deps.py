@@ -39,7 +39,6 @@ from core.services.email_resume_service import (
 from core.services.github_repo_context_service import GitHubRepoContextService
 from core.services.job_application_service import JobApplicationService
 from core.services.job_service import JobService
-from core.services.latex_service import LatexService
 from core.services.legal_service import LegalService
 from core.services.llm_service import LLMService
 from core.services.moderation_service import ModerationService
@@ -59,6 +58,7 @@ from core.services.public_portfolio_service import PublicPortfolioService
 from core.services.refresh_token_service import RefreshTokenService
 from core.services.resume_generation_service import ResumeGenerationService
 from core.services.resume_service import ResumeService
+from core.services.typst_service import TypstService
 from core.services.website_generator_service import WebsiteGeneratorService
 from core.utils.object_id import require_object_id
 
@@ -273,10 +273,8 @@ def get_portfolio_service() -> PortfolioService:
     return PortfolioService()
 
 
-def get_latex_service(
-    portfolio_service: PortfolioService = Depends(get_portfolio_service),
-) -> LatexService:
-    return LatexService(portfolio_service=portfolio_service)
+def get_typst_service() -> TypstService:
+    return TypstService()
 
 
 def get_prompt_service() -> PromptService:
@@ -350,7 +348,7 @@ def get_resume_generation_service(
     profile_service: ProfileService = Depends(get_profile_service),
     portfolio_service: PortfolioService = Depends(get_portfolio_service),
     llm_service: LLMService = Depends(get_llm_service),
-    latex_service: LatexService = Depends(get_latex_service),
+    typst_service: TypstService = Depends(get_typst_service),
     job_service: JobService = Depends(get_job_service),
 ) -> ResumeGenerationService:
     return ResumeGenerationService(
@@ -358,18 +356,18 @@ def get_resume_generation_service(
         profile_service=profile_service,
         portfolio_service=portfolio_service,
         llm_service=llm_service,
-        latex_service=latex_service,
+        typst_service=typst_service,
         job_service=job_service,
     )
 
 
 def get_cover_letter_generation_service(
     llm_service: LLMService = Depends(get_llm_service),
-    latex_service: LatexService = Depends(get_latex_service),
+    typst_service: TypstService = Depends(get_typst_service),
     prompt_service: PromptService = Depends(get_prompt_service),
 ) -> CoverLetterGenerationService:
     return CoverLetterGenerationService(
-        latex_service=latex_service,
+        typst_service=typst_service,
         llm_service=llm_service,
         prompt_service=prompt_service,
     )
@@ -478,7 +476,7 @@ __all__ = [
     "get_job_application_service",
     "get_job_extractor",
     "get_job_service",
-    "get_latex_service",
+    "get_typst_service",
     "get_legal_service",
     "get_llm_service",
     "get_moderation_service",

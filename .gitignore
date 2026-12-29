@@ -46,26 +46,9 @@ mongodb_backup/
 my_data/
 dump/
 
-# LaTeX
-*.aux
-*.lof
 *.log
-*.lot
-*.fls
-*.out
-*.toc
-*.fmt
-*.fot
-*.cb
-*.cb2
-.*.lb
-*.dvi
-*.xdv
-*-converted-to.*
 *.pdf
-*.ps
-*.eps
-*.tex~
+*.out
 
 # Project specific
 .env.*

@@ -1,30 +1,23 @@
-"""LaTeX service for document rendering and PDF compilation."""
-
-import re
+"""Typst service for document rendering and PDF compilation."""
 
 from config.logging_config import get_logger
 from core.exceptions.base import InternalServerException
-from core.latex.renderer import (
-    compile_tex,
-    list_cover_letter_templates,
-    list_resume_templates,
-    render_cover_letter_tex,
-    render_resume_tex,
-)
 from core.models.cover_letter import CoverLetter
 from core.models.profile import Profile
 from core.models.resume import Resume
-from core.services.portfolio_service import PortfolioService
+from core.typst.renderer import (
+    compile_document,
+    list_cover_letter_templates,
+    list_resume_templates,
+    render_cover_letter_input,
+    render_resume_input,
+)
 
 logger = get_logger(__name__)
 
 
-class LatexService:
-    """Service for rendering Jinja2 LaTeX templates and compiling PDFs."""
-
-    def __init__(self, portfolio_service: PortfolioService):
-        self.portfolio_service = portfolio_service
-        self.logger = logger
+class TypstService:
+    """Service for rendering Typst templates and compiling PDFs."""
 
     def get_available_resume_templates(self) -> list[dict[str, str]]:
         """Get list of available resume templates."""
@@ -34,29 +27,18 @@ class LatexService:
         """Get list of available cover letter templates."""
         return list_cover_letter_templates()
 
-    def _sanitize_for_path(
-        self, input_string: str | None, default_name: str = "unknown"
-    ) -> str:
-        """Sanitize a string to be used as a safe path component."""
-        if not input_string:
-            return default_name
-        s = re.sub(r"[_\-]+", "_", str(input_string).lower())
-        s = re.sub(r"[\s./\\:*?\"<>|]+", "_", s)
-        s = re.sub(r"[^\w_]", "", s).strip("_")[:50]
-        return s or default_name
-
-    async def generate_resume_latex(
+    async def generate_resume_typst(
         self,
         resume: Resume,
         profile: Profile,
         template_id: str | None = None,
         layout_density: str | None = None,
     ) -> str:
-        """Render LaTeX for a resume."""
+        """Render Typst for a resume."""
         try:
             if not resume.content or not isinstance(resume.content, dict):
                 raise InternalServerException(
-                    "Resume content is invalid or missing for LaTeX generation."
+                    "Resume content is invalid or missing for Typst generation."
                 )
 
             final_template_id = template_id or resume.template_id
@@ -73,7 +55,7 @@ class LatexService:
                 layout_density or getattr(resume, "layout_density", None) or "normal"
             )
 
-            return render_resume_tex(
+            return render_resume_input(
                 resume_content=resume.content,
                 template_id=final_template_id,
                 layout_density=final_density,
@@ -81,21 +63,21 @@ class LatexService:
         except InternalServerException:
             raise
         except Exception as e:
-            self.logger.error(f"Error generating resume LaTeX: {e}")
-            raise InternalServerException(f"Failed to generate LaTeX: {e}") from e
+            logger.error(f"Error generating resume Typst: {e}")
+            raise InternalServerException(f"Failed to generate Typst: {e}") from e
 
-    async def generate_cover_letter_latex(
+    async def generate_cover_letter_typst(
         self,
         cover_letter: CoverLetter,
         profile: Profile,
         resume: Resume,
         template_id: str | None = None,
     ) -> str:
-        """Render LaTeX for a cover letter."""
+        """Render Typst for a cover letter."""
         try:
             if not cover_letter.content or not isinstance(cover_letter.content, str):
                 raise InternalServerException(
-                    "Cover letter content is invalid or missing for LaTeX generation."
+                    "Cover letter content is invalid or missing for Typst generation."
                 )
 
             final_template_id = template_id or cover_letter.template_id
@@ -113,13 +95,13 @@ class LatexService:
                 "name": getattr(pi, "full_name", "") or "",
                 "phone": getattr(pi, "phone", "") or "",
                 "email": getattr(pi, "email", "") or "",
-                "linkedin": getattr(pi, "linkedin", None) or "#",
-                "github": getattr(pi, "github", None) or "#",
-                "website": getattr(pi, "website", None) or "#",
+                "linkedin": getattr(pi, "linkedin", None) or "",
+                "github": getattr(pi, "github", None) or "",
+                "website": getattr(pi, "website", None) or "",
                 "address": getattr(pi, "address", "") or "",
             }
 
-            return render_cover_letter_tex(
+            return render_cover_letter_input(
                 personal_info=personal_info,
                 company_name=getattr(resume, "company_name", "") or "",
                 job_title=getattr(resume, "job_title", "") or "",
@@ -129,23 +111,11 @@ class LatexService:
         except InternalServerException:
             raise
         except Exception as e:
-            self.logger.error(f"Error generating cover letter LaTeX: {e}")
-            raise InternalServerException(f"Failed to generate LaTeX: {e}") from e
+            logger.error(f"Error generating cover letter Typst: {e}")
+            raise InternalServerException(f"Failed to generate Typst: {e}") from e
 
-    async def compile_latex_to_pdf(
-        self,
-        latex_content: str,
-        is_cover_letter: bool = False,
-        company_name: str | None = None,
-        job_title: str | None = None,
-    ) -> bytes:
-        """Compile LaTeX source into PDF bytes."""
+    async def compile_typst_to_pdf(self, document: str) -> bytes:
         try:
-            doc_type = "cover_letter" if is_cover_letter else "resume"
-            company_part = self._sanitize_for_path(company_name, default_name="")
-            job_part = self._sanitize_for_path(job_title, default_name="")
-            parts = [p for p in (company_part, job_part, doc_type) if p]
-            return await compile_tex(latex_content, filename_stem="_".join(parts))
-        except Exception as e:
-            self.logger.error(f"Error compiling LaTeX to PDF: {e}")
-            raise InternalServerException(f"Failed to compile LaTeX: {e}") from e
+            return await compile_document(document)
+        except (RuntimeError, TimeoutError) as exc:
+            raise InternalServerException("Typst PDF compilation failed") from exc

@@ -15,7 +15,7 @@ YARBA inverts that model:
 1. The user maintains a **portfolio** — the complete, authoritative record of their career (roles, projects, skills, publications, etc.), with multiple bullet points per job.
 2. A **job description** provides context for tailoring (from a URL, pasted text, or parsed email).
 3. The **LLM selects and ranks** content from the portfolio according to user **preferences** (tone, emphasis, clearance rules, per-provider API keys).
-4. The result is stored as structured resume content, then rendered to **LaTeX → PDF**.
+4. The result is stored as structured resume content, then rendered to **Typst → PDF**.
 
 Every line in the output traces back to portfolio data. The model is constrained by prompts, portfolio injection, and a Pydantic output schema (`ResumeOutputSchema`).
 
@@ -42,7 +42,7 @@ flowchart TB
         CG[CoverLetterGenerationService]
         PS[PromptService]
         LLM[LLMService]
-        LS[LatexService]
+        LS[TypstService]
         JS[JobService]
         ES[EmailResumeService]
     end
@@ -60,7 +60,7 @@ flowchart TB
     ES --> RG & JS & REPO
     REPO --> BEANIE
     LLM --> Providers[LiteLLM → OpenAI / Anthropic / Gemini]
-    LS --> PDF[pdflatex → PDF bytes]
+    LS --> PDF[typst → PDF bytes]
 ```
 
 ---
@@ -70,11 +70,11 @@ flowchart TB
 | Layer | Location | Responsibility |
 |-------|----------|----------------|
 | **API** | `api/` | HTTP routes, request/response schemas, middleware, FastAPI dependencies |
-| **Core** | `core/` | Domain models, business logic, repositories, LaTeX, job extraction |
+| **Core** | `core/` | Domain models, business logic, repositories, Typst, job extraction |
 | **Config** | `config/` | Typed settings (`pydantic-settings`), logging |
 | **Utils** | `utils/` | Cross-cutting helpers (storage, validation, file I/O) |
 | **Prompts** | `prompts/` | Jinja2 prompt templates loaded by `PromptLoader` |
-| **Templates** | `templates/` | LaTeX document templates and portfolio website themes |
+| **Templates** | `templates/` | Typst document templates and portfolio website themes |
 | **Scripts** | `scripts/` | CLI tools, one-off migrations, debugging utilities |
 
 ### Dependency direction
@@ -179,7 +179,7 @@ sequenceDiagram
     participant RGS as ResumeGenerationService
     participant PS as PromptService
     participant LLM as LLMService
-    participant LS as LatexService
+    participant LS as TypstService
     participant DB as MongoDB
 
     API->>RGS: generate_resume_textual_content(resume_id)
@@ -191,8 +191,8 @@ sequenceDiagram
     LLM-->>RGS: parsed schema + usage stats
     RGS->>DB: persist resume.content + llm_usage
     API->>RGS: compile_pdf(resume, profile)
-    RGS->>LS: generate_resume_latex()
-    RGS->>LS: compile_latex_to_pdf()
+    RGS->>LS: generate_resume_typst()
+    RGS->>LS: compile_typst_to_pdf()
     LS-->>API: PDF bytes
 ```
 
@@ -207,28 +207,14 @@ sequenceDiagram
    - user preference variables (tone, formatting rules, etc.)
 5. **Structured LLM call** — `get_structured_completion()` returns a validated `ResumeOutputSchema` instance. LiteLLM handles provider routing; token usage and cost are recorded on the resume.
 6. **Persist content** — structured output is saved to `resume.content`.
-7. **LaTeX rendering** — `LatexService` delegates to `ResumeCompiler`, which uses section processors to map content fields to LaTeX.
-8. **PDF compilation** — `pdflatex` runs in a temp directory; auxiliary files are cleaned up per settings.
+7. **Document data** — `TypstService` prepares JSON for the selected template and density.
+8. **PDF compilation** — an isolated Python process runs Typst and returns PDF bytes. The page-fit service measures the result with pdfminer.
 
-Cover letter generation follows the same pattern via `CoverLetterGenerationService`, with its own schema and compiler.
+Cover letters use the same compiler through `CoverLetterGenerationService`.
 
----
+## Typst subsystem
 
-## LaTeX subsystem
-
-Located in `core/latex/`.
-
-| Component | Role |
-|-----------|------|
-| `LatexCompiler` (base) | Abstract compiler: temp dirs, `pdflatex` invocation, cleanup |
-| `ResumeCompiler` / cover letter compiler | Document-type-specific `generate_tex_content()` |
-| `SectionProcessor` hierarchy | One processor per resume section (work experience, skills, education, …) |
-| `SECTION_PROCESSORS` registry | Maps section names → processor classes |
-| Safety utilities | `core/latex/utils/safety.py` — escapes user content before LaTeX insertion |
-
-Adding a new resume section means: define the processor, register it in `SECTION_PROCESSORS`, extend the output schema and prompt template.
-
----
+`core/typst/renderer.py` normalizes structured content and starts `compile_pdf.py` with a 60-second timeout. Each document type maps to a fixed template under `templates/typst/`. The compiler reads user data through `sys.inputs` and restricts file access to the template directory. See [Typst templates](typst_templates.md).
 
 ## LLM integration
 
@@ -321,7 +307,7 @@ FastAPI dependencies in `core/database/factory.py` and `api/dependencies/service
 
 All configuration is centralized in `config/settings.py` using **Pydantic Settings v2**:
 
-- Nested settings groups: `database`, `llm`, `latex`, `storage`, `api`, `resend`, `features`, …
+- Nested settings groups: `database`, `llm`, `storage`, `api`, `resend`, `features`, …
 - Environment variables mapped via `validation_alias` (not deprecated `env=` on `Field`)
 - Secrets use `SecretStr` where appropriate
 - Single `settings` singleton imported across the app
@@ -382,7 +368,7 @@ CI (`.github/workflows/ci.yml`) runs Ruff, mypy, and pytest on every push and pu
 
 Two-stage build:
 
-1. **`Dockerfile.base`** — Python 3.12, uv, system deps (LaTeX, Playwright browsers). Published to `ghcr.io/mujakayadan/yarba-backend-base`.
+1. **`Dockerfile.base`** — Python 3.13, uv, Typst Python bindings, DejaVu fonts and Playwright browsers. Published to `ghcr.io/mujakayadan/yarba-backend-base`.
 2. **`Dockerfile`** — Slim image; copies application source on top of the base. Rebuilds in ~1–2 minutes for code-only changes.
 
 GitHub Actions workflow `build-base-image.yml` rebuilds the base when `Dockerfile.base`, `pyproject.toml`, or `uv.lock` change.
@@ -398,13 +384,13 @@ Production deploys use the slim `Dockerfile` with the pre-built GHCR base image.
 | Decision | Rationale |
 |----------|-----------|
 | Portfolio as source of truth | Prevents LLM hallucination; output is auditable against user data |
-| Structured LLM output (Pydantic schema) | Type-safe content pipeline; LaTeX processors consume known shapes |
+| Structured LLM output (Pydantic schema) | Type-safe content pipeline; Typst templates consume known shapes |
 | LiteLLM abstraction | Swap providers without rewriting service code; per-user API keys |
-| LaTeX over HTML templates | Professional typography; user-controlled templates |
+| Typst over HTML templates | Professional typography; user-controlled templates |
 | Repository + service layers | Testable business logic; routers stay thin |
 | Typed settings singleton | One config source; env-driven without magic strings |
 | Background email processing | Webhook ACK is fast; generation can take 30s+ |
-| Rate limits on PDF endpoints | LaTeX compilation is CPU-heavy; protects against abuse |
+| Rate limits on PDF endpoints | Typst compilation is CPU-heavy; protects against abuse |
 | Elastic License 2.0 | Source-open for learning and self-hosting; restricts commercial SaaS re-hosting |
 
 ---
@@ -415,5 +401,4 @@ Production deploys use the slim `Dockerfile` with the pre-built GHCR base image.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor setup
 - [SECURITY.md](../SECURITY.md) — vulnerability reporting
 - [Database migrations](../core/database/migrations/README.md)
-- [LaTeX safety utilities](../core/latex/utils/README.md)
 - [AGENTS.md](../AGENTS.md) — conventions for AI-assisted development

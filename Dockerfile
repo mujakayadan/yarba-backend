@@ -1,4 +1,4 @@
-# App image: copies source on top of the pre-built base (TeXLive + deps + Playwright).
+# App image: copies source on top of the pre-built base (deps + Playwright).
 # Rebuild the base when pyproject.toml, uv.lock, or Dockerfile.base changes.
 #
 # Local build (no registry):
@@ -12,6 +12,9 @@ ARG BASE_IMAGE=ghcr.io/mujakayadan/yarba-backend-base@sha256:422ca6f62885dfd180c
 FROM ${BASE_IMAGE}
 
 WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
 
 COPY . .
 

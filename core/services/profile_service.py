@@ -105,7 +105,7 @@ class ProfileService:
             },
         )
         system_preferences = SystemPreferences(
-            templates=dict(prefs.default_latex_templates)
+            templates=dict(prefs.default_typst_templates)
         )
         now = datetime.now(UTC)
         profile = Profile(

@@ -1,51 +1,38 @@
-"""Jinja2-based LaTeX rendering and isolated subprocess compilation."""
+"""Prepare JSON data for trusted Typst templates."""
 
 import asyncio
 import json
-import re
 import subprocess
-import tempfile
+import sys
 from pathlib import Path
 from typing import Any
-
-from jinja2 import Environment, FileSystemLoader
-
-from config.logging_config import get_logger
-from config.settings import settings
-from core.latex.utils.safety import sanitize_latex
-
-logger = get_logger(__name__)
+from urllib.parse import urlsplit
 
 RESUME_TEMPLATES: dict[str, dict[str, str]] = {
     "classic": {
         "id": "classic",
         "name": "Classic",
         "description": "Timeless serif layout with centered header and traditional rules",
-        "file": "resume/classic.tex.j2",
     },
     "editorial": {
         "id": "editorial",
         "name": "Editorial",
         "description": "Warm archival serif typography with subtle terracotta rules and calm whitespace",
-        "file": "resume/editorial.tex.j2",
     },
     "minimal": {
         "id": "minimal",
         "name": "Minimal",
         "description": "Calm Scandinavian sans-serif with hairline dividers and crisp hierarchy",
-        "file": "resume/minimal.tex.j2",
     },
     "modern": {
         "id": "modern",
         "name": "Modern",
         "description": "Contemporary sans-serif with navy primary headings and emerald dates",
-        "file": "resume/modern.tex.j2",
     },
     "academic": {
         "id": "academic",
         "name": "Academic CV",
         "description": "Scholarly burgundy layout built for research, publications, and coursework",
-        "file": "resume/academic.tex.j2",
     },
 }
 
@@ -54,75 +41,26 @@ COVER_LETTER_TEMPLATES: dict[str, dict[str, str]] = {
         "id": "standard",
         "name": "Classic",
         "description": "Traditional centered serif letter with generous margins",
-        "file": "cover_letter/standard.tex.j2",
     },
     "editorial": {
         "id": "editorial",
         "name": "Editorial",
         "description": "Warm serif letter with refined left-aligned header and terracotta rule",
-        "file": "cover_letter/editorial.tex.j2",
     },
     "minimal": {
         "id": "minimal",
         "name": "Minimal",
         "description": "Calm modern sans-serif letter with clean hairline dividers",
-        "file": "cover_letter/minimal.tex.j2",
     },
     "modern": {
         "id": "modern",
         "name": "Modern",
         "description": "Crisp contemporary sans-serif with deep navy header rule",
-        "file": "cover_letter/modern.tex.j2",
     },
 }
 
 DEFAULT_RESUME_TEMPLATE_ID = "classic"
 DEFAULT_COVER_LETTER_TEMPLATE_ID = "standard"
-
-VALID_LAYOUT_DENSITIES = frozenset({"normal", "compact"})
-
-_LAYOUT_HYGIENE_PREAMBLE = (
-    "\n% Prevent orphan role/project headings separated from their bullets\n"
-    "\\IfFileExists{needspace.sty}{\\usepackage{needspace}}{\\providecommand{\\Needspace}[1]{}}\n"
-    "\\clubpenalty=10000\n"
-    "\\widowpenalty=10000\n"
-    "\\displaywidowpenalty=10000\n"
-    "\\setlist[itemize,1]{beginpenalty=10000}\n"
-    "\\setlist[itemize,2]{before=\\nopagebreak[4], beginpenalty=10000, topsep=2pt, partopsep=0pt}\n"
-)
-
-_COMPACT_DENSITY_PREAMBLE = (
-    "\n% Compact layout density overrides\n"
-    "\\addtolength{\\topmargin}{-0.12in}\n"
-    "\\addtolength{\\textheight}{0.24in}\n"
-    "\\linespread{0.95}\n"
-    "\\titlespacing*{\\section}{0pt}{11pt plus 2pt minus 1pt}{8.5pt plus 1pt minus 0.5pt}\n"
-    "\\setlist[itemize,1]{beginpenalty=10000, topsep=2pt, partopsep=0pt, parsep=2pt, itemsep=5pt}\n"
-    "\\setlist[itemize,2]{before=\\nopagebreak[4], beginpenalty=10000, topsep=1pt, partopsep=0pt, parsep=0pt, itemsep=0pt}\n"
-)
-
-_env_cache: dict[Path, Environment] = {}
-
-
-def _get_jinja_env() -> Environment:
-    templates_dir = settings.latex.templates_dir.resolve()
-    env = _env_cache.get(templates_dir)
-    if env is None:
-        env = Environment(
-            loader=FileSystemLoader(templates_dir),
-            autoescape=False,
-            trim_blocks=True,
-            lstrip_blocks=True,
-            block_start_string="<%",
-            block_end_string="%>",
-            variable_start_string="<<",
-            variable_end_string=">>",
-            comment_start_string="<#",
-            comment_end_string="#>",
-        )
-        env.filters["latex"] = sanitize_latex
-        _env_cache[templates_dir] = env
-    return env
 
 
 def list_resume_templates() -> list[dict[str, str]]:
@@ -237,7 +175,7 @@ def _normalize_sections(raw: Any) -> list[dict[str, Any]]:
             subtitle = str(raw_entry.get("subtitle") or "").strip()
             location = str(raw_entry.get("location") or "").strip()
             period = str(raw_entry.get("period") or "").strip()
-            url = str(raw_entry.get("url") or "").strip()
+            url = _web_url(str(raw_entry.get("url") or "").strip())
             meta = str(raw_entry.get("meta") or "").strip()
             description = str(raw_entry.get("description") or "").strip()
             bullets = [
@@ -266,108 +204,111 @@ def _normalize_sections(raw: Any) -> list[dict[str, Any]]:
     return normalized
 
 
-def render_resume_tex(
+def _web_url(value: str) -> str:
+    try:
+        url = urlsplit(value)
+        if (
+            url.scheme in {"https", "http"}
+            and url.hostname
+            and not any(c.isspace() for c in value)
+        ):
+            return value
+    except ValueError:
+        return ""
+    return ""
+
+
+def _header(info: dict[str, str]) -> dict[str, Any]:
+    contacts = []
+    for key, label in (
+        ("phone", ""),
+        ("email", ""),
+        ("linkedin", "LinkedIn"),
+        ("github", "GitHub"),
+        ("website", "Website"),
+        ("address", ""),
+    ):
+        value = str(info.get(key) or "").strip()
+        if not value or value == "#":
+            continue
+        url = ""
+        if label:
+            url = _web_url(value)
+            if not url:
+                continue
+        elif key == "phone":
+            url = "tel:" + value
+        elif key == "email":
+            url = "mailto:" + value
+        contacts.append({"label": label or value, "url": url})
+    return {
+        "name": info.get("full_name") or info.get("name") or "",
+        "contacts": contacts,
+    }
+
+
+def render_resume_input(
     resume_content: dict[str, Any],
     template_id: str | None = None,
     layout_density: str = "normal",
 ) -> str:
-    """Render a resume `.tex.j2` template with normalized and sanitized dynamic sections."""
-    meta = RESUME_TEMPLATES.get(
-        template_id or DEFAULT_RESUME_TEMPLATE_ID,
-        RESUME_TEMPLATES[DEFAULT_RESUME_TEMPLATE_ID],
+    return json.dumps(
+        {
+            "kind": "resume",
+            "style": template_id
+            if template_id in RESUME_TEMPLATES
+            else DEFAULT_RESUME_TEMPLATE_ID,
+            "compact": layout_density == "compact",
+            "header": _header(
+                _normalize_personal_info(resume_content.get("personal_information"))
+                or {}
+            ),
+            "sections": _normalize_sections(resume_content.get("sections")),
+        }
     )
-    context = {
-        "personal_information": _normalize_personal_info(
-            resume_content.get("personal_information")
-        ),
-        "sections": _normalize_sections(resume_content.get("sections")),
-    }
-    rendered = _get_jinja_env().get_template(meta["file"]).render(**context)
-    if "\\begin{document}" in rendered:
-        preamble = _LAYOUT_HYGIENE_PREAMBLE
-        if layout_density == "compact":
-            preamble += _COMPACT_DENSITY_PREAMBLE
-        rendered = rendered.replace(
-            "\\begin{document}",
-            f"{preamble}\\begin{{document}}",
-            1,
-        )
-    return rendered
 
 
-def render_cover_letter_tex(
+def render_cover_letter_input(
     personal_info: dict[str, Any],
     company_name: str,
     job_title: str,
     content: str,
     template_id: str | None = None,
     closing: str = "Sincerely,",
-    signature_path: str | None = None,
 ) -> str:
-    """Render a cover letter `.tex.j2` template."""
-    meta = COVER_LETTER_TEMPLATES.get(
-        template_id or DEFAULT_COVER_LETTER_TEMPLATE_ID,
-        COVER_LETTER_TEMPLATES[DEFAULT_COVER_LETTER_TEMPLATE_ID],
+    return json.dumps(
+        {
+            "kind": "cover_letter",
+            "style": template_id
+            if template_id in COVER_LETTER_TEMPLATES
+            else DEFAULT_COVER_LETTER_TEMPLATE_ID,
+            "header": _header(personal_info),
+            "company": company_name,
+            "job": job_title,
+            "body": content.splitlines(),
+            "closing": closing,
+        }
     )
-    safe_sig = None
-    if signature_path:
-        cleaned = re.sub(r"[^A-Za-z0-9._-]", "", Path(str(signature_path)).name)
-        safe_sig = cleaned or None
-
-    context = {
-        "personal_info": {
-            "name": str(personal_info.get("name") or ""),
-            "phone": str(personal_info.get("phone") or ""),
-            "email": str(personal_info.get("email") or ""),
-            "linkedin": str(personal_info.get("linkedin") or ""),
-            "github": str(personal_info.get("github") or ""),
-            "website": str(personal_info.get("website") or ""),
-            "address": str(personal_info.get("address") or ""),
-        },
-        "company_name": company_name,
-        "job_title": job_title,
-        "content": content,
-        "closing": closing,
-        "signature_path": safe_sig,
-    }
-    return _get_jinja_env().get_template(meta["file"]).render(**context)
 
 
-async def compile_tex(latex_content: str, filename_stem: str = "document") -> bytes:
-    """Compile LaTeX source into PDF bytes inside an isolated temporary directory."""
-    options = list(settings.latex.compiler_options)
-    if "-no-shell-escape" not in options:
-        options.append("-no-shell-escape")
-
-    with tempfile.TemporaryDirectory(prefix="yarba_tex_") as tmpdir:
-        build_dir = Path(tmpdir)
-        tex_path = build_dir / f"{filename_stem}.tex"
-        tex_path.write_text(latex_content, encoding="utf-8")
-
-        cmd = [settings.latex.compiler_path, *options, tex_path.name]
-
-        def _run() -> subprocess.CompletedProcess[str]:
-            return subprocess.run(
-                cmd,
-                cwd=str(build_dir),
-                capture_output=True,
-                check=False,
-                text=True,
-                timeout=60,
-            )
-
-        result = await asyncio.to_thread(_run)
-        pdf_path = tex_path.with_suffix(".pdf")
-        if result.returncode != 0:
-            logger.error(f"LaTeX compilation failed with code {result.returncode}")
-            if not (pdf_path.exists() and pdf_path.stat().st_size > 0):
-                stderr_tail = "\n".join(result.stderr.strip().splitlines()[-5:])
-                raise RuntimeError(f"LaTeX compilation failed: {stderr_tail}")
-            logger.warning(
-                "PDF created despite non-zero pdflatex exit status; returning output"
-            )
-
-        if not pdf_path.exists():
-            raise RuntimeError("PDF file was not created by LaTeX compiler")
-
-        return pdf_path.read_bytes()
+async def compile_document(document: str) -> bytes:
+    """Keep the compiler off the event loop and terminate runaway builds."""
+    worker = Path(__file__).with_name("compile_pdf.py")
+    try:
+        result = await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, "-I", str(worker)],
+            input=document.encode(),
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Typst compiler unavailable or timed out") from exc
+    if (
+        result.returncode
+        or not isinstance(result.stdout, bytes)
+        or not result.stdout.startswith(b"%PDF-")
+    ):
+        raise RuntimeError("Typst compilation failed")
+    return result.stdout

@@ -5,14 +5,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from core.latex.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
-from core.latex.renderer import RESUME_TEMPLATES, render_resume_tex
 from core.schemas.resume_schemas import ResumeOutputSchema
 from core.services.resume_page_fit import (
     fit_resume_to_pages,
     is_good_page_fit,
     score_page_fit,
 )
+from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
+from core.typst.renderer import RESUME_TEMPLATES, compile_document, render_resume_input
 
 
 def _sample_content() -> dict:
@@ -53,155 +53,51 @@ def _mock_resume(content: dict | None = None) -> MagicMock:
     return resume
 
 
-def test_render_resume_tex_compact_density_all_templates():
+@pytest.mark.asyncio
+@pytest.mark.parametrize("style", RESUME_TEMPLATES)
+async def test_compact_density_reduces_height(style):
     content = _sample_content()
-    for template_id in RESUME_TEMPLATES:
-        normal_tex = render_resume_tex(
-            content, template_id=template_id, layout_density="normal"
-        )
-        compact_tex = render_resume_tex(
-            content, template_id=template_id, layout_density="compact"
-        )
-        assert "Compact layout density overrides" not in normal_tex
-        assert "Compact layout density overrides" in compact_tex
-        assert compact_tex.index(
-            "Compact layout density overrides"
-        ) < compact_tex.index("\\begin{document}")
-
-
-def test_compact_density_preamble_avoids_negative_overlap_all_templates():
-    content = _sample_content()
-    for template_id in RESUME_TEMPLATES:
-        compact_tex = render_resume_tex(
-            content, template_id=template_id, layout_density="compact"
-        )
-        # Never use negative itemsep or unscoped global itemize overrides
-        assert "itemsep=-2pt" not in compact_tex
-        assert "\\setlist[itemize]{" not in compact_tex
-        # Never use colliding titlespacing aftersep (2pt) with negative \titlerule \vspace
-        assert "\\titlespacing*{\\section}{0pt}{4pt}{2pt}" not in compact_tex
-        # Never use negative itemsep in skill/award headings
-        assert "\\itemsep -0." not in compact_tex
-        # Scope list overrides separately per level with non-negative itemsep
-        assert "\\setlist[itemize,1]{" in compact_tex
-        assert "\\setlist[itemize,2]{" in compact_tex
-        assert "beginpenalty=10000" in compact_tex
-
-
-def test_render_resume_tex_prevents_orphan_section_and_entry_headings():
-    content = {
-        "personal_information": {
-            "full_name": "Ada Lovelace",
-            "email": "ada@example.com",
-        },
-        "sections": [
-            {
-                "title": "Career Summary",
-                "layout": "summary",
-                "text": "Systems engineer.",
-            },
-            {
-                "title": "Skills",
-                "layout": "grouped_tags",
-                "groups": [{"label": "Languages:", "tags": ["Python", "C++"]}],
-            },
-            {
-                "title": "Work Experience",
-                "layout": "timeline",
-                "entries": [
-                    {
-                        "title": "Senior Engineer",
-                        "subtitle": "Alpha Corp",
-                        "period": "2023 - Present",
-                        "bullets": ["Built distributed systems."],
-                    },
-                    {
-                        "title": "Engineer",
-                        "subtitle": "Beta Corp",
-                        "period": "2021 - 2023",
-                        "bullets": ["Maintained services."],
-                    },
-                ],
-            },
-            {
-                "title": "Projects",
-                "layout": "bullets",
-                "entries": [
-                    {
-                        "title": "Project One",
-                        "period": "2025",
-                        "bullets": ["First bullet."],
-                    },
-                    {
-                        "title": "Project Two",
-                        "period": "2024",
-                        "bullets": ["Second bullet."],
-                    },
-                ],
-            },
-        ],
-    }
-    for template_id in RESUME_TEMPLATES:
-        tex = render_resume_tex(content, template_id=template_id)
-        assert "\\IfFileExists{needspace.sty}" in tex
-        assert "\\Needspace{6\\baselineskip}" in tex
-        assert "\\Needspace{5\\baselineskip}" in tex
-        assert "\\Needspace{4\\baselineskip}" in tex
-        assert "\\Needspace{3.5\\baselineskip}" in tex
-        assert "\\setlist[itemize,1]{beginpenalty=10000}" in tex
-        assert "beginpenalty=10000" in tex
-
-
-def test_render_resume_tex_uses_wrapping_tabularx_and_tight_bullet_spacing():
-    content = _sample_content()
-    for template_id in RESUME_TEMPLATES:
-        tex = render_resume_tex(content, template_id=template_id)
-        assert "\\begin{tabularx}" in tex
-        assert "\\begin{tabular*}" not in tex
-        assert "topsep=2pt, partopsep=0pt" in tex
-
-
-def test_render_resume_tex_bullets_subtitle_inline_not_bullet():
-    content = {
-        "personal_information": {
-            "full_name": "Ada Lovelace",
-            "email": "ada@example.com",
-        },
-        "sections": [
-            {
-                "title": "Publications",
-                "layout": "bullets",
-                "entries": [
-                    {
-                        "title": "High Accuracy Gender Determination",
-                        "subtitle": "Nature Scientific Reports",
-                        "meta": "DOI: 10.1038/example",
-                        "period": "Jan, 2023",
-                        "url": "https://example.com/paper",
-                        "description": "",
-                        "bullets": [],
-                    }
-                ],
-            }
-        ],
-    }
-    tex = render_resume_tex(content, template_id="classic")
-    body = tex.split("\\begin{document}", 1)[1]
-    assert "\\normalfont\\textit{--- Nature Scientific Reports}" in body
-    assert "\\resumeItem{Nature Scientific Reports}" not in body
-    assert "\\resumeItemListStart" not in body
-
-    # Description-only entry (no bullets) renders as plain text without a bullet dot
-    content["sections"][0]["entries"][0]["description"] = (
-        "Published a non-invasive pre-incubation chick sexing method."
-    )
-    desc_tex = render_resume_tex(content, template_id="classic")
-    desc_body = desc_tex.split("\\begin{document}", 1)[1]
+    content["sections"][0]["entries"] *= 4
+    normal = await compile_document(render_resume_input(content, style))
+    compact = await compile_document(render_resume_input(content, style, "compact"))
     assert (
-        "\\small Published a non-invasive pre-incubation chick sexing method."
-        in desc_body
+        inspect_pdf_layout(compact).last_page_fill_ratio
+        < inspect_pdf_layout(normal).last_page_fill_ratio
     )
-    assert "\\resumeItemListStart" not in desc_body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("density", ["normal", "compact"])
+async def test_headings_stay_with_first_bullet(density):
+    from io import BytesIO
+
+    from pdfminer.high_level import extract_text
+
+    content = _sample_content()
+    content["sections"] = [
+        {
+            "title": f"Section {i:02}",
+            "layout": "timeline",
+            "entries": [
+                {
+                    "title": f"Engineer {i:02}",
+                    "bullets": [f"Built systems {i:02}", "More work"],
+                }
+            ],
+        }
+        for i in range(30)
+    ]
+    pdf = await compile_document(render_resume_input(content, "modern", density))
+    pages = extract_text(BytesIO(pdf)).split("\f")
+    assert inspect_pdf_layout(pdf).page_count > 1
+    for i in range(30):
+        assert any(
+            all(
+                f"{label} {i:02}" in page
+                for label in ("Section", "Engineer", "Built systems")
+            )
+            for page in pages
+        )
 
 
 def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
@@ -274,11 +170,9 @@ def test_score_and_good_fit_rules():
 async def test_fit_resume_already_fitted_makes_zero_llm_calls():
     resume = _mock_resume()
     profile = SimpleNamespace()
-    latex_service = MagicMock()
-    latex_service.generate_resume_latex = AsyncMock(
-        return_value="\\begin{document}\\end{document}"
-    )
-    latex_service.compile_latex_to_pdf = AsyncMock(return_value=b"%PDF-1")
+    typst_service = MagicMock()
+    typst_service.generate_resume_typst = AsyncMock(return_value="{}")
+    typst_service.compile_typst_to_pdf = AsyncMock(return_value=b"%PDF-1")
     llm_service = MagicMock()
     llm_service.configure_for_user = AsyncMock()
     llm_service.get_structured_completion = AsyncMock()
@@ -292,7 +186,7 @@ async def test_fit_resume_already_fitted_makes_zero_llm_calls():
             resume=resume,
             profile=profile,
             target_pages=1,
-            latex_service=latex_service,
+            typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
             portfolio_data=_sample_content(),
@@ -310,11 +204,9 @@ async def test_fit_resume_already_fitted_makes_zero_llm_calls():
 async def test_fit_resume_micro_overflow_uses_compact_without_llm():
     resume = _mock_resume()
     profile = SimpleNamespace()
-    latex_service = MagicMock()
-    latex_service.generate_resume_latex = AsyncMock(
-        return_value="\\begin{document}\\end{document}"
-    )
-    latex_service.compile_latex_to_pdf = AsyncMock(
+    typst_service = MagicMock()
+    typst_service.generate_resume_typst = AsyncMock(return_value="{}")
+    typst_service.compile_typst_to_pdf = AsyncMock(
         side_effect=[b"%PDF-normal", b"%PDF-compact"]
     )
     llm_service = MagicMock()
@@ -332,7 +224,7 @@ async def test_fit_resume_micro_overflow_uses_compact_without_llm():
             resume=resume,
             profile=profile,
             target_pages=1,
-            latex_service=latex_service,
+            typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
             portfolio_data=_sample_content(),
@@ -349,11 +241,9 @@ async def test_fit_resume_micro_overflow_uses_compact_without_llm():
 async def test_fit_resume_shrinks_with_bounded_llm_loop():
     resume = _mock_resume()
     profile = SimpleNamespace()
-    latex_service = MagicMock()
-    latex_service.generate_resume_latex = AsyncMock(
-        return_value="\\begin{document}\\end{document}"
-    )
-    latex_service.compile_latex_to_pdf = AsyncMock(side_effect=[b"%PDF-2p", b"%PDF-1p"])
+    typst_service = MagicMock()
+    typst_service.generate_resume_typst = AsyncMock(return_value="{}")
+    typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-2p", b"%PDF-1p"])
 
     tightened = ResumeOutputSchema.model_validate(_sample_content())
     llm_service = MagicMock()
@@ -373,7 +263,7 @@ async def test_fit_resume_shrinks_with_bounded_llm_loop():
             resume=resume,
             profile=profile,
             target_pages=1,
-            latex_service=latex_service,
+            typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
             portfolio_data=_sample_content(),
@@ -390,11 +280,9 @@ async def test_fit_resume_shrinks_with_bounded_llm_loop():
 async def test_fit_resume_stops_early_when_expansion_plateaus():
     resume = _mock_resume()
     profile = SimpleNamespace()
-    latex_service = MagicMock()
-    latex_service.generate_resume_latex = AsyncMock(
-        return_value="\\begin{document}\\end{document}"
-    )
-    latex_service.compile_latex_to_pdf = AsyncMock(side_effect=[b"%PDF-1a", b"%PDF-1b"])
+    typst_service = MagicMock()
+    typst_service.generate_resume_typst = AsyncMock(return_value="{}")
+    typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-1a", b"%PDF-1b"])
 
     same_output = ResumeOutputSchema.model_validate(_sample_content())
     llm_service = MagicMock()
@@ -414,7 +302,7 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
             resume=resume,
             profile=profile,
             target_pages=2,
-            latex_service=latex_service,
+            typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
             portfolio_data=_sample_content(),
@@ -430,11 +318,9 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
 async def test_fit_resume_expands_underfilled_two_page_resume():
     resume = _mock_resume()
     profile = SimpleNamespace()
-    latex_service = MagicMock()
-    latex_service.generate_resume_latex = AsyncMock(
-        return_value="\\begin{document}\\end{document}"
-    )
-    latex_service.compile_latex_to_pdf = AsyncMock(
+    typst_service = MagicMock()
+    typst_service.generate_resume_typst = AsyncMock(return_value="{}")
+    typst_service.compile_typst_to_pdf = AsyncMock(
         side_effect=[b"%PDF-sparse-2p", b"%PDF-full-2p"]
     )
 
@@ -456,7 +342,7 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
             resume=resume,
             profile=profile,
             target_pages=2,
-            latex_service=latex_service,
+            typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
             portfolio_data=_sample_content(),

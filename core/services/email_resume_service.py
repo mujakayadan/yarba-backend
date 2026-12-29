@@ -14,7 +14,6 @@ from core.models.unknown_email_sender import UnknownEmailSender
 from core.models.user import User
 from core.services.email_clients.resend_client import ResendClient, get_resend_client
 from core.services.job_service import JobService
-from core.services.latex_service import LatexService
 from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
@@ -25,6 +24,7 @@ from core.services.resume_generation_service import (
 )
 from core.services.resume_service import ResumeService
 from core.services.resume_with_pdf_orchestrator import create_resume_with_pdf
+from core.services.typst_service import TypstService
 from core.utils.email_body_parser import extract_job_description
 from core.utils.object_id import require_object_id
 from core.utils.resume_pdf_filename import build_resume_pdf_filename
@@ -277,7 +277,7 @@ def build_email_resume_service() -> EmailResumeService:
     profile_service = ProfileService()
     portfolio_service = PortfolioService()
     llm_service = LLMService()
-    latex_service = LatexService(portfolio_service=portfolio_service)
+    typst_service = TypstService()
     job_service = JobService(
         llm_service=llm_service,
         prompt_service=prompt_service,
@@ -289,7 +289,7 @@ def build_email_resume_service() -> EmailResumeService:
         profile_service=profile_service,
         portfolio_service=portfolio_service,
         llm_service=llm_service,
-        latex_service=latex_service,
+        typst_service=typst_service,
         job_service=job_service,
     )
     return EmailResumeService(

@@ -10,11 +10,11 @@ from pydantic import BaseModel
 from api.deps import (
     CurrentActiveUser,
     CurrentUser,
-    get_latex_service,
     get_portfolio_service,
     get_profile_service,
     get_resume_generation_service,
     get_resume_service,
+    get_typst_service,
 )
 from api.pdf_helpers import (
     compile_pdf_with_timeout,
@@ -213,10 +213,10 @@ async def get_resumes(
 @router.get("/templates", response_model=list[dict[str, str]])
 async def get_available_templates(
     _current_user: CurrentUser,
-    latex_service: Any = Depends(get_latex_service),
+    typst_service: Any = Depends(get_typst_service),
 ) -> list[dict[str, str]]:
-    """Get available resume LaTeX templates."""
-    return latex_service.get_available_resume_templates()
+    """Get available resume Typst templates."""
+    return typst_service.get_available_resume_templates()
 
 
 @router.get("/{resume_id}", response_model=ResumeResponse)
