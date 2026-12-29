@@ -26,10 +26,12 @@
 <% macro render_section(section) %>
 <% set layout = section["layout"] %>
 <% if layout == "summary" %>
+\Needspace{4\baselineskip}
 \section{<< section["title"] | latex >>}
 \careerSummary{<< section["text"] | latex >>}
 
 <% elif layout == "grouped_tags" %>
+\Needspace{4\baselineskip}
 \section{<< section["title"] | latex >>}
 \resumeSubHeadingListStart
 <% for grp in section["groups"] %>
@@ -40,10 +42,14 @@
 <% elif layout == "timeline" %>
 <% set title_lower = section["title"].lower() %>
 <% set is_education = ("education" in title_lower or "coursework" in title_lower or "academic" in title_lower) %>
+\Needspace{6\baselineskip}
 \section{<< section["title"] | latex >>}
-\vspace{3pt}
+\nopagebreak[4]\vspace{3pt}\nopagebreak[4]
 \resumeSubHeadingListStart
 <% for entry in section["entries"] %>
+<% if not loop.first %>
+\Needspace{4\baselineskip}
+<% endif %>
 <% if is_education and entry["bullets"] %>
 \resumeEducationHeading
     {<< entry["title"] | latex >>}{<< entry["period"] | latex >>}
@@ -74,9 +80,17 @@
 \resumeSubHeadingListEnd
 
 <% elif layout == "bullets" %>
+\Needspace{5\baselineskip}
 \section{<< section["title"] | latex >>}
 \resumeSubHeadingListStart
 <% for entry in section["entries"] %>
+<% if not loop.first %>
+<% if entry["bullets"] or entry["description"] %>
+\Needspace{3.5\baselineskip}
+<% else %>
+\Needspace{2\baselineskip}
+<% endif %>
+<% endif %>
 \resumeProjectHeading
 <% if entry["url"] %>
 {\href{<< entry["url"] | latex >>}{<< entry["title"] | latex >>}<% if entry["subtitle"] %> \normalfont\textit{--- << entry["subtitle"] | latex >>}<% endif %><% if entry["meta"] %> \normalfont\textit{(<< entry["meta"] | latex >>)}<% endif %> \href{<< entry["url"] | latex >>}{\normalfont\textit{\small \underline{[link]}}}}
