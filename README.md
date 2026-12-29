@@ -160,7 +160,7 @@ flowchart TB
 
 | Layer | Technologies |
 |-------|--------------|
-| **Runtime** | Python 3.13, [uv](https://docs.astral.sh/uv/) |
+| **Runtime** | Python 3.13 (default) or 3.14, [uv 0.14.0](https://docs.astral.sh/uv/) |
 | **API** | FastAPI, Uvicorn, Pydantic v2, python-multipart |
 | **Database** | MongoDB, Beanie ODM, custom migration runner |
 | **Auth** | PyJWT, password sessions, Google and Apple OAuth |
@@ -189,7 +189,7 @@ templates/    # Typst and portfolio website themes
 
 ## Quick start
 
-**Prerequisites:** Python 3.13, [uv](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
+**Prerequisites:** Python 3.13 (default) or 3.14, [uv 0.14.0](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
 
 ```bash
 uv python pin 3.13

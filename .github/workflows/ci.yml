@@ -10,16 +10,22 @@ permissions:
 
 jobs:
   quality:
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
 
       - name: Install Python
-        run: uv python install 3.13
+        run: uv python install "${{ matrix.python }}"
 
       - name: Install dependencies
         run: uv sync --locked
@@ -58,6 +64,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
 
       - name: Install Python

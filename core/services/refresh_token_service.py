@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
 from beanie import PydanticObjectId
@@ -61,10 +61,7 @@ class RefreshTokenService:
     def _from_document(document: dict[str, Any] | None) -> RefreshTokenSession | None:
         if document is None:
             return None
-        return cast(
-            RefreshTokenSession,
-            RefreshTokenSession.model_validate(document),
-        )
+        return RefreshTokenSession.model_validate(document)
 
     async def create_session(
         self,

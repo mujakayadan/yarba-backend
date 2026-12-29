@@ -358,7 +358,7 @@ OpenAPI documentation is auto-generated at `/docs` and `/redoc`.
 | LLM format | `tests/test_resume_llm_format.py` | Schema validation without live API calls |
 | Fixtures | `tests/conftest.py` | Shared mocks, mongomock for async MongoDB |
 
-CI (`.github/workflows/ci.yml`) runs Ruff, mypy, and pytest on every push and pull request. **187 tests** as of the last collection run.
+CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.13 and 3.14. MongoDB migration checks use Python 3.13.
 
 ---
 
