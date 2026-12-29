@@ -4964,6 +4964,16 @@
             "title": "Publications",
             "type": "object"
           },
+          "selection_mode": {
+            "default": "dynamic",
+            "description": "Content selection mode: 'dynamic' lets AI choose items/bullets by relevance; 'manual' enforces per-section numeric caps.",
+            "enum": [
+              "dynamic",
+              "manual"
+            ],
+            "title": "Selection Mode",
+            "type": "string"
+          },
           "skills": {
             "additionalProperties": true,
             "description": "Skills section preferences",
@@ -5054,6 +5064,21 @@
               }
             ],
             "title": "Publications"
+          },
+          "selection_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dynamic",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Mode"
           },
           "skills": {
             "anyOf": [

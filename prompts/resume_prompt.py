@@ -16,10 +16,17 @@ Include only factual contact details explicitly provided in `portfolio_data.pers
 
 ### Dynamic Sections (`sections`)
 The candidate's portfolio provides an ordered list of `sections`, each with a `title` and `layout`:
+{% if preferences.get('selection_mode', 'dynamic') == 'manual' %}
 - `summary`: Actively tailor a concise professional summary ({{ preferences.career_summary.min_words }}–{{ preferences.career_summary.max_words }} words) specifically for the target job description — DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3–4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
 - `grouped_tags`: Select up to {{ preferences.skills.max_categories }} most relevant groups and between {{ preferences.skills.min_per_category }} and {{ preferences.skills.max_per_category }} tags per group (or all available if fewer exist). Preserve exact group `label` names and verbatim `tags`.
 - `timeline`: Order entries reverse-chronologically (most recent first). Select the most relevant entries (up to {{ preferences.work_experience.max_jobs }} work/experience entries with up to {{ preferences.work_experience.bullet_points_per_job }} bullets each; up to {{ preferences.education.max_entries }} education entries with up to {{ preferences.education.max_courses }} courses/bullets each). Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
+{% else %}
+- `summary`: Actively tailor a concise professional summary (roughly 40–70 words) specifically for the target job description — DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3–4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
+- `grouped_tags`: Dynamically select the most relevant skill groups and tags for the target role, keeping the section focused and scannable and omitting unrelated groups or tags. Preserve exact group `label` names and verbatim `tags`.
+- `timeline`: Order entries reverse-chronologically (most recent first). Dynamically choose which work/experience and education entries to include and how many verbatim bullets or courses to allocate to each entry based purely on relevance to the target job description — allocate more bullets to highly relevant recent roles, fewer to older or tangential roles, and omit entries that do not strengthen the application. Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
+- `bullets`: Dynamically select the strongest, most relevant items (projects, publications, awards, or custom sections) and their highest-impact verbatim bullets for the target role, omitting unrelated or low-signal items. Copy all factual details verbatim.
+{% endif %}
 
 Order the output `sections` in the most impactful sequence for the target role, omitting any section that has no content.
 {% if length_guidance %}
