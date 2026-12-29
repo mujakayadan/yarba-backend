@@ -78,6 +78,37 @@ def test_render_resume_tex_uses_wrapping_tabularx_and_tight_bullet_spacing():
         assert "topsep=2pt, partopsep=0pt" in tex
 
 
+def test_render_resume_tex_bullets_subtitle_inline_not_bullet():
+    content = {
+        "personal_information": {
+            "full_name": "Ada Lovelace",
+            "email": "ada@example.com",
+        },
+        "sections": [
+            {
+                "title": "Publications",
+                "layout": "bullets",
+                "entries": [
+                    {
+                        "title": "High Accuracy Gender Determination",
+                        "subtitle": "Nature Scientific Reports",
+                        "meta": "DOI: 10.1038/example",
+                        "period": "Jan, 2023",
+                        "url": "https://example.com/paper",
+                        "description": "",
+                        "bullets": [],
+                    }
+                ],
+            }
+        ],
+    }
+    tex = render_resume_tex(content, template_id="classic")
+    body = tex.split("\\begin{document}", 1)[1]
+    assert "\\normalfont\\textit{--- Nature Scientific Reports}" in body
+    assert "\\resumeItem{Nature Scientific Reports}" not in body
+    assert "\\resumeItemListStart" not in body
+
+
 def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
     from prompts.resume_prompt import TEMPLATE
 

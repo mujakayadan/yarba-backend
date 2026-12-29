@@ -1100,7 +1100,8 @@
               "formatting",
               "broken_grammar",
               "duplicate",
-              "entry_bullet_count"
+              "entry_bullet_count",
+              "empty_body"
             ],
             "title": "Kind",
             "type": "string"
