@@ -83,18 +83,22 @@ VALID_LAYOUT_DENSITIES = frozenset({"normal", "compact"})
 
 _LAYOUT_HYGIENE_PREAMBLE = (
     "\n% Prevent orphan role/project headings separated from their bullets\n"
+    "\\IfFileExists{needspace.sty}{\\usepackage{needspace}}{\\providecommand{\\Needspace}[1]{}}\n"
     "\\clubpenalty=10000\n"
     "\\widowpenalty=10000\n"
-    "\\setlist[itemize,2]{before=\\nopagebreak, topsep=2pt, partopsep=0pt}\n"
+    "\\displaywidowpenalty=10000\n"
+    "\\setlist[itemize,1]{beginpenalty=10000}\n"
+    "\\setlist[itemize,2]{before=\\nopagebreak[4], beginpenalty=10000, topsep=2pt, partopsep=0pt}\n"
 )
 
 _COMPACT_DENSITY_PREAMBLE = (
     "\n% Compact layout density overrides\n"
     "\\addtolength{\\topmargin}{-0.12in}\n"
     "\\addtolength{\\textheight}{0.24in}\n"
-    "\\linespread{0.94}\n"
-    "\\titlespacing*{\\section}{0pt}{4pt}{2pt}\n"
-    "\\setlist[itemize]{itemsep=-2pt, topsep=1pt, parsep=0pt}\n"
+    "\\linespread{0.95}\n"
+    "\\titlespacing*{\\section}{0pt}{11pt plus 2pt minus 1pt}{8.5pt plus 1pt minus 0.5pt}\n"
+    "\\setlist[itemize,1]{beginpenalty=10000, topsep=2pt, partopsep=0pt, parsep=2pt, itemsep=5pt}\n"
+    "\\setlist[itemize,2]{before=\\nopagebreak[4], beginpenalty=10000, topsep=1pt, partopsep=0pt, parsep=0pt, itemsep=0pt}\n"
 )
 
 _env_cache: dict[Path, Environment] = {}

@@ -69,6 +69,89 @@ def test_render_resume_tex_compact_density_all_templates():
         ) < compact_tex.index("\\begin{document}")
 
 
+def test_compact_density_preamble_avoids_negative_overlap_all_templates():
+    content = _sample_content()
+    for template_id in RESUME_TEMPLATES:
+        compact_tex = render_resume_tex(
+            content, template_id=template_id, layout_density="compact"
+        )
+        # Never use negative itemsep or unscoped global itemize overrides
+        assert "itemsep=-2pt" not in compact_tex
+        assert "\\setlist[itemize]{" not in compact_tex
+        # Never use colliding titlespacing aftersep (2pt) with negative \titlerule \vspace
+        assert "\\titlespacing*{\\section}{0pt}{4pt}{2pt}" not in compact_tex
+        # Never use negative itemsep in skill/award headings
+        assert "\\itemsep -0." not in compact_tex
+        # Scope list overrides separately per level with non-negative itemsep
+        assert "\\setlist[itemize,1]{" in compact_tex
+        assert "\\setlist[itemize,2]{" in compact_tex
+        assert "beginpenalty=10000" in compact_tex
+
+
+def test_render_resume_tex_prevents_orphan_section_and_entry_headings():
+    content = {
+        "personal_information": {
+            "full_name": "Ada Lovelace",
+            "email": "ada@example.com",
+        },
+        "sections": [
+            {
+                "title": "Career Summary",
+                "layout": "summary",
+                "text": "Systems engineer.",
+            },
+            {
+                "title": "Skills",
+                "layout": "grouped_tags",
+                "groups": [{"label": "Languages:", "tags": ["Python", "C++"]}],
+            },
+            {
+                "title": "Work Experience",
+                "layout": "timeline",
+                "entries": [
+                    {
+                        "title": "Senior Engineer",
+                        "subtitle": "Alpha Corp",
+                        "period": "2023 - Present",
+                        "bullets": ["Built distributed systems."],
+                    },
+                    {
+                        "title": "Engineer",
+                        "subtitle": "Beta Corp",
+                        "period": "2021 - 2023",
+                        "bullets": ["Maintained services."],
+                    },
+                ],
+            },
+            {
+                "title": "Projects",
+                "layout": "bullets",
+                "entries": [
+                    {
+                        "title": "Project One",
+                        "period": "2025",
+                        "bullets": ["First bullet."],
+                    },
+                    {
+                        "title": "Project Two",
+                        "period": "2024",
+                        "bullets": ["Second bullet."],
+                    },
+                ],
+            },
+        ],
+    }
+    for template_id in RESUME_TEMPLATES:
+        tex = render_resume_tex(content, template_id=template_id)
+        assert "\\IfFileExists{needspace.sty}" in tex
+        assert "\\Needspace{6\\baselineskip}" in tex
+        assert "\\Needspace{5\\baselineskip}" in tex
+        assert "\\Needspace{4\\baselineskip}" in tex
+        assert "\\Needspace{3.5\\baselineskip}" in tex
+        assert "\\setlist[itemize,1]{beginpenalty=10000}" in tex
+        assert "beginpenalty=10000" in tex
+
+
 def test_render_resume_tex_uses_wrapping_tabularx_and_tight_bullet_spacing():
     content = _sample_content()
     for template_id in RESUME_TEMPLATES:
