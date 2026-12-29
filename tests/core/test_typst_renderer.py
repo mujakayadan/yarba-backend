@@ -5,6 +5,8 @@ from io import BytesIO
 
 import pytest
 from pdfminer.high_level import extract_text
+from pdfminer.pdfpage import PDFPage
+from pdfminer.pdftypes import resolve1
 
 from core.typst.renderer import (
     COVER_LETTER_TEMPLATES,
@@ -207,3 +209,48 @@ def test_non_it_dynamic_sections_render_verbatim_in_order() -> None:
     assert "MS Office, Google Classroom" in document
     assert "Curriculum Design, Mentoring" in document
     assert "English, Spanish" in document
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("style", RESUME_TEMPLATES)
+async def test_contact_icons_project_separators_and_body_links(style):
+    content = _sample_resume()
+    projects = content["sections"][4]["entries"]
+    projects.append(
+        {
+            "title": "Benchmark",
+            "subtitle": " ",
+            "meta": "",
+            "period": "2024\u20132025",
+            "bullets": [
+                "Report \u2014 details (DOI: 10.5281/zenodo.12345).",
+                "See https://example.org/paper?q=1&v=2.",
+                "Untrusted #panic() and javascript:alert(1)",
+            ],
+        }
+    )
+    doc = render_resume_input(content, style)
+    assert [item["kind"] for item in json.loads(doc)["header"]["contacts"]] == [
+        "phone",
+        "email",
+        "linkedin",
+        "github",
+        "website",
+        "address",
+    ]
+    pdf = await compile_document(doc)
+    text = " ".join(extract_text(BytesIO(pdf)).split())
+    assert "Benchmark ·" not in text
+    assert "FastAPI Engine · Python" in text
+    assert "\u2014" not in text and "\u2013" not in text
+    assert "2024-2025" in text
+    links = []
+    for page in PDFPage.get_pages(BytesIO(pdf)):
+        for ref in resolve1(page.annots) or []:
+            action = resolve1(resolve1(ref).get("A"))
+            if action and "URI" in action:
+                links.append(action["URI"].decode())
+    assert "https://doi.org/10.5281/zenodo.12345" in links
+    assert "https://example.org/paper?q=1&v=2" in links
+    assert "https://github.com/jane/engine" in links
+    assert not any(link.startswith("javascript:") for link in links)

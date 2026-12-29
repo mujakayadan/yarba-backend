@@ -11,8 +11,8 @@ The template endpoints list IDs from [the renderer](../core/typst/renderer.py). 
 
 ## Editing layouts
 
-- [theme.typ](../templates/typst/theme.typ) defines fonts, colors and the shared contact header. Register new styles in the renderer and define their appearance here.
-- [resume.typ](../templates/typst/resume.typ) renders enabled sections in order. The supported layouts are `summary`, `grouped_tags`, `timeline` and `bullets`. Education timelines display coursework together. Compact density reduces margins and spacing. Section and entry headings stay with their content.
+- [theme.typ](../templates/typst/theme.typ) defines fonts, colors and the shared contact header with embedded vector icons and selectable text. Register new styles in the renderer and define their appearance here.
+- [resume.typ](../templates/typst/resume.typ) renders enabled sections in order. The supported layouts are `summary`, `grouped_tags`, `timeline` and `bullets`. Education timelines display coursework together. Project titles have a separator only when details follow. The body links printed DOI identifiers through `https://doi.org/` and recognizes plain HTTP and HTTPS URLs. Long dashes render as hyphens. Compact density reduces margins and spacing. Section and entry headings stay with their content.
 - [cover_letter.typ](../templates/typst/cover_letter.typ) renders the recipient, date, body paragraphs, closing and applicant name.
 
 The worker receives UTF-8 JSON on standard input. Templates decode `sys.inputs.document` and display strings directly. Keep template paths fixed and treat every document field as data. Only HTTP and HTTPS web links are emitted. Email and phone links use fixed schemes.
