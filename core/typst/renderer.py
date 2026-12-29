@@ -240,7 +240,7 @@ def _header(info: dict[str, str]) -> dict[str, Any]:
             url = "tel:" + value
         elif key == "email":
             url = "mailto:" + value
-        contacts.append({"label": label or value, "url": url})
+        contacts.append({"kind": key, "label": label or value, "url": url})
     return {
         "name": info.get("full_name") or info.get("name") or "",
         "contacts": contacts,
