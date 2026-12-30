@@ -403,3 +403,25 @@ async def test_short_roles_do_not_split_across_pages():
     assert len(pages) > 2
     for i in range(24):
         assert any(f"Role {i:02}" in page and f"Final {i:02}" in page for page in pages)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("style", RESUME_TEMPLATES)
+async def test_degree_without_coursework_renders_with_experience(style):
+    from io import BytesIO
+
+    from pdfminer.high_level import extract_text
+
+    content = _sample_content()
+    content["sections"].append(
+        {
+            "title": "Education",
+            "layout": "timeline",
+            "entries": [{"title": "Computer Science", "bullets": []}],
+        }
+    )
+    pdf = await compile_document(render_resume_input(content, style))
+    text = extract_text(BytesIO(pdf))
+    assert "Computer Science" in text
+    assert "Built symbolic algorithms" in text
+    assert "Relevant Coursework" not in text
