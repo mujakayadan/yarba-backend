@@ -277,11 +277,17 @@ async def test_regeneration_preserves_original_on_failure_and_reuses_id(
     assert (await async_client.get(url)).json() == before
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["state"] == "failed"
     service.llm_service.get_structured_completion.side_effect = None
+    generated = await Resume.get(RecordId(rid))
+    timestamp = now()
+    generated.llm_usage.last_used = timestamp
+    await generated.save()
     storage.save_resume_pdf.return_value = "new.pdf"
     await async_client.post(f"{ROOT}/{jid}/retry")
     await resume_worker.run_one()
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["resume_id"] == rid
-    assert (await Resume.get(RecordId(rid))).resume_pdf_key == "new.pdf"
+    regenerated = await Resume.get(RecordId(rid))
+    assert regenerated.resume_pdf_key == "new.pdf"
+    assert regenerated.llm_usage.last_used == timestamp
     storage.delete_file.assert_not_awaited()
     assert not await Resume.get(RecordId(jid))
 
