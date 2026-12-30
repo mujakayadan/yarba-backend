@@ -13,7 +13,7 @@ from core.models.resume import Resume
 from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
-from core.services.resume_editorial import review_selection
+from core.services.resume_editorial import EvidenceReferences, review_selection
 from core.services.typst_service import TypstService
 from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.utils.json_helper import convert_to_serializable
@@ -324,7 +324,8 @@ async def fit_resume_to_pages(
     await llm_service.configure_for_user(resume.user_id)
     prompt_service.set_user_id(resume.user_id)
     system_prompt = await prompt_service.get_system_prompt()
-    serialized_portfolio = convert_to_serializable(portfolio_data)
+    references = EvidenceReferences(portfolio_data)
+    serialized_portfolio = convert_to_serializable(references.encode(portfolio_data))
     preferences = getattr(profile, "prompt_preferences", None)
     iterations_run = 0
     current_content = dict(best.content)
@@ -341,7 +342,7 @@ async def fit_resume_to_pages(
         prompt = _build_adjustment_prompt(
             target_pages=target_pages,
             metrics=current_metrics,
-            current_content=current_content,
+            current_content=references.encode(current_content),
             job_description=resume.job_description or "",
             portfolio_data=serialized_portfolio,
         )
@@ -373,7 +374,7 @@ async def fit_resume_to_pages(
         try:
             candidate_content.update(
                 review_selection(
-                    parsed_output,
+                    references.decode(parsed_output),
                     portfolio_data,
                     resume.job_description or "",
                     target_pages,

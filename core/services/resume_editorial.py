@@ -25,6 +25,58 @@ _STOP_WORDS = frozenset(
 )
 
 
+class EvidenceReferences:
+    """Short, request-local references keep opaque IDs out of model output."""
+
+    def __init__(self, portfolio: Section):
+        self._refs: dict[tuple[str, str], str] = {}
+        self._ids: dict[str, str] = {}
+        for section in portfolio.get("sections", []):
+            self._add("s", section["id"])
+            for entry in section.get("entries", []):
+                self._add("e", entry["entry_id"])
+                for key in entry["bullet_ids"]:
+                    self._add("b", key)
+
+    def _add(self, kind: str, key: str) -> None:
+        ref = f"{kind}{len(self._ids) + 1}"
+        self._refs[kind, key] = ref
+        self._ids[ref] = key
+
+    def encode(self, data: Section) -> Section:
+        sections = []
+        for source in data.get("sections", []):
+            if source["layout"] == "summary":
+                sections.append(source)
+                continue
+            if ("s", source.get("id")) not in self._refs:
+                continue
+            entries = [
+                {
+                    **entry,
+                    "entry_id": self._refs["e", entry["entry_id"]],
+                    "bullet_ids": [self._refs["b", key] for key in entry["bullet_ids"]],
+                }
+                for entry in source.get("entries", [])
+            ]
+            sections.append(
+                {**source, "id": self._refs["s", source["id"]], "entries": entries}
+            )
+        return {**data, "sections": sections}
+
+    def decode(self, output: ResumeOutputSchema) -> ResumeOutputSchema:
+        result = output.model_copy(deep=True)
+        try:
+            for section in result.sections:
+                section.section_id = self._ids[section.section_id]
+                for entry in section.entries:
+                    entry.entry_id = self._ids[entry.entry_id]
+                    entry.bullet_ids = [self._ids[key] for key in entry.bullet_ids]
+        except KeyError:
+            raise ValueError("Unknown evidence reference") from None
+        return result
+
+
 def _terms(text: str) -> set[str]:
     return set(re.findall(r"[\w+#]+", text.casefold())) - _STOP_WORDS
 
