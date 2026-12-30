@@ -2,18 +2,18 @@
 
 from typing import Annotated
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, HttpUrl
 
 from api.deps import get_job_service, require_scopes
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.models.job_extractor import JobDetails
-from core.models.resume_job import JobStatus
+from core.models.resume_job import JobStatus, ResumeJob
 from core.models.user import AuthenticatedUser
 from core.services.job_service import JobService
-from core.services.resume_jobs import PUBLIC, control, history, jobs, owned, status
+from core.services.resume_jobs import control, history, owned, status
 
 router = APIRouter(
     tags=["jobs"],
@@ -77,22 +77,25 @@ JobUser = Annotated[AuthenticatedUser, Depends(require_scopes("resumes:write"))]
 
 @router.get("")
 async def list_jobs(user: JobUser) -> list[JobStatus]:
-    rows = (
-        await jobs()
-        .find(
-            {"user_id": PydanticObjectId(user.id)},
-            PUBLIC,
-            sort=[("created", -1)],
-            limit=30,
+    from sqlalchemy import select
+
+    from core.database.init import engine
+
+    c = ResumeJob.table.c
+    async with engine.connect() as conn:
+        result = await conn.execute(
+            select(c.id, c.events, c.state)
+            .where(c.user_id == user.id)
+            .order_by(c.created.desc())
+            .limit(30)
         )
-        .to_list()
-    )
+        rows = [dict(row) for row in result.mappings()]
     return [status(row) for row in rows]
 
 
 @router.get("/{job_id}")
-async def get_job(job_id: PydanticObjectId, user: JobUser) -> JobStatus:
-    row = await owned(PydanticObjectId(user.id), job_id)
+async def get_job(job_id: RecordId, user: JobUser) -> JobStatus:
+    row = await owned(RecordId(user.id), job_id)
     if not row:
         raise HTTPException(404, "Job not found")
     return status(row)
@@ -104,7 +107,7 @@ async def get_job(job_id: PydanticObjectId, user: JobUser) -> JobStatus:
     responses={200: {"content": {"text/event-stream": {}}}},
 )
 async def stream_job(
-    job_id: PydanticObjectId,
+    job_id: RecordId,
     user: JobUser,
     last_event_id: Annotated[int, Header(ge=0)] = 0,
 ) -> StreamingResponse:
@@ -113,7 +116,7 @@ async def stream_job(
         raise HTTPException(400, "Unknown event sequence")
 
     async def events():
-        async for event in history(PydanticObjectId(user.id), job_id, last_event_id):
+        async for event in history(RecordId(user.id), job_id, last_event_id):
             if event is None:
                 yield ": keepalive\n\n"
             else:
@@ -127,20 +130,20 @@ async def stream_job(
 
 
 async def change_job(
-    job_id: PydanticObjectId, user: AuthenticatedUser, *, retry: bool
+    job_id: RecordId, user: AuthenticatedUser, *, retry: bool
 ) -> JobStatus:
     await get_job(job_id, user)
-    result = await control(PydanticObjectId(user.id), job_id, retry=retry)
+    result = await control(RecordId(user.id), job_id, retry=retry)
     if not result:
         raise HTTPException(409, "Job cannot be changed in its current state")
     return result
 
 
 @router.post("/{job_id}/cancel")
-async def cancel_job(job_id: PydanticObjectId, user: JobUser) -> JobStatus:
+async def cancel_job(job_id: RecordId, user: JobUser) -> JobStatus:
     return await change_job(job_id, user, retry=False)
 
 
 @router.post("/{job_id}/retry")
-async def retry_job(job_id: PydanticObjectId, user: JobUser) -> JobStatus:
+async def retry_job(job_id: RecordId, user: JobUser) -> JobStatus:
     return await change_job(job_id, user, retry=True)

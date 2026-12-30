@@ -3,11 +3,11 @@
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from beanie import Document, PydanticObjectId
 from pydantic import EmailStr, Field, HttpUrl
-from pymongo import IndexModel
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, DOCUMENT_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
 class AbuseReportCategory(StrEnum):
@@ -35,15 +35,15 @@ class AbuseReportStatus(StrEnum):
     CLOSED = "closed"
 
 
-class AbuseReport(Document):
+class AbuseReport(Record):
     """A public abuse, NCII, or copyright report."""
 
     category: AbuseReportCategory
     status: AbuseReportStatus = AbuseReportStatus.OPEN
     reported_url: HttpUrl | None = None
     subdomain: str | None = None
-    portfolio_website_id: PydanticObjectId | None = None
-    reported_user_id: PydanticObjectId | None = None
+    portfolio_website_id: RecordId | None = None
+    reported_user_id: RecordId | None = None
     reporter_email: EmailStr | None = None
     description: str = Field(min_length=20, max_length=10_000)
     source_ip_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -55,7 +55,7 @@ class AbuseReport(Document):
     ncii_subject_is_reporter: bool | None = None
     ncii_consent_absent: bool | None = None
     due_at: datetime | None = None
-    assigned_to: PydanticObjectId | None = None
+    assigned_to: RecordId | None = None
     resolution_notes: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -64,28 +64,17 @@ class AbuseReport(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "abuse_reports"
-        use_state_management = True
-        indexes = [
-            "status",
-            "category",
-            "portfolio_website_id",
-            "reported_user_id",
-            "due_at",
-            IndexModel([("retention_expires_at", 1)], expireAfterSeconds=0),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.abuse_reports
 
 
-class ModerationAuditEvent(Document):
+class ModerationAuditEvent(Record):
     """Append-only record of an operator moderation decision."""
 
-    actor_user_id: PydanticObjectId
+    actor_user_id: RecordId
     action: str
     target_type: str
     target_id: str
-    report_id: PydanticObjectId | None = None
+    report_id: RecordId | None = None
     reason: str
     metadata: dict[str, str] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -95,14 +84,4 @@ class ModerationAuditEvent(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "moderation_audit_events"
-        use_state_management = True
-        indexes = [
-            "actor_user_id",
-            "target_id",
-            "report_id",
-            "created_at",
-            IndexModel([("retention_expires_at", 1)], expireAfterSeconds=0),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.moderation_audit_events

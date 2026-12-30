@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -28,6 +27,7 @@ from api.deps import (
 from api.schemas.portfolio_quality import UpsertPortfolioEntryRequest
 from api.schemas.resume import ResumeCreate, ResumeFilter
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.exceptions.base import AppException
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
@@ -88,7 +88,7 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
         name="get_portfolio",
         description=(
             "Fetch the authenticated user's profile (personal_information, life_story) "
-            "and enabled dynamic portfolio sections."
+            "and enabled sections with stable entry_id and bullet_ids aligned with bullets."
         ),
         required_scopes=("profiles:read",),
         input_schema={
@@ -221,6 +221,10 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
                                                 "delete",
                                             ],
                                         },
+                                        "entry_id": {
+                                            "type": "string",
+                                            "description": "Stable ID from get_portfolio. Use in place of index when editing or deleting.",
+                                        },
                                         "index": {"type": "integer", "minimum": 0},
                                         "title": {"type": "string"},
                                         "subtitle": {"type": "string"},
@@ -250,6 +254,10 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
                                                             "replace",
                                                             "delete",
                                                         ],
+                                                    },
+                                                    "bullet_id": {
+                                                        "type": "string",
+                                                        "description": "Stable ID from get_portfolio. Use in place of index when editing or deleting.",
                                                     },
                                                     "index": {
                                                         "type": "integer",
@@ -740,7 +748,7 @@ async def mcp_endpoint(
             f"Unknown tool: {tool_name}",
         )
 
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     auth_type = getattr(request.state, "auth_token_type", "jwt")
 
     if not _has_scopes(granted_scopes, spec.required_scopes):
@@ -859,7 +867,7 @@ async def mcp_endpoint(
 async def _resume_job_rpc(
     request: Request,
     rpc_id: Any,
-    owner: PydanticObjectId,
+    owner: RecordId,
     name: str,
     args: dict[str, Any],
     meta: Any,
@@ -896,9 +904,7 @@ async def _resume_job_rpc(
     async def result(item: JobStatus) -> dict[str, Any]:
         body = item.model_dump()
         if item.state == "completed" and item.resume_id:
-            resume = await resumes.get_resume_by_id(
-                PydanticObjectId(item.resume_id), owner
-            )
+            resume = await resumes.get_resume_by_id(RecordId(item.resume_id), owner)
             body["resume"] = _serialize_resume_summary(resume)
             body["filename"] = build_resume_pdf_filename(
                 resume.company_name, resume.job_title
@@ -919,7 +925,7 @@ async def _resume_job_rpc(
     async def messages():
         try:
             async for update in history(
-                owner, PydanticObjectId(event.job_id), event.sequence - 1
+                owner, RecordId(event.job_id), event.sequence - 1
             ):
                 if update is None:
                     yield ": keepalive\n\n"
@@ -953,7 +959,7 @@ async def _dispatch_tool(
     *,
     tool_name: str,
     arguments: dict[str, Any],
-    user_id: PydanticObjectId,
+    user_id: RecordId,
     profile_service: ProfileService,
     portfolio_service: PortfolioService,
     resume_service: ResumeService,

@@ -2,18 +2,18 @@
 
 from datetime import UTC, datetime
 
-from beanie import Document, PydanticObjectId
 from pydantic import Field
-from pymongo import ASCENDING, IndexModel
 
 from core.auth.types import IdentityProvider
-from core.models.document_config import BSON_DATETIME_ENCODERS, DOCUMENT_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
-class AuthIdentity(Document):
-    """Provider-owned subject associated with an existing MongoDB user."""
+class AuthIdentity(Record):
+    """Provider-owned subject associated with an existing PostgreSQL user."""
 
-    user_id: PydanticObjectId = Field(description="Linked Yarba user ID")
+    user_id: RecordId = Field(description="Linked Yarba user ID")
     provider: IdentityProvider
     provider_subject: str = Field(
         min_length=1,
@@ -29,15 +29,4 @@ class AuthIdentity(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "auth_identities"
-        indexes = [
-            IndexModel(
-                [("provider", ASCENDING), ("provider_subject", ASCENDING)],
-                unique=True,
-            ),
-            IndexModel([("user_id", ASCENDING)]),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.auth_identities

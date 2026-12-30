@@ -1,16 +1,15 @@
-"""Portfolio website model for MongoDB using Beanie ODM."""
+"""Portfolio website model."""
 
 import os
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Literal
 
-from beanie import Document, Indexed, Link, PydanticObjectId
 from pydantic import BaseModel, Field, HttpUrl
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, NESTED_MODEL_CONFIG
-from core.models.portfolio import Portfolio
-from core.models.user import User
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import NESTED_MODEL_CONFIG
 
 
 class ModerationStatus(StrEnum):
@@ -179,22 +178,20 @@ class WebsiteAnalytics(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
 
-class PortfolioWebsite(Document):
+class PortfolioWebsite(Record):
     """Portfolio website model for storing website information and deployment status."""
 
-    user_id: PydanticObjectId = Field(
+    user_id: RecordId = Field(
         description="ID of the user who owns this portfolio website."
     )
-    portfolio_id: PydanticObjectId = Field(
+    portfolio_id: RecordId = Field(
         description="ID of the portfolio associated with this website."
     )
 
     # Relationships
-    user: Link[User] | None = None
-    portfolio: Link[Portfolio] | None = None
 
     # Website identification
-    subdomain: Annotated[str, Indexed(unique=True)] = Field(
+    subdomain: str = Field(
         description="Subdomain for the portfolio website (e.g., 'johnsmith')",
     )
 
@@ -248,19 +245,7 @@ class PortfolioWebsite(Document):
         default=None, description="When the website was last successfully deployed."
     )
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "portfolio_websites"
-        use_state_management = True
-        indexes = [
-            "user_id",
-            "portfolio_id",
-            "subdomain",
-            "is_published",
-            ("user_id", "subdomain"),  # Compound index for efficient queries
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.portfolio_websites
 
     def get_website_url(self) -> str:
         """Get the full website URL."""

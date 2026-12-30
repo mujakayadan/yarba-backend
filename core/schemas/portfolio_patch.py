@@ -61,24 +61,30 @@ class BulletPatch(BaseModel):
 
     op: Literal["append", "insert", "replace", "delete"]
     index: int | None = Field(default=None, ge=0)
+    bullet_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
     text: str | None = None
 
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
     def validate_operation(self) -> BulletPatch:
+        if self.bullet_id:
+            if self.op not in ("replace", "delete") or self.index is not None:
+                raise ValueError(
+                    "Use a bullet ID instead of an index for replace or delete"
+                )
         if self.op == "append":
             if self.index is not None:
                 raise ValueError("bullet_patches append must not specify index")
             if not isinstance(self.text, str) or not self.text.strip():
                 raise ValueError("bullet_patches append requires non-empty text")
         elif self.op in ("insert", "replace"):
-            if self.index is None:
+            if self.index is None and not self.bullet_id:
                 raise ValueError(f"bullet_patches {self.op} requires index")
             if not isinstance(self.text, str) or not self.text.strip():
                 raise ValueError(f"bullet_patches {self.op} requires non-empty text")
         elif self.op == "delete":
-            if self.index is None:
+            if self.index is None and not self.bullet_id:
                 raise ValueError("bullet_patches delete requires index")
             if self.text is not None:
                 raise ValueError("bullet_patches delete must not specify text")
@@ -90,6 +96,7 @@ class EntryPatch(BaseModel):
 
     op: Literal["patch", "replace", "append", "insert", "delete"] | None = None
     index: int | None = Field(default=None, ge=0)
+    entry_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
     title: str | None = None
     subtitle: str | None = None
     location: str | None = None
@@ -109,16 +116,22 @@ class EntryPatch(BaseModel):
     def effective_op(self) -> Literal["patch", "replace", "append", "insert", "delete"]:
         if self.op is not None:
             return self.op
-        return "patch" if self.index is not None else "append"
+        return "patch" if self.index is not None or self.entry_id else "append"
 
     @model_validator(mode="after")
     def validate_operation(self) -> EntryPatch:
         op = self.effective_op
-        content_fields = self.model_fields_set - {"op", "index"}
+        content_fields = self.model_fields_set - {"op", "index", "entry_id"}
 
+        if self.entry_id and (self.index is not None or op in ("insert", "append")):
+            raise ValueError("Target an existing entry by ID or index")
         if op == "append" and self.index is not None:
             raise ValueError("entry_patches append must not specify index")
-        if op in ("patch", "replace", "insert", "delete") and self.index is None:
+        if (
+            op in ("patch", "replace", "insert", "delete")
+            and self.index is None
+            and not self.entry_id
+        ):
             raise ValueError(f"entry_patches {op} requires index")
         if op == "delete" and content_fields:
             raise ValueError("entry_patches delete must not specify entry fields")
@@ -356,7 +369,7 @@ def _apply_bullet_patches(bullets: list[str], patches: list[BulletPatch]) -> lis
 
 
 def _entry_data_from_patch(patch: EntryPatch) -> dict[str, object]:
-    ignored = {"op", "index", "bullet_patches"}
+    ignored = {"op", "index", "bullet_patches", "entry_id"}
     data: dict[str, object] = {}
     for field_name in patch.model_fields_set - ignored:
         value = getattr(patch, field_name)
@@ -371,6 +384,13 @@ def _apply_entry_patches(
 ) -> list[SectionEntry]:
     result = [entry.model_copy(deep=True) for entry in entries]
     for ep in patches:
+        if ep.entry_id:
+            index = next(
+                (i for i, e in enumerate(result) if e.entry_id == ep.entry_id), None
+            )
+            if index is None:
+                raise ValueError("Unknown portfolio entry ID")
+            ep = ep.model_copy(update={"index": index})
         op = ep.effective_op
         if op == "append":
             data = _entry_data_from_patch(ep)
@@ -394,6 +414,7 @@ def _apply_entry_patches(
             data = _entry_data_from_patch(ep)
             if ep.bullet_patches:
                 data["bullets"] = _apply_bullet_patches([], ep.bullet_patches)
+            data["entry_id"] = result[ep.index].entry_id
             result[ep.index] = SectionEntry.model_validate(data)
         elif op == "patch":
             if ep.index is None or ep.index >= len(result):
@@ -414,9 +435,25 @@ def _apply_entry_patches(
             ):
                 merged["period"] = ""
             if ep.bullet_patches:
-                merged["bullets"] = _apply_bullet_patches(
-                    existing.bullets, ep.bullet_patches
-                )
+                from uuid import uuid4
+
+                ids = list(existing.bullet_ids)
+                texts = list(existing.bullets)
+                for change in ep.bullet_patches:
+                    if change.bullet_id:
+                        if change.bullet_id not in ids:
+                            raise ValueError("Unknown bullet ID")
+                        change = change.model_copy(
+                            update={"index": ids.index(change.bullet_id)}
+                        )
+                    texts = _apply_bullet_patches(texts, [change])
+                    if change.op == "append":
+                        ids.append(uuid4().hex)
+                    elif change.op == "insert" and change.index is not None:
+                        ids.insert(change.index, uuid4().hex)
+                    elif change.op == "delete" and change.index is not None:
+                        ids.pop(change.index)
+                merged.update(bullet_ids=ids, bullets=texts)
             result[ep.index] = SectionEntry.model_validate(merged)
         elif op == "delete":
             if ep.index is None or ep.index >= len(result):

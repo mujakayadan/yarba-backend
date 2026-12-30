@@ -3,7 +3,6 @@
 from datetime import datetime
 
 import pytest
-from beanie import PydanticObjectId
 from pydantic import ValidationError
 
 from api.schemas import (
@@ -17,6 +16,7 @@ from api.schemas import (
     ResumeUpdate,
     TokenResponse,
 )
+from core.database.record import RecordId
 
 LEGAL_ACCEPTANCE = {
     "terms_version": "2026-08-19",
@@ -126,10 +126,10 @@ def test_resume_filter_valid():
 
 
 def test_resume_response_valid():
-    resume_id = PydanticObjectId()
-    user_id = PydanticObjectId()
-    profile_id = PydanticObjectId()
-    portfolio_id = PydanticObjectId()
+    resume_id = RecordId()
+    user_id = RecordId()
+    profile_id = RecordId()
+    portfolio_id = RecordId()
 
     response = ResumeResponse(
         id=resume_id,
@@ -152,7 +152,7 @@ def test_resume_response_valid():
 
 
 def test_cover_letter_create_valid():
-    resume_id = PydanticObjectId()
+    resume_id = RecordId()
     request = CoverLetterCreate(resume_id=resume_id, generate_pdf=False)
 
     assert request.resume_id == resume_id
@@ -160,9 +160,9 @@ def test_cover_letter_create_valid():
 
 
 def test_cover_letter_response_valid():
-    cover_letter_id = PydanticObjectId()
-    user_id = PydanticObjectId()
-    resume_id = PydanticObjectId()
+    cover_letter_id = RecordId()
+    user_id = RecordId()
+    resume_id = RecordId()
 
     response = CoverLetterResponse(
         id=cover_letter_id,

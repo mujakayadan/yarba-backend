@@ -14,7 +14,7 @@ TOKEN_HEADER = "X-Portfolio-Site-Token"
 
 
 @pytest.fixture
-async def portfolio_site_token(test_user, test_portfolio, beanie_db):
+async def portfolio_site_token(test_user, test_portfolio, postgres_db):
     raw_token = generate_token(PORTFOLIO_SITE_TOKEN_PREFIX)
     now = datetime.now(UTC)
     record = PortfolioSiteToken(
@@ -220,7 +220,7 @@ async def test_public_portfolio_content_revoked_token(
     async_client: AsyncClient,
     portfolio_site_token: str,
     test_user,
-    beanie_db,
+    postgres_db,
 ):
     record = await PortfolioSiteToken.find_one(
         {"token_hash": hash_token(portfolio_site_token)}
@@ -240,7 +240,7 @@ async def test_public_portfolio_content_revoked_token(
 async def test_public_portfolio_content_no_portfolio(
     async_client: AsyncClient,
     test_user,
-    beanie_db,
+    postgres_db,
 ):
     raw_token = generate_token(PORTFOLIO_SITE_TOKEN_PREFIX)
     now = datetime.now(UTC)
@@ -256,7 +256,7 @@ async def test_public_portfolio_content_no_portfolio(
     )
     await record.insert()
 
-    await Portfolio.find(Portfolio.user_id == test_user.id).delete()
+    await Portfolio.find(Portfolio.table.c.user_id == test_user.id).delete()
 
     response = await async_client.get(
         CONTENT_URL,

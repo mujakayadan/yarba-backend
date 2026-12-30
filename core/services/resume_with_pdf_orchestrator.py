@@ -2,8 +2,7 @@
 
 import asyncio
 
-from beanie import PydanticObjectId
-
+from core.database.record import RecordId
 from core.exceptions.base import InternalServerException
 from core.models.resume import Resume
 from core.services.resume_generation_service import ClearanceRequiredException
@@ -12,7 +11,7 @@ from core.services.resume_jobs import history, submit
 
 async def create_resume_with_pdf(
     *,
-    user_id: PydanticObjectId,
+    user_id: RecordId,
     job_description: str,
     job_description_url: str | None,
     compile_pdf: bool = True,
@@ -25,7 +24,7 @@ async def create_resume_with_pdf(
             "compile_pdf": compile_pdf,
         },
     )
-    job_id = PydanticObjectId(job.job_id)
+    job_id = RecordId(job.job_id)
     async with asyncio.timeout(900):
         async for event in history(user_id, job_id):
             if event is None:

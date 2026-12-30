@@ -3,10 +3,10 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from beanie import PydanticObjectId
 from fastapi import status
 from httpx import AsyncClient
 
+from core.database.record import RecordId
 from core.models.resume import Resume
 
 
@@ -63,7 +63,7 @@ async def test_get_resume(
 @pytest.mark.asyncio
 async def test_get_resume_not_found(async_client: AsyncClient, auth_headers: dict):
     """Test getting a non-existent resume."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.get(
         f"/api/v1/resumes/{missing_id}",
         headers=auth_headers,
@@ -116,7 +116,7 @@ async def test_update_resume_title_only(
 @pytest.mark.asyncio
 async def test_update_resume_not_found(async_client: AsyncClient, auth_headers: dict):
     """Test updating a non-existent resume."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.put(
         f"/api/v1/resumes/{missing_id}",
         json={"job_title": "Updated"},
@@ -148,7 +148,7 @@ async def test_delete_resume(
 @pytest.mark.asyncio
 async def test_delete_resume_not_found(async_client: AsyncClient, auth_headers: dict):
     """Test deleting a non-existent resume."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.delete(
         f"/api/v1/resumes/{missing_id}",
         headers=auth_headers,
@@ -251,7 +251,7 @@ async def test_duplicate_resume_success(
     assert body["match_analysis"]["score"] == 91
     assert body["has_pdf"] is False
 
-    copied = await Resume.get(PydanticObjectId(body["id"]))
+    copied = await Resume.get(RecordId(body["id"]))
     assert copied is not None
     assert copied.resume_pdf_key is None
 
@@ -266,10 +266,14 @@ async def test_duplicate_resume_enforces_ownership(
     auth_headers: dict,
 ):
     """Duplicating a resume owned by another user returns 404."""
+    from tests.factories import make_user
+
+    other = make_user(username="other", email="other@example.com")
+    await other.insert()
     other_resume = Resume(
-        user_id=PydanticObjectId(),
-        profile_id=PydanticObjectId(),
-        portfolio_id=PydanticObjectId(),
+        user_id=other.id,
+        profile_id=RecordId(),
+        portfolio_id=RecordId(),
         title="Secret Resume",
     )
     await other_resume.insert()

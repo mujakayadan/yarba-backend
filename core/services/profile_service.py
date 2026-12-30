@@ -3,11 +3,11 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId
 from pydantic import EmailStr
 
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 
 from ..exceptions.base import NotFoundException
 from ..models.profile import (
@@ -32,7 +32,7 @@ class ProfileService:
     async def get_profile_by_user_id(self, user_id: ObjectIdLike) -> Profile:
         """Get a user's profile by user ID."""
         uid = coerce_object_id(user_id)
-        profile = await Profile.find_one(Profile.user_id == uid)
+        profile = await Profile.find_one(Profile.table.c.user_id == uid)
         if profile:
             return profile
         user = await User.get(uid)
@@ -54,14 +54,14 @@ class ProfileService:
         if not user:
             raise NotFoundException(f"User not found: {user_id}")
 
-        existing = await Profile.find_one(Profile.user_id == user_id)
+        existing = await Profile.find_one(Profile.table.c.user_id == user_id)
         if existing:
             return existing
 
         if not profile.personal_information:
             raise ValueError("Profile must have personal_information")
 
-        await profile.create()
+        await profile.insert()
         self.logger.info("Created new profile for user: %s", user_id)
         return profile
 
@@ -70,7 +70,7 @@ class ProfileService:
     ) -> Profile:
         """Create a profile with default preferences for a user."""
         user_id = require_object_id(user.id)
-        existing = await Profile.find_one(Profile.user_id == user_id)
+        existing = await Profile.find_one(Profile.table.c.user_id == user_id)
         if existing:
             return existing
 
@@ -116,7 +116,7 @@ class ProfileService:
             created_at=now,
             updated_at=now,
         )
-        await profile.create()
+        await profile.insert()
         return profile
 
     async def update_profile(self, profile: Profile) -> Profile:
@@ -130,7 +130,7 @@ class ProfileService:
         return profile
 
     async def update_personal_information(
-        self, profile_id: PydanticObjectId, personal_information: dict[str, Any]
+        self, profile_id: RecordId, personal_information: dict[str, Any]
     ) -> dict[str, Any]:
         """Update personal information fields for a profile."""
         profile = await Profile.get(profile_id)
@@ -148,26 +148,24 @@ class ProfileService:
         await profile.save()
         return profile.personal_information.model_dump()
 
-    async def get_personal_information(
-        self, user_id: PydanticObjectId
-    ) -> dict[str, Any]:
+    async def get_personal_information(self, user_id: RecordId) -> dict[str, Any]:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.personal_information.model_dump()
 
     async def get_prompt_preferences(
-        self, user_id: PydanticObjectId
+        self, user_id: RecordId
     ) -> PromptPreferences | None:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.prompt_preferences
 
     async def get_system_preferences(
-        self, user_id: PydanticObjectId
+        self, user_id: RecordId
     ) -> SystemPreferences | None:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.system_preferences
 
     async def update_prompt_preferences(
-        self, user_id: PydanticObjectId, update_data: dict[str, Any]
+        self, user_id: RecordId, update_data: dict[str, Any]
     ) -> PromptPreferences | None:
         profile = await self.get_profile_by_user_id(user_id)
         for section_name, section_prefs in update_data.items():
@@ -183,7 +181,7 @@ class ProfileService:
         return profile.prompt_preferences
 
     async def update_system_preferences(
-        self, user_id: PydanticObjectId, update_data: dict[str, Any]
+        self, user_id: RecordId, update_data: dict[str, Any]
     ) -> SystemPreferences | None:
         profile = await self.get_profile_by_user_id(user_id)
         for section_name, section_prefs in update_data.items():
@@ -207,21 +205,21 @@ class ProfileService:
         await profile.save()
         return profile.system_preferences
 
-    async def get_api_keys(self, user_id: PydanticObjectId) -> dict[str, str]:
+    async def get_api_keys(self, user_id: RecordId) -> dict[str, str]:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.api_keys if hasattr(profile, "api_keys") else {}
 
-    async def get_signature_key(self, user_id: PydanticObjectId) -> str | None:
+    async def get_signature_key(self, user_id: RecordId) -> str | None:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.signature_key
 
-    async def get_signature_url(self, user_id: PydanticObjectId) -> str | None:
+    async def get_signature_url(self, user_id: RecordId) -> str | None:
         profile = await self.get_profile_by_user_id(user_id)
         if not profile.signature_key:
             return None
         return get_storage_provider().get_url(profile.signature_key)
 
-    async def get_profile_picture_url(self, user_id: PydanticObjectId) -> str | None:
+    async def get_profile_picture_url(self, user_id: RecordId) -> str | None:
         profile = await self.get_profile_by_user_id(user_id)
         if not profile.profile_picture_key:
             return None

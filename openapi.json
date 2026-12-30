@@ -940,16 +940,6 @@
         "title": "ApplyCredentialsUpdate",
         "type": "object"
       },
-      "AuthMigrationState": {
-        "description": "Stored account authentication mode.\n\nNew accounts are written as NATIVE. FIREBASE_ONLY and DUAL remain valid\nvalues on existing documents.",
-        "enum": [
-          "firebase_only",
-          "dual",
-          "native"
-        ],
-        "title": "AuthMigrationState",
-        "type": "string"
-      },
       "Body_parse_portfolio_document_api_v1_portfolios_parse_document_post": {
         "properties": {
           "file": {
@@ -1201,8 +1191,10 @@
             "type": "boolean"
           },
           "resume_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Resume ID that this cover letter is based on"
+            "description": "Resume ID that this cover letter is based on",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Resume Id",
+            "type": "string"
           }
         },
         "required": [
@@ -1256,38 +1248,46 @@
             "type": "boolean"
           },
           "id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Cover letter ID"
+            "description": "Cover letter ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Id",
+            "type": "string"
           },
           "portfolio_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PydanticObjectId"
+                "pattern": "^[a-fA-F0-9]{24}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Portfolio Id"
           },
           "profile_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PydanticObjectId"
+                "pattern": "^[a-fA-F0-9]{24}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Profile Id"
           },
           "resume_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PydanticObjectId"
+                "pattern": "^[a-fA-F0-9]{24}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Resume Id"
           },
           "template_id": {
             "anyOf": [
@@ -1319,8 +1319,10 @@
             "type": "string"
           },
           "user_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "User ID"
+            "description": "User ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "User Id",
+            "type": "string"
           }
         },
         "required": [
@@ -2489,119 +2491,6 @@
         "title": "JobStatus",
         "type": "object"
       },
-      "LLMUsage": {
-        "description": "LLM usage and cost tracking for users.",
-        "properties": {
-          "current_month_cost": {
-            "default": 0.0,
-            "description": "Cost accumulated in current month",
-            "title": "Current Month Cost",
-            "type": "number"
-          },
-          "current_month_tokens": {
-            "default": 0,
-            "description": "Tokens used in current month",
-            "title": "Current Month Tokens",
-            "type": "integer"
-          },
-          "last_used": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Last time LLM was used",
-            "title": "Last Used"
-          },
-          "monthly_cost_limit": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Monthly cost limit in USD (None means unlimited)",
-            "title": "Monthly Cost Limit"
-          },
-          "monthly_history": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "description": "Historical usage by month: {'YYYY-MM': {'tokens': count, 'cost': amount}}",
-            "title": "Monthly History",
-            "type": "object"
-          },
-          "monthly_quota": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Monthly token quota (None means unlimited)",
-            "title": "Monthly Quota"
-          },
-          "total_cost": {
-            "default": 0.0,
-            "description": "Total cost in USD",
-            "title": "Total Cost",
-            "type": "number"
-          },
-          "total_input_tokens": {
-            "default": 0,
-            "description": "Total number of input tokens",
-            "title": "Total Input Tokens",
-            "type": "integer"
-          },
-          "total_output_tokens": {
-            "default": 0,
-            "description": "Total number of output tokens",
-            "title": "Total Output Tokens",
-            "type": "integer"
-          },
-          "total_tokens": {
-            "default": 0,
-            "description": "Total number of tokens used",
-            "title": "Total Tokens",
-            "type": "integer"
-          },
-          "usage_by_model": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "description": "Usage breakdown by model: {model_name: {tokens: count, cost: amount}}",
-            "title": "Usage By Model",
-            "type": "object"
-          },
-          "usage_by_operation": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            "description": "Usage breakdown by operation type: {operation: {tokens: count, cost: amount}}",
-            "title": "Usage By Operation",
-            "type": "object"
-          }
-        },
-        "title": "LLMUsage",
-        "type": "object"
-      },
       "LLMUsageResponse": {
         "description": "Response model for LLM usage.",
         "properties": {
@@ -3648,15 +3537,9 @@
         "description": "Portfolio document holding ordered, domain-agnostic sections.",
         "properties": {
           "_id": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PydanticObjectId"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "MongoDB document ObjectID"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Id",
+            "type": "string"
           },
           "created_at": {
             "description": "When the portfolio was created.",
@@ -3664,45 +3547,18 @@
             "title": "Created At",
             "type": "string"
           },
-          "profile": {
-            "anyOf": [
-              {
-                "properties": {
-                  "collection": {
-                    "title": "Collection",
-                    "type": "string"
-                  },
-                  "id": {
-                    "title": "Id",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "collection"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Profile"
-          },
           "profile_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PydanticObjectId"
+                "pattern": "^[a-fA-F0-9]{24}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "ID of the profile associated with this portfolio."
+            "description": "ID of the profile associated with this portfolio.",
+            "title": "Profile Id"
           },
           "sections": {
             "description": "Ordered dynamic sections comprising the user's portfolio.",
@@ -3718,38 +3574,11 @@
             "title": "Updated At",
             "type": "string"
           },
-          "user": {
-            "anyOf": [
-              {
-                "properties": {
-                  "collection": {
-                    "title": "Collection",
-                    "type": "string"
-                  },
-                  "id": {
-                    "title": "Id",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "collection"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User"
-          },
           "user_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "ID of the user who owns this portfolio."
+            "description": "ID of the user who owns this portfolio.",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "User Id",
+            "type": "string"
           }
         },
         "required": [
@@ -4665,155 +4494,6 @@
         "title": "PortfolioWebsiteResponse",
         "type": "object"
       },
-      "Profile": {
-        "description": "Profile model for MongoDB using Beanie ODM.",
-        "properties": {
-          "_id": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PydanticObjectId"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "MongoDB document ObjectID"
-          },
-          "api_keys": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Hashed API keys for various services",
-            "title": "Api Keys",
-            "type": "object"
-          },
-          "application_preferences": {
-            "$ref": "#/components/schemas/ApplicationPreferences",
-            "description": "Job application eligibility, logistics, and consent settings"
-          },
-          "apply_credentials_encrypted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fernet ciphertext of careers-site login password for apply automation",
-            "title": "Apply Credentials Encrypted"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "demographics_encrypted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fernet ciphertext of Demographics JSON; special-category PII",
-            "title": "Demographics Encrypted"
-          },
-          "life_story": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Life Story"
-          },
-          "llm_usage": {
-            "$ref": "#/components/schemas/LLMUsage",
-            "description": "LLM usage and cost tracking"
-          },
-          "personal_information": {
-            "$ref": "#/components/schemas/PersonalInformation"
-          },
-          "profile_picture_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "S3 key for the profile picture",
-            "title": "Profile Picture Key"
-          },
-          "prompt_preferences": {
-            "$ref": "#/components/schemas/PromptPreferences",
-            "description": "Preferences specifically for LLM prompt generation and content control"
-          },
-          "signature_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "S3 key for the user's signature",
-            "title": "Signature Key"
-          },
-          "system_preferences": {
-            "$ref": "#/components/schemas/SystemPreferences"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "user": {
-            "anyOf": [
-              {
-                "properties": {
-                  "collection": {
-                    "title": "Collection",
-                    "type": "string"
-                  },
-                  "id": {
-                    "title": "Id",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "collection"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User"
-          },
-          "user_id": {
-            "$ref": "#/components/schemas/PydanticObjectId"
-          }
-        },
-        "required": [
-          "user_id",
-          "personal_information"
-        ],
-        "title": "Profile",
-        "type": "object"
-      },
       "ProfileCreate": {
         "description": "Schema for creating a profile. Requires only personal info.",
         "properties": {
@@ -4905,7 +4585,9 @@
             "type": "string"
           },
           "id": {
-            "$ref": "#/components/schemas/PydanticObjectId"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Id",
+            "type": "string"
           },
           "life_story": {
             "anyOf": [
@@ -4983,7 +4665,9 @@
             "type": "string"
           },
           "user_id": {
-            "$ref": "#/components/schemas/PydanticObjectId"
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "User Id",
+            "type": "string"
           }
         },
         "required": [
@@ -5011,71 +4695,6 @@
           }
         },
         "title": "ProfileUpdate",
-        "type": "object"
-      },
-      "PromptPreferences": {
-        "description": "Preferences specifically for LLM prompt generation and content control.",
-        "properties": {
-          "awards": {
-            "additionalProperties": true,
-            "description": "Awards section preferences",
-            "title": "Awards",
-            "type": "object"
-          },
-          "career_summary": {
-            "additionalProperties": true,
-            "description": "Career summary section preferences",
-            "title": "Career Summary",
-            "type": "object"
-          },
-          "cover_letter": {
-            "additionalProperties": true,
-            "description": "Cover letter section preferences",
-            "title": "Cover Letter",
-            "type": "object"
-          },
-          "education": {
-            "additionalProperties": true,
-            "description": "Education section preferences",
-            "title": "Education",
-            "type": "object"
-          },
-          "project": {
-            "additionalProperties": true,
-            "description": "Project section preferences",
-            "title": "Project",
-            "type": "object"
-          },
-          "publications": {
-            "additionalProperties": true,
-            "description": "Publications section preferences",
-            "title": "Publications",
-            "type": "object"
-          },
-          "selection_mode": {
-            "default": "dynamic",
-            "description": "Content selection mode: 'dynamic' lets AI choose items/bullets by relevance; 'manual' enforces per-section numeric caps.",
-            "enum": [
-              "dynamic",
-              "manual"
-            ],
-            "title": "Selection Mode",
-            "type": "string"
-          },
-          "skills": {
-            "additionalProperties": true,
-            "description": "Skills section preferences",
-            "title": "Skills",
-            "type": "object"
-          },
-          "work_experience": {
-            "additionalProperties": true,
-            "description": "Work experience section preferences",
-            "title": "Work Experience",
-            "type": "object"
-          }
-        },
-        "title": "PromptPreferences",
         "type": "object"
       },
       "PromptPreferencesUpdate": {
@@ -5615,13 +5234,6 @@
         "title": "PublicWorkExperience",
         "type": "object"
       },
-      "PydanticObjectId": {
-        "example": "5eb7cf5a86d9755df3a6c593",
-        "maxLength": 24,
-        "minLength": 24,
-        "pattern": "^[0-9a-f]{24}$",
-        "type": "string"
-      },
       "RecentActivityItem": {
         "properties": {
           "created_at": {
@@ -5940,8 +5552,10 @@
             "type": "boolean"
           },
           "id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Resume ID"
+            "description": "Resume ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Id",
+            "type": "string"
           },
           "job_description": {
             "anyOf": [
@@ -5997,12 +5611,16 @@
             "description": "ATS match score and missing-skills analysis"
           },
           "portfolio_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Portfolio ID"
+            "description": "Portfolio ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Portfolio Id",
+            "type": "string"
           },
           "profile_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Profile ID"
+            "description": "Profile ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Profile Id",
+            "type": "string"
           },
           "target_pages": {
             "anyOf": [
@@ -6040,8 +5658,10 @@
             "type": "string"
           },
           "user_id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "User ID"
+            "description": "User ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "User Id",
+            "type": "string"
           }
         },
         "required": [
@@ -6060,8 +5680,10 @@
         "description": "Compact resume item for dropdown selection.",
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/PydanticObjectId",
-            "description": "Resume ID"
+            "description": "Resume ID",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "title": "Id",
+            "type": "string"
           },
           "resume_name": {
             "description": "Formatted resume name for display",
@@ -6272,6 +5894,13 @@
       "SectionEntry": {
         "description": "Unified item for timeline and bullet-list sections.",
         "properties": {
+          "bullet_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bullet Ids",
+            "type": "array"
+          },
           "bullets": {
             "items": {
               "type": "string"
@@ -6300,6 +5929,11 @@
             ],
             "description": "Optional end month in YYYY-MM format.",
             "title": "End Date"
+          },
+          "entry_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Entry Id",
+            "type": "string"
           },
           "location": {
             "default": "",
@@ -6344,6 +5978,18 @@
             "default": "",
             "title": "Subtitle",
             "type": "string"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
           },
           "title": {
             "default": "",
@@ -6419,45 +6065,6 @@
           "available"
         ],
         "title": "SubdomainAvailabilityResponse",
-        "type": "object"
-      },
-      "SystemPreferences": {
-        "description": "System-related preferences for UI, features, etc.",
-        "properties": {
-          "features": {
-            "additionalProperties": true,
-            "description": "Feature toggle and appearance preferences",
-            "title": "Features",
-            "type": "object"
-          },
-          "llm": {
-            "additionalProperties": true,
-            "description": "LLM configuration preferences",
-            "title": "Llm",
-            "type": "object"
-          },
-          "notifications": {
-            "additionalProperties": true,
-            "description": "Notification preferences",
-            "title": "Notifications",
-            "type": "object"
-          },
-          "privacy": {
-            "additionalProperties": true,
-            "description": "Privacy preferences",
-            "title": "Privacy",
-            "type": "object"
-          },
-          "templates": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Typst template IDs for resume and cover letter generation",
-            "title": "Templates",
-            "type": "object"
-          }
-        },
-        "title": "SystemPreferences",
         "type": "object"
       },
       "SystemPreferencesUpdate": {
@@ -6804,201 +6411,6 @@
           "bullet_audit"
         ],
         "title": "UpsertPortfolioEntryResponse",
-        "type": "object"
-      },
-      "User": {
-        "description": "User model for MongoDB using Beanie ODM.",
-        "properties": {
-          "_id": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PydanticObjectId"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "MongoDB document ObjectID"
-          },
-          "auth_migration_state": {
-            "$ref": "#/components/schemas/AuthMigrationState",
-            "default": "firebase_only"
-          },
-          "auth_provider": {
-            "default": "password",
-            "description": "Sign-in provider for the account, such as password, google, or apple.",
-            "title": "Auth Provider",
-            "type": "string"
-          },
-          "copyright_strike_count": {
-            "default": 0,
-            "title": "Copyright Strike Count",
-            "type": "integer"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "current_setup_step": {
-            "default": 1,
-            "description": "Tracks the current setup step (1-indexed); 0 means setup is complete.",
-            "title": "Current Setup Step",
-            "type": "integer"
-          },
-          "email": {
-            "format": "email",
-            "title": "Email",
-            "type": "string"
-          },
-          "email_verified": {
-            "default": false,
-            "title": "Email Verified",
-            "type": "boolean"
-          },
-          "firebase_uid": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Firebase Uid"
-          },
-          "is_active": {
-            "default": true,
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "is_new_user": {
-            "default": true,
-            "description": "Flag to indicate if the user is new and needs to complete the setup flow.",
-            "title": "Is New User",
-            "type": "boolean"
-          },
-          "is_superuser": {
-            "default": false,
-            "title": "Is Superuser",
-            "type": "boolean"
-          },
-          "last_active": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Active"
-          },
-          "last_login": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Login"
-          },
-          "linkedin_auth_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linkedin Auth Token"
-          },
-          "linkedin_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linkedin Email"
-          },
-          "linkedin_integration_enabled": {
-            "default": false,
-            "title": "Linkedin Integration Enabled",
-            "type": "boolean"
-          },
-          "linkedin_last_login": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Linkedin Last Login"
-          },
-          "moderation_strike_count": {
-            "default": 0,
-            "title": "Moderation Strike Count",
-            "type": "integer"
-          },
-          "password_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Password Hash"
-          },
-          "repeat_infringer": {
-            "default": false,
-            "title": "Repeat Infringer",
-            "type": "boolean"
-          },
-          "subscription_expires": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subscription Expires"
-          },
-          "subscription_status": {
-            "default": "free",
-            "title": "Subscription Status",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "username": {
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "email"
-        ],
-        "title": "User",
         "type": "object"
       },
       "UserSetupProgressResponse": {
@@ -8823,7 +8235,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/PydanticObjectId"
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -8956,8 +8369,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -8996,8 +8411,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9043,8 +8460,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9103,8 +8522,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9152,8 +8573,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9201,8 +8624,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover Letter ID"
+              "description": "Cover Letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9248,8 +8673,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9298,8 +8725,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           },
           {
@@ -9359,8 +8788,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover letter ID"
+              "description": "Cover letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9406,8 +8837,10 @@
             "name": "cover_letter_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Cover Letter ID"
+              "description": "Cover Letter ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Cover Letter Id",
+              "type": "string"
             }
           }
         ],
@@ -9554,7 +8987,9 @@
             "name": "job_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId"
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Job Id",
+              "type": "string"
             }
           }
         ],
@@ -9604,7 +9039,9 @@
             "name": "job_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId"
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Job Id",
+              "type": "string"
             }
           }
         ],
@@ -9654,7 +9091,9 @@
             "name": "job_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId"
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Job Id",
+              "type": "string"
             }
           },
           {
@@ -9711,7 +9150,9 @@
             "name": "job_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId"
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Job Id",
+              "type": "string"
             }
           }
         ],
@@ -12636,8 +12077,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12676,8 +12119,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12723,8 +12168,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12782,8 +12229,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12831,8 +12280,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12890,8 +12341,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           }
         ],
@@ -12937,8 +12390,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           },
           {
@@ -13010,8 +12465,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           },
           {
@@ -13069,8 +12526,10 @@
             "name": "resume_id",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/PydanticObjectId",
-              "description": "Resume ID"
+              "description": "Resume ID",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Resume Id",
+              "type": "string"
             }
           },
           {
@@ -13230,7 +12689,7 @@
     },
     "/readyz": {
       "get": {
-        "description": "Readiness probe verifying required configuration and MongoDB connectivity.",
+        "description": "Readiness probe verifying required configuration and PostgreSQL connectivity.",
         "operationId": "readiness_check_readyz_get",
         "responses": {
           "200": {

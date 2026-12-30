@@ -2,10 +2,10 @@
 
 from datetime import UTC, datetime
 
-from beanie import Document, PydanticObjectId
 from pydantic import Field
 
-from core.models.document_config import BSON_DATETIME_ENCODERS
+from core.database import tables
+from core.database.record import Record, RecordId
 
 VALID_SCOPES: frozenset[str] = frozenset(
     {
@@ -25,7 +25,7 @@ VALID_SCOPES: frozenset[str] = frozenset(
 )
 
 
-class AgentAccessToken(Document):
+class AgentAccessToken(Record):
     """Long-lived personal access token that authenticates as its owner.
 
     Security: a valid token acts as the owning user within its scopes.
@@ -36,7 +36,7 @@ class AgentAccessToken(Document):
     """
 
     token_hash: str = Field(description="SHA-256 hash of the raw token")
-    user_id: PydanticObjectId = Field(description="Owner user ID")
+    user_id: RecordId = Field(description="Owner user ID")
     label: str = Field(default="", description="Human-readable label")
     scopes: list[str] = Field(default_factory=list, description="Granted scopes")
     is_active: bool = Field(default=True, description="Whether the token is valid")
@@ -47,7 +47,4 @@ class AgentAccessToken(Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
-    class Settings:
-        name = "agent_access_tokens"
-        indexes = ["token_hash", "user_id"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.agent_access_tokens

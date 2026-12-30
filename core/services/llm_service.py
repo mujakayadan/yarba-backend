@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
 import litellm
-from beanie.odm.fields import PydanticObjectId
 from jinja2 import StrictUndefined, Template
 from litellm import (
     acompletion,
@@ -31,6 +30,7 @@ from pydantic import BaseModel
 
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.profile import Profile
 from core.models.resume import Resume
@@ -192,7 +192,7 @@ class LLMService:
 
     async def _resolve_user_runtime_config(
         self,
-        user_id: str | PydanticObjectId | None,
+        user_id: str | RecordId | None,
         *,
         tier: LLMTier = "default",
     ) -> tuple[str, float, dict[str, str | None]]:
@@ -204,7 +204,7 @@ class LLMService:
 
         try:
             lookup_id = coerce_object_id(user_id)
-            profile = await Profile.find_one(Profile.user_id == lookup_id)
+            profile = await Profile.find_one(Profile.table.c.user_id == lookup_id)
         except Exception as e:
             self.logger.error(f"Error resolving LLM config for user {user_id}: {e}")
             return model, temperature, keys
@@ -244,7 +244,7 @@ class LLMService:
 
         return model, temperature, keys
 
-    async def configure_for_user(self, user_id: PydanticObjectId) -> dict[str, Any]:
+    async def configure_for_user(self, user_id: RecordId) -> dict[str, Any]:
         """Resolve per-user LLM configuration without mutating instance state."""
         model, temperature, keys = await self._resolve_user_runtime_config(user_id)
         return {"model": model, "temperature": temperature, "api_keys": keys}
@@ -273,7 +273,7 @@ class LLMService:
 
         try:
             profile = await Profile.find_one(
-                Profile.user_id == coerce_object_id(user_id)
+                Profile.table.c.user_id == coerce_object_id(user_id)
             )
             if not profile:
                 return {"can_use": False, "error": "Profile not found"}
@@ -318,8 +318,8 @@ class LLMService:
         total_tokens: int,
         cost: float,
         operation_type: str | list[str],
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
     ) -> None:
         if not user_id or not settings.llm.enable_cost_tracking:
             return
@@ -339,7 +339,7 @@ class LLMService:
         try:
             now = datetime.now(UTC)
             profile = await Profile.find_one(
-                Profile.user_id == coerce_object_id(user_id)
+                Profile.table.c.user_id == coerce_object_id(user_id)
             )
             if profile:
                 _apply_usage_stats(
@@ -389,8 +389,8 @@ class LLMService:
         user_id: str | None,
         tags: list[str] | None,
         default_operation: str,
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
     ) -> None:
         usage = getattr(response, "usage", None)
         if not usage or not hasattr(usage, "completion_tokens"):
@@ -420,7 +420,7 @@ class LLMService:
             for tag in tags:
                 if isinstance(tag, str) and tag.startswith("resume_id:"):
                     try:
-                        resume_id = PydanticObjectId(tag.split(":", 1)[1])
+                        resume_id = RecordId(tag.split(":", 1)[1])
                         break
                     except Exception:
                         pass
@@ -449,8 +449,8 @@ class LLMService:
         tags: list[str] | None = None,
         response_format: Any = None,
         default_operation: str = "completion",
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
         cache_system_prompt: bool = False,
     ) -> tuple[litellm.ModelResponse, str, dict[str, Any]]:
         """Execute a LiteLLM call with limit checks, retries on transient errors, and usage tracking."""
@@ -550,8 +550,8 @@ class LLMService:
         tags: list[str] | None = None,
         variables: dict[str, Any] | None = None,
         json_response: bool = False,
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
         cache_system_prompt: bool = False,
     ) -> dict[str, str]:
         """Get a text or JSON-mode completion from the LLM."""

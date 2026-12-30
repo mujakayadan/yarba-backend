@@ -3,12 +3,12 @@
 import asyncio
 from dataclasses import asdict
 
-from beanie import PydanticObjectId
-from pymongo.errors import DuplicateKeyError
+from sqlalchemy.exc import IntegrityError
 
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.models.resume import Resume
-from core.models.resume_job import Stage
+from core.models.resume_job import ResumeJob, Stage
 from core.models.user import User
 from core.services.job_service import JobService
 from core.services.llm_service import LLMService
@@ -25,9 +25,9 @@ from core.services.resume_jobs import (
     LeaseLost,
     Row,
     claim,
-    jobs,
     now,
     transition,
+    wake,
 )
 from core.services.resume_page_fit import fit_resume_to_pages
 from core.services.resume_service import ResumeService
@@ -58,22 +58,21 @@ class SourceChanged(Exception):
 class Run:
     def __init__(self, row: Row):
         self.row = row
-        self.match = {"_id": row["_id"], "lease": row["lease"]}
-        self.owner = PydanticObjectId(row["user_id"])
-        self.job_id = PydanticObjectId(row["_id"])
+        self.match = {"id": row["id"], "lease": row["lease"]}
+        self.owner = RecordId(row["user_id"])
+        self.job_id = RecordId(row["id"])
         self.source_id = row["request"].get("resume_id")
 
     async def published(self) -> bool:
         if not self.source_id:
             return await Resume.get(self.job_id) is not None
         return bool(
-            await Resume.get_pymongo_collection().find_one(
+            await Resume.find_one(
                 {
-                    "_id": self.source_id,
+                    "id": self.source_id,
                     "user_id": self.owner,
                     "generation_job_id": self.job_id,
                 },
-                {"_id": 1},
             )
         )
 
@@ -114,7 +113,7 @@ class Run:
             if self.source_id:
                 resume = await Resume.find_one(
                     {
-                        "_id": self.source_id,
+                        "id": self.source_id,
                         "user_id": self.owner,
                         "updated_at": self.row["source_updated"],
                     }
@@ -188,18 +187,17 @@ class Run:
             resume.resume_pdf_key = await get_storage_provider().save_resume_pdf(
                 pdf, str(self.job_id)
             )
-        saved = await jobs().update_one(
-            self.match,
-            {"$set": {"ready": True, "draft": resume.model_dump(mode="json")}},
+        saved = await ResumeJob.find(self.match).update_many(
+            {"ready": True, "draft": resume.model_dump(mode="json")}
         )
-        if not saved.matched_count:
+        if not saved:
             if resume.resume_pdf_key:
                 await get_storage_provider().delete_file(resume.resume_pdf_key)
             raise LeaseLost
         await self.publish(resume, fit)
 
     async def publish(self, resume: Resume, fit: Row | None) -> None:
-        if not await jobs().find_one(self.match, {"_id": 1}):
+        if not await ResumeJob.find_one(self.match):
             raise LeaseLost
         if self.source_id:
             await self.replace_content(resume)
@@ -221,34 +219,36 @@ class Run:
             }
         )
         values.update(updated_at=now(), generation_job_id=self.job_id)
-        original = await Resume.get_pymongo_collection().find_one_and_update(
-            {
-                "_id": self.source_id,
-                "user_id": self.owner,
-                "updated_at": self.row["source_updated"],
-            },
-            {"$set": values},
-            projection={"resume_pdf_key": 1},
-        )
+        from core.database.init import engine
+        from core.database.record import freeze
+
+        table = Resume.table
+        values["version"] = table.c.version + 1
+        async with engine.begin() as conn:
+            result = await conn.execute(
+                table.update()
+                .where(
+                    table.c.id == self.source_id,
+                    table.c.user_id == self.owner,
+                    table.c.updated_at == self.row["source_updated"],
+                )
+                .values(values)
+                .returning(table)
+            )
+            original = result.mappings().one_or_none()
+            if original:
+                await freeze(conn, dict(original))
         if original is None:
             if await self.published():
                 return
             if resume.resume_pdf_key:
                 await get_storage_provider().delete_file(resume.resume_pdf_key)
             raise SourceChanged
-        old_pdf = original.get("resume_pdf_key")
-        if old_pdf and old_pdf != resume.resume_pdf_key:
-            try:
-                await get_storage_provider().delete_file(old_pdf)
-            except Exception as exc:
-                logger.warning(
-                    "Could not remove superseded PDF (%s)", type(exc).__name__
-                )
 
     async def insert(self, resume: Resume) -> None:
         try:
             await resume.insert()
-        except DuplicateKeyError:
+        except IntegrityError:
             existing = await Resume.get(self.job_id)
             if not existing or existing.user_id != self.owner:
                 raise
@@ -270,10 +270,10 @@ async def run_one() -> bool:
             while not task.done():
                 done, _ = await asyncio.wait([task], timeout=10)
                 if not done:
-                    renewed = await jobs().update_one(
-                        run.match, {"$set": {"available": now() + LEASE}}
+                    renewed = await ResumeJob.find(run.match).update_many(
+                        {"available": now() + LEASE}
                     )
-                    if not renewed.matched_count:
+                    if not renewed:
                         raise LeaseLost
             await task
     except SourceChanged:
@@ -312,11 +312,35 @@ async def run_one() -> bool:
     return True
 
 
-async def serve() -> None:
+async def idle_delay() -> float:
+    """Check abandoned leases promptly without holding idle serverless compute open."""
+    from sqlalchemy import func, select
+
+    from core.database.init import engine
+
+    async with engine.connect() as conn:
+        deadline = await conn.scalar(select(func.min(ResumeJob.table.c.available)))
+    return max(0.1, (deadline - now()).total_seconds()) if deadline else 3600
+
+
+async def serve(*, standalone: bool = False) -> None:
+    from core.database.init import expire_records
+
+    loop = asyncio.get_running_loop()
+    cleanup_due = 0
     while True:
         try:
+            if loop.time() >= cleanup_due:
+                cleanup_due = loop.time() + 3600
+                await expire_records()
             if not await run_one():
-                await asyncio.sleep(1)
+                try:
+                    await asyncio.wait_for(
+                        wake.wait(), timeout=1 if standalone else await idle_delay()
+                    )
+                except TimeoutError:
+                    pass
+                wake.clear()
         except Exception as exc:
             logger.error("Job worker unavailable (%s)", type(exc).__name__)
             await asyncio.sleep(5)
@@ -331,9 +355,9 @@ async def main() -> None:
     if client is None:
         raise RuntimeError("Database initialization failed")
     try:
-        await serve()
+        await serve(standalone=True)
     finally:
-        await client.close()
+        await client.dispose()
 
 
 if __name__ == "__main__":

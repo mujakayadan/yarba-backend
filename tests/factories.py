@@ -1,7 +1,6 @@
-"""Test data factories aligned with current Beanie models."""
+"""Test data factories aligned with current SQLAlchemy models."""
 
-from beanie import PydanticObjectId
-
+from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.profile import PersonalInformation, Profile
@@ -30,7 +29,7 @@ def make_user(
 
 def make_profile(
     *,
-    user_id: PydanticObjectId,
+    user_id: RecordId,
     email: str = "test@example.com",
     **kwargs,
 ) -> Profile:
@@ -47,8 +46,8 @@ def make_profile(
 
 def make_portfolio(
     *,
-    user_id: PydanticObjectId,
-    profile_id: PydanticObjectId,
+    user_id: RecordId,
+    profile_id: RecordId,
     **kwargs,
 ) -> Portfolio:
     return Portfolio(
@@ -60,9 +59,9 @@ def make_portfolio(
 
 def make_resume(
     *,
-    user_id: PydanticObjectId,
-    profile_id: PydanticObjectId,
-    portfolio_id: PydanticObjectId,
+    user_id: RecordId,
+    profile_id: RecordId,
+    portfolio_id: RecordId,
     **kwargs,
 ) -> Resume:
     defaults = {
@@ -82,10 +81,10 @@ def make_resume(
 
 def make_cover_letter(
     *,
-    user_id: PydanticObjectId,
-    resume_id: PydanticObjectId,
-    profile_id: PydanticObjectId | None = None,
-    portfolio_id: PydanticObjectId | None = None,
+    user_id: RecordId,
+    resume_id: RecordId,
+    profile_id: RecordId | None = None,
+    portfolio_id: RecordId | None = None,
     **kwargs,
 ) -> CoverLetter:
     defaults = {

@@ -2,9 +2,8 @@
 
 from typing import Any, cast
 
-from beanie import PydanticObjectId
-
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.profile import Profile
 from prompts import (
@@ -25,17 +24,19 @@ _PROMPTS = {
 class PromptService:
     """Format built-in prompt templates with user profile preferences."""
 
-    def __init__(self, user_id: PydanticObjectId | None = None):
+    def __init__(self, user_id: RecordId | None = None):
         self.user_id = user_id
         self._profile: Profile | None = None
 
-    def set_user_id(self, user_id: PydanticObjectId | None) -> None:
+    def set_user_id(self, user_id: RecordId | None) -> None:
         self.user_id = user_id
         self._profile = None
 
     async def _get_prompt_variables(self) -> dict[str, Any]:
         if self._profile is None and self.user_id:
-            self._profile = await Profile.find_one(Profile.user_id == self.user_id)
+            self._profile = await Profile.find_one(
+                Profile.table.c.user_id == self.user_id
+            )
 
         if self._profile and self._profile.prompt_preferences:
             return {

@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import litellm
 import pytest
-from beanie import PydanticObjectId
 from pydantic import BaseModel
 
 from config.settings import LLMSettings, settings
+from core.database.record import RecordId
 from core.schemas.job_schemas import JobInfoSchema
 from core.services import llm_service as llm_service_module
 from core.services.job_service import JobService
@@ -25,7 +25,7 @@ class _DummyOutput(BaseModel):
 
 def _make_profile(model_name: str | None = None, temperature: float | None = None):
     profile = MagicMock()
-    profile.user_id = PydanticObjectId()
+    profile.user_id = RecordId()
     llm_prefs: dict[str, object] = {}
     if model_name is not None:
         llm_prefs["model_name"] = model_name

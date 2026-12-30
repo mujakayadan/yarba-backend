@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Create a read-only portfolio site token for an external portfolio SPA.
 
-The raw token is printed once; only its SHA-256 hash is stored in MongoDB.
+The raw token is printed once; only its SHA-256 hash is stored in PostgreSQL.
 """
 
 from __future__ import annotations
@@ -26,21 +26,21 @@ from core.utils.tokens import PORTFOLIO_SITE_TOKEN_PREFIX, generate_token, hash_
 async def create_token(email: str, label: str, revoke_existing: bool) -> None:
     client = await init_db()
     if not client:
-        print("Failed to connect to MongoDB.", file=sys.stderr)
+        print("Failed to connect to PostgreSQL.", file=sys.stderr)
         sys.exit(1)
 
-    user = await User.find_one(User.email == email)
+    user = await User.find_one(User.table.c.email == email)
     if not user:
         print(f"No user found for email: {email}", file=sys.stderr)
         sys.exit(1)
 
-    portfolio = await Portfolio.find_one(Portfolio.user_id == user.id)
+    portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user.id)
     portfolio_id = portfolio.id if portfolio else None
 
     if revoke_existing:
         existing = await PortfolioSiteToken.find(
-            PortfolioSiteToken.user_id == user.id,
-            PortfolioSiteToken.is_active == True,  # noqa: E712
+            PortfolioSiteToken.table.c.user_id == user.id,
+            PortfolioSiteToken.table.c.is_active == True,  # noqa: E712
         ).to_list()
         for record in existing:
             record.is_active = False

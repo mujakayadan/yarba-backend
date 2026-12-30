@@ -4,9 +4,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
-from beanie import PydanticObjectId, SortDirection
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
 from core.models.job_application import APPLICATION_STATUSES, JobApplication
@@ -51,9 +50,9 @@ class JobApplicationService:
 
     async def _verify_owned_attachments(
         self,
-        user_id: PydanticObjectId,
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        user_id: RecordId,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
     ) -> None:
         if resume_id is not None:
             resume = await Resume.get(resume_id)
@@ -67,12 +66,12 @@ class JobApplicationService:
     async def create(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         job_url: str | None = None,
         company_name: str | None = None,
         job_title: str | None = None,
-        resume_id: PydanticObjectId | None = None,
-        cover_letter_id: PydanticObjectId | None = None,
+        resume_id: RecordId | None = None,
+        cover_letter_id: RecordId | None = None,
         status: str = "draft",
         notes: str | None = None,
         metadata: dict | None = None,
@@ -99,9 +98,7 @@ class JobApplicationService:
         await record.insert()
         return record
 
-    async def get(
-        self, application_id: PydanticObjectId, user_id: PydanticObjectId
-    ) -> JobApplication:
+    async def get(self, application_id: RecordId, user_id: RecordId) -> JobApplication:
         record = await JobApplication.get(application_id)
         if not record or record.user_id != user_id:
             raise NotFoundException(f"Application {application_id} not found")
@@ -109,7 +106,7 @@ class JobApplicationService:
 
     async def list_applications(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         *,
         status: str | None = None,
         skip: int = 0,
@@ -118,17 +115,15 @@ class JobApplicationService:
         query: dict = {"user_id": user_id}
         if status:
             query["status"] = status
-        cursor = JobApplication.find(query).sort(
-            [("created_at", SortDirection.DESCENDING)]
-        )
+        cursor = JobApplication.find(query).sort([("created_at", -1)])
         total = await JobApplication.find(query).count()
         items = await cursor.skip(skip).limit(limit).to_list()
         return items, total
 
     async def update(
         self,
-        application_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        application_id: RecordId,
+        user_id: RecordId,
         *,
         updates: dict[str, Any],
     ) -> JobApplication:
@@ -181,8 +176,8 @@ class JobApplicationService:
 
     async def update_status(
         self,
-        application_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        application_id: RecordId,
+        user_id: RecordId,
         *,
         status: str,
         error_message: str | None = None,
@@ -196,7 +191,7 @@ class JobApplicationService:
     async def prepare(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         job_url: str | None,
         job_description: str | None,
         compile_pdf: bool = True,
@@ -206,10 +201,10 @@ class JobApplicationService:
         if not job_url and not job_description:
             raise ValueError("job_url or job_description is required")
 
-        profile = await Profile.find_one(Profile.user_id == user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == user_id)
         if not profile:
             raise NotFoundException("Profile not found")
-        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
+        portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if not portfolio:
             raise NotFoundException("Portfolio not found")
 

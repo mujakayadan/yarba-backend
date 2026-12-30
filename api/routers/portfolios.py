@@ -3,7 +3,6 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, status
 from pydantic import BaseModel
 
@@ -19,6 +18,7 @@ from api.schemas.portfolio_quality import (
 )
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.portfolio import Portfolio, PortfolioSection, normalize_sections
 from core.models.profile import Profile
@@ -97,9 +97,7 @@ class GenerateSkillsResponse(BaseModel):
     portfolio: Portfolio | None = None
 
 
-async def _get_owned_portfolio(
-    portfolio_id: str, user_id: PydanticObjectId
-) -> Portfolio:
+async def _get_owned_portfolio(portfolio_id: str, user_id: RecordId) -> Portfolio:
     return await get_owned_resource(
         Portfolio,
         parse_object_id(portfolio_id, "portfolio_id"),
@@ -109,10 +107,22 @@ async def _get_owned_portfolio(
     )
 
 
+def mark_import(sections: list[PortfolioSection], kind: str) -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    key = f"{kind}:{uuid4().hex}"
+    when = datetime.now(UTC)
+    for section in sections:
+        for entry in section.entries:
+            entry.source_key = key
+            entry.synced_at = when
+
+
 @router.get("/", response_model=Portfolio)
 async def get_portfolios(current_user: CurrentActiveUser) -> Portfolio:
     """Get the portfolio for the current user."""
-    portfolio = await Portfolio.find_one(Portfolio.user_id == current_user.id)
+    portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == current_user.id)
     if not portfolio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -127,7 +137,7 @@ async def create_portfolio(
     current_user: CurrentActiveUser,
 ) -> Portfolio:
     """Create a new portfolio."""
-    db_profile_id: PydanticObjectId | None = None
+    db_profile_id: RecordId | None = None
     if portfolio_data.profile_id:
         db_profile_id = parse_object_id(portfolio_data.profile_id, "profile_id")
         profile = await Profile.get(db_profile_id)
@@ -142,7 +152,9 @@ async def create_portfolio(
         profile_id=db_profile_id,
         sections=normalize_sections(portfolio_data.sections),
     )
-    await portfolio.create()
+    if await Portfolio.find_one({"user_id": current_user.id}):
+        raise HTTPException(status_code=409, detail="Portfolio already exists")
+    await portfolio.insert()
     return portfolio
 
 
@@ -216,7 +228,7 @@ async def get_portfolio_by_profile(
 ) -> Portfolio:
     """Get a portfolio by profile ID."""
     portfolio = await Portfolio.find_one(
-        Portfolio.profile_id == parse_object_id(profile_id, "profile_id")
+        Portfolio.table.c.profile_id == parse_object_id(profile_id, "profile_id")
     )
     if not portfolio:
         raise HTTPException(
@@ -268,13 +280,13 @@ async def _close_uploads(files: list[UploadFile]) -> None:
 
 
 async def _backfill_profile_personal_info(
-    user_id: PydanticObjectId, extracted: dict[str, str]
+    user_id: RecordId, extracted: dict[str, str]
 ) -> None:
     """Fill blank personal_information fields on the user's Profile from parsed CV data."""
     if not extracted:
         return
     try:
-        profile = await Profile.find_one(Profile.user_id == user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == user_id)
         if not profile:
             return
         personal = profile.personal_information
@@ -304,7 +316,7 @@ async def _backfill_profile_personal_info(
 
 async def _parse_portfolio_uploads(
     files: list[UploadFile],
-    user_id: PydanticObjectId,
+    user_id: RecordId,
     parse_coro: Any,
     label: str,
 ) -> ParsedPortfolioResponse:
@@ -326,6 +338,7 @@ async def _parse_portfolio_uploads(
                 for s in raw_sections
             ]
         )
+        mark_import(parsed_sections, "cv")
         return ParsedPortfolioResponse(
             sections=parsed_sections,
             personal_information=cleaned_personal,
@@ -420,8 +433,10 @@ async def parse_transcript_documents(
         parsed_section = await parser_service.parse_transcript_files(
             files, user_id=str(current_user.id)
         )
+        transcript = PortfolioSection(**parsed_section)
+        mark_import([transcript], "transcript")
         return TranscriptParseResponse(
-            section=PortfolioSection(**parsed_section),
+            section=transcript,
             source_files=source_files,
         )
     except ValueError as ve:
@@ -484,7 +499,7 @@ async def generate_portfolio_skills(
 ) -> GenerateSkillsResponse:
     """Generate uncapped, domain-accurate skill categories from the user's portfolio."""
     request = payload or GenerateSkillsRequest()
-    portfolio = await Portfolio.find_one(Portfolio.user_id == current_user.id)
+    portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == current_user.id)
 
     source_sections = (
         request.sections
@@ -551,7 +566,9 @@ async def audit_portfolio_bullets(
     if request.sections is not None:
         source_sections = request.sections
     else:
-        portfolio = await Portfolio.find_one(Portfolio.user_id == current_user.id)
+        portfolio = await Portfolio.find_one(
+            Portfolio.table.c.user_id == current_user.id
+        )
         if not portfolio:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -618,7 +635,7 @@ async def upsert_portfolio_entry(
     """Idempotently create or update a portfolio section entry (JWT or PAT with portfolios:write)."""
     try:
         return await sync_service.upsert_entry(
-            user_id=PydanticObjectId(current_user.id),
+            user_id=RecordId(current_user.id),
             request=payload,
         )
     except NotFoundException as nf:
@@ -662,7 +679,7 @@ async def import_github_projects(
     """Preview or idempotently import public non-fork GitHub repositories into Projects."""
     try:
         return await sync_service.import_from_github(
-            user_id=PydanticObjectId(current_user.id),
+            user_id=RecordId(current_user.id),
             request=payload,
         )
     except NotFoundException as nf:

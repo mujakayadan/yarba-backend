@@ -6,8 +6,6 @@ import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId
-
 from api.schemas.portfolio_events import (
     DailyViewMetric,
     PopularEngagementItem,
@@ -19,6 +17,7 @@ from api.schemas.portfolio_events import (
     TopTargetMetric,
 )
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.portfolio_event import PortfolioEvent, PortfolioEventType, SiteKind
 from core.models.portfolio_website import PortfolioWebsite
@@ -94,9 +93,9 @@ class PortfolioAnalyticsService:
 
         subdomains = {item.subdomain for item in items}
         websites = await PortfolioWebsite.find(
-            {"subdomain": {"$in": list(subdomains)}}
+            {"subdomain": PortfolioWebsite.table.c.subdomain.in_(subdomains)}
         ).to_list()
-        subdomain_to_user: dict[str, PydanticObjectId] = {
+        subdomain_to_user: dict[str, RecordId] = {
             w.subdomain.lower(): w.user_id for w in websites
         }
 
@@ -129,17 +128,19 @@ class PortfolioAnalyticsService:
 
     async def get_owner_summary(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         days: int = 30,
         site: SiteKind | None = None,
     ) -> PortfolioAnalyticsSummaryResponse:
         """Compute an owner analytics summary over the requested rolling window."""
         since = datetime.now(UTC) - timedelta(days=days)
-        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
 
         query: dict = {
             "user_id": user_id,
-            "created_at": {"$gte": since},
+            "created_at": PortfolioEvent.table.c.created_at >= since,
         }
         if site is not None:
             query["site"] = site
@@ -258,8 +259,8 @@ class PortfolioAnalyticsService:
             {
                 "subdomain": normalized,
                 "site": site,
-                "event": {"$in": list(ENGAGEMENT_EVENTS)},
-                "created_at": {"$gte": since},
+                "event": PortfolioEvent.table.c.event.in_(ENGAGEMENT_EVENTS),
+                "created_at": PortfolioEvent.table.c.created_at >= since,
             }
         ).to_list()
 

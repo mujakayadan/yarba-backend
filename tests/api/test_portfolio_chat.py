@@ -27,7 +27,7 @@ async def mock_chat_llm_service() -> AsyncMock:
 async def published_chatbot_website(
     test_user,
     test_portfolio,
-    beanie_db,
+    postgres_db,
 ) -> PortfolioWebsite:
     website = PortfolioWebsite(
         user_id=test_user.id,
@@ -88,7 +88,7 @@ async def test_portfolio_chat_disabled(
     chat_client: AsyncClient,
     test_user,
     test_portfolio,
-    beanie_db,
+    postgres_db,
 ):
     website = PortfolioWebsite(
         user_id=test_user.id,
@@ -140,7 +140,7 @@ async def test_portfolio_chat_unpublished_site(
     chat_client: AsyncClient,
     test_user,
     test_portfolio,
-    beanie_db,
+    postgres_db,
 ):
     website = PortfolioWebsite(
         user_id=test_user.id,

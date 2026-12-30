@@ -31,7 +31,7 @@ def _build_service() -> EmailResumeService:
 
 
 @pytest.mark.asyncio
-async def test_unknown_sender_gets_one_time_register_cta(beanie_db):
+async def test_unknown_sender_gets_one_time_register_cta(postgres_db):
     service = _build_service()
 
     await service.process_inbound_email("email-1")
@@ -42,18 +42,18 @@ async def test_unknown_sender_gets_one_time_register_cta(beanie_db):
     assert "/register" in call_kwargs["text"]
     assert "Create your YARBA account" in call_kwargs["subject"]
 
-    record = await InboundEmail.find_one(InboundEmail.email_id == "email-1")
+    record = await InboundEmail.find_one(InboundEmail.table.c.email_id == "email-1")
     assert record is not None
     assert record.status == "unknown_sender"
 
     unknown = await UnknownEmailSender.find_one(
-        UnknownEmailSender.sender_email == "stranger@example.com"
+        UnknownEmailSender.table.c.sender_email == "stranger@example.com"
     )
     assert unknown is not None
 
 
 @pytest.mark.asyncio
-async def test_repeat_unknown_sender_is_silent(beanie_db):
+async def test_repeat_unknown_sender_is_silent(postgres_db):
     await UnknownEmailSender(sender_email="stranger@example.com").insert()
 
     service = _build_service()
@@ -73,17 +73,17 @@ async def test_repeat_unknown_sender_is_silent(beanie_db):
     await service.process_inbound_email("email-2")
 
     mock_resend.send_email.assert_not_awaited()
-    record = await InboundEmail.find_one(InboundEmail.email_id == "email-2")
+    record = await InboundEmail.find_one(InboundEmail.table.c.email_id == "email-2")
     assert record is not None
     assert record.status == "unknown_sender"
 
 
 @pytest.mark.asyncio
-async def test_unknown_sender_skips_resume_generation(beanie_db):
+async def test_unknown_sender_skips_resume_generation(postgres_db):
     service = _build_service()
 
     await service.process_inbound_email("email-1")
 
     from core.models.resume_job import ResumeJob
 
-    assert await ResumeJob.count() == 0
+    assert await ResumeJob.find().count() == 0

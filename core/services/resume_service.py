@@ -1,18 +1,16 @@
 """Resume service for resume management and generation."""
 
 import copy
-import re
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId, SortDirection
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.schemas.resume_schemas import ResumeFilter as ApiResumeFilter
 from core.schemas.resume_schemas import ResumeSelectionItem, SortOptions
 
 from ..exceptions.base import NotFoundException
-from ..models.resume import LLMUsageStats, Resume, ResumeSelectionProjection
+from ..models.resume import LLMUsageStats, Resume
 from ..models.user import User
 from ..services.job_service import JobService
 from ..utils.resume_title import build_copy_title, generate_resume_title
@@ -59,21 +57,19 @@ class ResumeService:
             raise ValueError(f"Invalid sort direction: {direction_part} in {sort_by}")
         return field_mapping[field_part], 1 if direction_part == "asc" else -1
 
-    async def get_resume_by_id(
-        self, resume_id: PydanticObjectId, user_id: PydanticObjectId
-    ) -> Resume:
+    async def get_resume_by_id(self, resume_id: RecordId, user_id: RecordId) -> Resume:
         resume = await Resume.get(resume_id)
         if not resume or resume.user_id != user_id:
             raise NotFoundException("Resume not found")
         return resume
 
-    async def get_resumes_by_user(self, user_id: PydanticObjectId) -> list[Resume]:
-        return await Resume.find(Resume.user_id == user_id).to_list()
+    async def get_resumes_by_user(self, user_id: RecordId) -> list[Resume]:
+        return await Resume.find(Resume.table.c.user_id == user_id).to_list()
 
-    async def get_latest_resume(self, user_id: PydanticObjectId) -> Resume | None:
+    async def get_latest_resume(self, user_id: RecordId) -> Resume | None:
         resumes = (
-            await Resume.find(Resume.user_id == user_id)
-            .sort([("created_at", SortDirection.DESCENDING)])
+            await Resume.find(Resume.table.c.user_id == user_id)
+            .sort([("created_at", -1)])
             .limit(1)
             .to_list()
         )
@@ -81,16 +77,16 @@ class ResumeService:
 
     async def create_resume(
         self,
-        user_id: PydanticObjectId,
-        profile_id: PydanticObjectId | None = None,
-        portfolio_id: PydanticObjectId | None = None,
+        user_id: RecordId,
+        profile_id: RecordId | None = None,
+        portfolio_id: RecordId | None = None,
         company_name: str | None = None,
         job_title: str | None = None,
         job_description: str | None = None,
         job_description_url: str | None = None,
         template_id: str | None = None,
         target_pages: int | None = None,
-        draft_id: PydanticObjectId | None = None,
+        draft_id: RecordId | None = None,
     ) -> Resume:
         user = await User.get(user_id)
         if not user:
@@ -130,7 +126,7 @@ class ResumeService:
         return resume
 
     async def update_resume(
-        self, resume_id: PydanticObjectId, user_id: PydanticObjectId, update_data: dict
+        self, resume_id: RecordId, user_id: RecordId, update_data: dict
     ) -> Resume:
         resume = await self.get_resume_by_id(resume_id, user_id)
         updated_fields = False
@@ -150,34 +146,31 @@ class ResumeService:
                     invalidate_pdf = True
         if updated_fields:
             if invalidate_pdf:
+                resume.version += 1
                 resume.resume_pdf_key = None
             resume.updated_at = datetime.now(UTC)
-            await resume.save_changes()
+            await resume.save()
         return resume
 
     async def set_resume_pdf_key(
         self,
-        resume_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        resume_id: RecordId,
+        user_id: RecordId,
         pdf_key: str | None,
     ) -> Resume:
         resume = await self.get_resume_by_id(resume_id, user_id)
         if resume.resume_pdf_key != pdf_key:
             resume.resume_pdf_key = pdf_key
             resume.updated_at = datetime.now(UTC)
-            await resume.save_changes()
+            await resume.save()
         return resume
 
-    async def delete_resume(
-        self, resume_id: PydanticObjectId, user_id: PydanticObjectId
-    ) -> bool:
+    async def delete_resume(self, resume_id: RecordId, user_id: RecordId) -> bool:
         resume = await self.get_resume_by_id(resume_id, user_id)
         await resume.delete()
         return True
 
-    async def duplicate_resume(
-        self, resume_id: PydanticObjectId, user_id: PydanticObjectId
-    ) -> Resume:
+    async def duplicate_resume(self, resume_id: RecordId, user_id: RecordId) -> Resume:
         """Clone an owned resume without copying its stored PDF key."""
         source = await self.get_resume_by_id(resume_id, user_id)
         now = datetime.now(UTC)
@@ -209,131 +202,63 @@ class ResumeService:
         return duplicated
 
     def _build_filter_query(
-        self, user_id: PydanticObjectId, filter_params: ApiResumeFilter
+        self, user_id: RecordId, filter_params: ApiResumeFilter
     ) -> dict[str, Any]:
         query: dict[str, Any] = {"user_id": user_id}
         if filter_params.title:
             query["title"] = filter_params.title
         if filter_params.template_id:
             query["template_id"] = filter_params.template_id
-        if filter_params.is_cover_letter is not None:
-            query["type"] = (
-                "cover_letter" if filter_params.is_cover_letter else "resume"
-            )
-        if filter_params.search_term:
-            term = filter_params.search_term
-            query["$or"] = [
-                {"title": {"$regex": term, "$options": "i"}},
-                {"company_name": {"$regex": term, "$options": "i"}},
-                {"job_title": {"$regex": term, "$options": "i"}},
-                {"job_description": {"$regex": term, "$options": "i"}},
+        if filter_params.is_cover_letter:
+            query["id"] = None
+        return query
+
+    def _filtered(self, user_id: RecordId, params: ApiResumeFilter):
+        query = Resume.find(self._build_filter_query(user_id, params))
+        if params.search_term:
+            from sqlalchemy import case, or_
+
+            c = Resume.table.c
+            matches = [
+                col.icontains(params.search_term, autoescape=True)
+                for col in (c.company_name, c.job_title, c.job_description, c.title)
             ]
+            query.statement = query.statement.where(or_(*matches)).order_by(
+                case(*[(expr, i) for i, expr in enumerate(matches)], else_=4)
+            )
         return query
 
     async def filter_resumes(
-        self, user_id: PydanticObjectId, filter_params: ApiResumeFilter
+        self, user_id: RecordId, filter_params: ApiResumeFilter
     ) -> list[Resume]:
-        sort_field, sort_direction = self._parse_sort_option(filter_params.sort_by)
-        query = self._build_filter_query(user_id, filter_params)
-
-        if filter_params.search_term:
-            safe_term = re.escape(filter_params.search_term)
-            pipeline = [
-                {"$match": query},
-                {
-                    "$addFields": {
-                        "match_priority": {
-                            "$switch": {
-                                "branches": [
-                                    {
-                                        "case": {
-                                            "$regexMatch": {
-                                                "input": "$company_name",
-                                                "regex": safe_term,
-                                                "options": "i",
-                                            }
-                                        },
-                                        "then": 1,
-                                    },
-                                    {
-                                        "case": {
-                                            "$regexMatch": {
-                                                "input": "$job_title",
-                                                "regex": safe_term,
-                                                "options": "i",
-                                            }
-                                        },
-                                        "then": 2,
-                                    },
-                                    {
-                                        "case": {
-                                            "$regexMatch": {
-                                                "input": "$job_description",
-                                                "regex": safe_term,
-                                                "options": "i",
-                                            }
-                                        },
-                                        "then": 3,
-                                    },
-                                    {
-                                        "case": {
-                                            "$regexMatch": {
-                                                "input": "$title",
-                                                "regex": safe_term,
-                                                "options": "i",
-                                            }
-                                        },
-                                        "then": 4,
-                                    },
-                                ],
-                                "default": 5,
-                            }
-                        }
-                    }
-                },
-                {"$sort": {"match_priority": 1, sort_field: sort_direction}},
-                {"$skip": filter_params.skip},
-                {"$limit": filter_params.limit},
-            ]
-            return await Resume.aggregate(pipeline, projection_model=Resume).to_list(
-                length=filter_params.limit
-            )
-
-        sort_dir = (
-            SortDirection.DESCENDING if sort_direction < 0 else SortDirection.ASCENDING
-        )
+        sort = self._parse_sort_option(filter_params.sort_by)
         return (
-            await Resume.find(query)
-            .sort([(sort_field, sort_dir)])
+            await self._filtered(user_id, filter_params)
+            .sort(sort)
             .skip(filter_params.skip)
             .limit(filter_params.limit)
             .to_list()
         )
 
     async def count_resumes(
-        self, user_id: PydanticObjectId, filter_params: ApiResumeFilter
+        self, user_id: RecordId, filter_params: ApiResumeFilter
     ) -> int:
-        query = self._build_filter_query(user_id, filter_params)
-        return await Resume.find(query).count()
+        return await self._filtered(user_id, filter_params).count()
 
     async def list_resumes_for_selection(
-        self, user_id: PydanticObjectId, sort_by: str = SortOptions.UPDATED_DESC
+        self, user_id: RecordId, sort_by: str = SortOptions.UPDATED_DESC
     ) -> list[ResumeSelectionItem]:
         sort_map = {
-            SortOptions.UPDATED_DESC: ("updated_at", SortDirection.DESCENDING),
-            SortOptions.UPDATED_ASC: ("updated_at", SortDirection.ASCENDING),
-            SortOptions.CREATED_DESC: ("created_at", SortDirection.DESCENDING),
-            SortOptions.CREATED_ASC: ("created_at", SortDirection.ASCENDING),
-            SortOptions.TITLE_ASC: ("title", SortDirection.ASCENDING),
-            SortOptions.TITLE_DESC: ("title", SortDirection.DESCENDING),
+            SortOptions.UPDATED_DESC: ("updated_at", -1),
+            SortOptions.UPDATED_ASC: ("updated_at", 1),
+            SortOptions.CREATED_DESC: ("created_at", -1),
+            SortOptions.CREATED_ASC: ("created_at", 1),
+            SortOptions.TITLE_ASC: ("title", 1),
+            SortOptions.TITLE_DESC: ("title", -1),
         }
-        sort_criteria = [
-            sort_map.get(sort_by, ("updated_at", SortDirection.DESCENDING))
-        ]
+        sort_criteria = [sort_map.get(sort_by, ("updated_at", -1))]
         resumes_data = (
-            await Resume.find(
-                Resume.user_id == user_id, projection_model=ResumeSelectionProjection
-            )
+            await Resume.find(Resume.table.c.user_id == user_id)
             .sort(*sort_criteria)
             .to_list()
         )

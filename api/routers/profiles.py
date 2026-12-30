@@ -1,10 +1,9 @@
 """Profile router for the API."""
 
+import re
 from datetime import UTC, datetime
 from typing import Annotated
 
-from beanie import PydanticObjectId
-from bson import ObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -27,6 +26,7 @@ from api.schemas.profile import (
 )
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.profile import (
     PersonalInformation,
@@ -84,7 +84,7 @@ class ApplyCredentialsStatus(BaseModel):
 
 
 async def _require_user_profile(
-    profile_service: ProfileService, user_id: PydanticObjectId
+    profile_service: ProfileService, user_id: RecordId
 ) -> Profile:
     profile = await profile_service.get_profile_by_user_id(user_id)
     if not profile:
@@ -217,12 +217,12 @@ async def get_profile(
     profile_service: ProfileService = Depends(get_profile_service),
 ):
     """Get a profile by ID (must be owner or public)."""
-    if not ObjectId.is_valid(profile_id):
+    if not re.fullmatch("[0-9a-fA-F]{24}", profile_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid profile ID format",
         )
-    profile = await profile_service.get_profile_by_id(PydanticObjectId(profile_id))
+    profile = await profile_service.get_profile_by_id(RecordId(profile_id))
     if profile.user_id != current_user.id:
         privacy = (
             profile.system_preferences.privacy if profile.system_preferences else {}

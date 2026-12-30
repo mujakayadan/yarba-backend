@@ -1,8 +1,6 @@
 """Orchestrate resume generation from inbound email and outbound PDF delivery."""
 
-import re
-
-from pymongo.errors import DuplicateKeyError
+from sqlalchemy.exc import IntegrityError
 
 from config.logging_config import get_logger
 from config.settings import settings
@@ -49,24 +47,28 @@ class EmailResumeService:
 
     async def claim_inbound_email(self, email_id: str, sender_email: str) -> bool:
         """Record inbound email; return False if already processed."""
-        existing = await InboundEmail.find_one(InboundEmail.email_id == email_id)
+        existing = await InboundEmail.find_one(
+            InboundEmail.table.c.email_id == email_id
+        )
         if existing:
             return False
         try:
             await InboundEmail(email_id=email_id, sender_email=sender_email).insert()
             return True
-        except DuplicateKeyError:
+        except IntegrityError:
             return False
 
     async def mark_inbound_status(self, email_id: str, status: str) -> None:
-        record = await InboundEmail.find_one(InboundEmail.email_id == email_id)
+        record = await InboundEmail.find_one(InboundEmail.table.c.email_id == email_id)
         if record:
             record.status = status
             await record.save()
 
     async def process_inbound_email(self, email_id: str) -> None:
         """Fetch inbound email, generate resume, and reply with PDF."""
-        existing = await InboundEmail.find_one(InboundEmail.email_id == email_id)
+        existing = await InboundEmail.find_one(
+            InboundEmail.table.c.email_id == email_id
+        )
         if existing:
             self.logger.info("Skipping duplicate inbound email %s", email_id)
             return
@@ -79,8 +81,11 @@ class EmailResumeService:
 
         subject = received.subject or "Job application"
 
-        pattern = f"^{re.escape(sender.strip().lower())}$"
-        user = await User.find_one({"email": {"$regex": pattern, "$options": "i"}})
+        from sqlalchemy import func
+
+        user = await User.find_one(
+            func.lower(User.table.c.email) == sender.strip().lower()
+        )
         if not user or not user.id:
             await self._handle_unknown_sender(sender, subject, email_id)
             return
@@ -189,7 +194,7 @@ class EmailResumeService:
     ) -> None:
         """Send a one-time register CTA; ignore repeat attempts from the same sender."""
         already_notified = await UnknownEmailSender.find_one(
-            UnknownEmailSender.sender_email == sender
+            UnknownEmailSender.table.c.sender_email == sender
         )
         if already_notified:
             self.logger.info(
@@ -203,7 +208,7 @@ class EmailResumeService:
         await self._send_register_cta(sender, subject)
         try:
             await UnknownEmailSender(sender_email=sender).insert()
-        except DuplicateKeyError:
+        except IntegrityError:
             self.logger.info(
                 "Register CTA already recorded for unknown sender %s", sender
             )

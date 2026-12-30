@@ -82,7 +82,7 @@ class UpdateSetupProgressRequest(BaseModel):
 class UserSetupProgressResponse(BaseModel):
     """Response schema for user setup progress update."""
 
-    id: str  # Assuming PydanticObjectId will be converted to str
+    id: str  # Assuming RecordId will be converted to str
     email: EmailStr
     is_new_user: bool
     current_setup_step: int
