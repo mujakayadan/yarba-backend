@@ -26,7 +26,7 @@
   #text(size: if sans { 22pt } else { 25pt }, fill: rgb(ink),
     weight: if style == "minimal" { "regular" } else { "bold" }, header.name)
 
-  #if header.contacts.len() > 0 { text(size: 9pt, fill: accent, header.contacts.map(item => {
+  #if header.contacts.len() > 0 { text(size: if data.kind == "resume" { 10pt } else { 9pt }, fill: accent, header.contacts.map(item => {
     let label = box[#contact-icon(item.kind)#h(2pt)#item.label]
     if item.url == "" { label } else { link(item.url, label) }
   }).join([#h(7pt) ])) }

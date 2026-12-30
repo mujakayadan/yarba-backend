@@ -321,7 +321,7 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(
-        side_effect=[b"%PDF-sparse-2p", b"%PDF-full-2p"]
+        side_effect=[b"%PDF-sparse-2p", b"%PDF-roomy", b"%PDF-full-2p"]
     )
 
     expanded = ResumeOutputSchema(summary="Sample", sections=[])
@@ -334,6 +334,7 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
     with patch(
         "core.services.resume_page_fit.inspect_pdf_layout",
         side_effect=[
+            PdfLayoutMetrics(page_count=2, last_page_fill_ratio=0.67),
             PdfLayoutMetrics(page_count=2, last_page_fill_ratio=0.70),
             PdfLayoutMetrics(page_count=2, last_page_fill_ratio=0.88),
         ],
@@ -356,3 +357,49 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
     prompt_arg = llm_service.get_structured_completion.call_args.kwargs["prompt"]
     assert "lines of empty whitespace" in prompt_arg
     assert "70% full" in prompt_arg
+
+
+@pytest.mark.asyncio
+async def test_more_readable_fit_before_adding_evidence():
+    resume = _mock_resume()
+    typst = MagicMock()
+    typst.generate_resume_typst = AsyncMock(return_value="{}")
+    typst.compile_typst_to_pdf = AsyncMock(side_effect=[b"normal", b"larger"])
+    with patch(
+        "core.services.resume_page_fit.inspect_pdf_layout",
+        side_effect=[PdfLayoutMetrics(2, 0.74), PdfLayoutMetrics(2, 0.89)],
+    ):
+        pdf, result = await fit_resume_to_pages(
+            resume=resume,
+            profile=SimpleNamespace(),
+            target_pages=2,
+            typst_service=typst,
+            llm_service=MagicMock(),
+            prompt_service=MagicMock(),
+            portfolio_data={},
+            persist=False,
+        )
+    assert pdf == b"larger"
+    assert result.iterations == 0
+    assert resume.content["spacious"] is True
+
+
+@pytest.mark.asyncio
+async def test_short_roles_do_not_split_across_pages():
+    from io import BytesIO
+
+    from pdfminer.high_level import extract_text
+
+    content = _sample_content()
+    content["sections"][0]["entries"] = [
+        {
+            "title": f"Role {i:02}",
+            "bullets": [f"First {i:02}", f"Middle {i:02}", f"Final {i:02}"],
+        }
+        for i in range(24)
+    ]
+    normal = await compile_document(render_resume_input(content, "classic"))
+    pages = extract_text(BytesIO(normal)).split("\f")
+    assert len(pages) > 2
+    for i in range(24):
+        assert any(f"Role {i:02}" in page and f"Final {i:02}" in page for page in pages)

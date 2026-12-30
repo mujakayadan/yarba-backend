@@ -259,6 +259,8 @@ def render_resume_input(
             if template_id in RESUME_TEMPLATES
             else DEFAULT_RESUME_TEMPLATE_ID,
             "compact": layout_density == "compact",
+            "spacious": layout_density == "normal"
+            and resume_content.get("spacious") is True,
             "header": _header(
                 _normalize_personal_info(resume_content.get("personal_information"))
                 or {}

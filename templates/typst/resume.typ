@@ -1,10 +1,11 @@
 #import "theme.typ": data, style, font, sans, ink, accent, masthead
 #let tight = data.compact
+#let roomy = data.spacious
 #set page(paper: "us-letter", margin: (x: 40pt, y: if tight { 32pt } else { 40pt }))
-#set text(font: font, size: if sans { 10pt } else { 11pt }, fill: rgb("#202529"))
-#set par(leading: if tight { 3pt } else { 4.5pt }, spacing: if tight { 3pt } else { 5pt })
+#set text(font: font, size: (if sans { 10pt } else { 11pt }) + (if roomy { 0.75pt } else { 0pt }), fill: rgb("#202529"))
+#set par(leading: if tight { 3pt } else if roomy { 6pt } else { 5pt }, spacing: if tight { 3pt } else { 5pt })
 #set block(spacing: if tight { 3pt } else { 5pt })
-#set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 3pt } else { 4.75pt })
+#set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 3pt } else if roomy { 7pt } else { 5pt })
 
 #let section-title(title) = block(width: 100%, sticky: true, breakable: false,
   above: if tight { 8pt } else { 14pt }, below: if tight { 5pt } else { 7pt }, inset: (bottom: 3pt),
@@ -13,7 +14,7 @@
     if style == "classic" { smallcaps(title) } else { title }))
 
 #let entry-row(label, detail) = grid(columns: (1fr, 28%), gutter: 7pt,
-  label, align(right, text(size: 9pt, fill: accent, detail)))
+  label, align(right, text(size: 10pt, fill: accent, detail)))
 
 #let entry(item, project, education) = {
   let title = strong(if item.url == "" { item.title } else { link(item.url, underline(item.title)) })
@@ -22,7 +23,7 @@
   let courses = education and item.bullets.len() > 0
   let bullets = if courses { () } else { item.bullets }
   block(breakable: false, sticky: item.description != "" or bullets.len() > 0,
-    above: if tight { 6pt } else { 8pt }, below: if tight { 3pt } else { 5pt }, {
+    above: 0pt, below: if tight { 3pt } else { 5pt }, {
       set block(spacing: if tight { 3pt } else { 4pt })
       if project and extra != "" { title += [ · #emph(extra)] }
       entry-row(title, item.period)
@@ -32,7 +33,13 @@
       if courses { [Relevant Coursework: #item.bullets.join(", ")] }
     })
   if item.description != "" { block(item.description) }
-  if bullets.len() > 0 { list(..bullets) }
+  if bullets.len() > 0 {
+    for (i, bullet) in bullets.enumerate() {
+      block(breakable: bullet.len() > 700,
+        sticky: i == 0 and bullets.len() > 1 or i == bullets.len() - 2,
+        list(bullet))
+    }
+  }
 }
 
 #show regex("[\u{2013}\u{2014}]"): "-"
@@ -55,7 +62,9 @@
   } else {
     let education = section.layout == "timeline" and lower(section.title).contains(regex("education|coursework|academic"))
     for item in section.entries {
-      entry(item, section.layout == "bullets", education)
+      let short = item.bullets.len() <= 4 and item.bullets.join("").len() + item.description.len() <= 720
+      block(breakable: not short, above: if tight { 8pt } else if roomy { 16pt } else { 12pt },
+        entry(item, section.layout == "bullets", education))
     }
   }
 }

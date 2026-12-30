@@ -1,0 +1,169 @@
+"""Editorial invariants shared by initial selection, regeneration and fitting."""
+
+from copy import deepcopy
+
+import pytest
+
+from core.models.profile import PromptPreferences
+from core.schemas.resume_schemas import ResumeOutputSchema
+from core.services.resume_editorial import review_selection
+
+
+def sample():
+    tags = [f"Tool{i}" for i in range(45)]
+    role = {
+        "entry_id": "role",
+        "title": "Engineer",
+        "period": "2021 - 2024",
+        "bullets": [
+            "Attended weekly meetings.",
+            "Reduced Python inference latency by 45%.",
+            "Led Python service deployments.",
+        ],
+        "bullet_ids": ["generic", "metric", "lead"],
+    }
+    portfolio = {
+        "sections": [
+            {
+                "id": "skills",
+                "title": "Skills",
+                "layout": "grouped_tags",
+                "order": 0,
+                "entries": [],
+                "groups": [
+                    {"label": "Tools", "tags": tags},
+                    {"label": "Languages", "tags": ["Python", "PYTHON", "Java"]},
+                ],
+            },
+            {
+                "id": "education",
+                "title": "Education",
+                "layout": "timeline",
+                "order": 1,
+                "entries": [
+                    {
+                        "entry_id": "degree",
+                        "title": "Degree",
+                        "bullets": [],
+                        "bullet_ids": [],
+                    }
+                ],
+            },
+            {
+                "id": "work",
+                "title": "Work",
+                "layout": "timeline",
+                "order": 2,
+                "entries": [role],
+            },
+            {
+                "id": "projects",
+                "title": "Projects",
+                "layout": "bullets",
+                "order": 3,
+                "entries": [
+                    {
+                        "entry_id": "project",
+                        "title": "Service",
+                        "bullets": [],
+                        "bullet_ids": [],
+                    }
+                ],
+            },
+        ]
+    }
+    output = ResumeOutputSchema.model_validate(
+        {
+            "summary": "Engineer",
+            "sections": [
+                {
+                    "section_id": "skills",
+                    "tags": [*tags, "python", "Unverified"],
+                    "entries": [],
+                },
+                {
+                    "section_id": "education",
+                    "entries": [{"entry_id": "degree", "bullet_ids": []}],
+                },
+                {
+                    "section_id": "work",
+                    "entries": [
+                        {"entry_id": "role", "bullet_ids": ["generic", "lead"]}
+                    ],
+                },
+                {
+                    "section_id": "projects",
+                    "entries": [{"entry_id": "project", "bullet_ids": []}],
+                },
+            ],
+        }
+    )
+    return portfolio, output
+
+
+@pytest.mark.parametrize(("pages", "count"), [(None, 35), (2, 35), (1, 20)])
+def test_review_preserves_source_and_limits_evidence(pages, count):
+    portfolio, output = sample()
+    original = deepcopy(portfolio)
+    result = review_selection(output, portfolio, "Python inference", pages, None)[
+        "sections"
+    ]
+    assert [s["title"] for s in result] == [
+        "Summary",
+        "Work",
+        "Skills",
+        "Projects",
+        "Education",
+    ]
+    assert [s["order"] for s in result] == list(range(5))
+    tags = [tag for group in result[2]["groups"] for tag in group["tags"]]
+    assert len(tags) == count
+    assert "Python" in tags
+    assert not {"Unverified", "PYTHON", "Java"} & set(tags)
+    role = result[1]["entries"][0]
+    assert role["bullet_ids"] == ["metric", "lead"]
+    assert role["bullets"] == original["sections"][2]["entries"][0]["bullets"][1:]
+    assert role["period"] == "2021 - 2024"
+    assert portfolio == original
+
+
+def test_manual_skills_and_exact_evidence():
+    portfolio, output = sample()
+    manual = PromptPreferences(
+        selection_mode="manual", skills={"max_categories": 1, "max_per_category": 1}
+    )
+    result = review_selection(output, portfolio, "Python", 2, manual)
+    assert result["sections"][2]["groups"] == [
+        {"label": "Languages", "tags": ["Python"]}
+    ]
+    output.sections[2].entries[0].bullet_ids = ["missing"]
+    with pytest.raises(ValueError, match="portfolio bullet"):
+        review_selection(output, portfolio, "Python", 2, manual)
+
+
+def test_fitting_restores_omitted_result_from_verified_role():
+    portfolio, output = sample()
+    portfolio["sections"][2]["entries"].append(
+        {"entry_id": "other", "title": "Developer", "bullets": [], "bullet_ids": []}
+    )
+    choice = output.sections[2].entries[0]
+    choice.entry_id = "other"
+    choice.bullet_ids = []
+    result = review_selection(output, portfolio, "Python inference", 2, None)
+    assert result["sections"][1]["entries"][0]["bullet_ids"] == ["metric"]
+
+
+def test_concise_source_excerpt_preserves_measurements():
+    portfolio, output = sample()
+    role = portfolio["sections"][2]["entries"][0]
+    first = "Established automated testing for Python services across multiple production environments."
+    role["bullets"][2] = (
+        first
+        + " The test suite included checks for a variety of implementation details across multiple software packages."
+    )
+    role["bullets"][1] = (
+        first
+        + " Reduced Python inference latency by 45% after deployment and validated all measurements with production traffic."
+    )
+    result = review_selection(output, portfolio, "Python inference", 2, None)
+    assert result["sections"][1]["entries"][0]["bullets"] == [role["bullets"][1], first]
