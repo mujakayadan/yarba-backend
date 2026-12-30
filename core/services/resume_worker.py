@@ -209,6 +209,7 @@ class Run:
 
     async def replace_content(self, resume: Resume) -> None:
         values = resume.model_dump(
+            mode="json",
             include={
                 "content",
                 "match_analysis",
@@ -216,7 +217,7 @@ class Run:
                 "llm_settings",
                 "llm_usage",
                 "resume_pdf_key",
-            }
+            },
         )
         values.update(updated_at=now(), generation_job_id=self.job_id)
         from core.database.init import engine
