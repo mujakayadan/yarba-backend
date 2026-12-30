@@ -83,6 +83,10 @@ class EvidenceChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entry_id: str
     bullet_ids: list[str]
+    excerpts: list[str] = Field(
+        default_factory=list,
+        description="One extract per selected bullet ID in order. Empty string keeps the full source.",
+    )
 
 
 class SectionChoice(BaseModel):

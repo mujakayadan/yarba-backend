@@ -220,7 +220,7 @@ Send an authenticated `POST /api/v1/resumes` with `job_description`, optional `t
 | `POST /jobs/{job_id}/retry` | Requeue a retryable failed job |
 | `GET /resumes/{resume_id}` | Published résumé |
 
-Generation and regeneration prioritize verified outcomes and role-specific skills. With work experience, the default order is summary, experience, skills, projects and other supporting sections, then education. Dynamic mode selects up to 35 skills (20 for a one-page target). Manual mode uses your skill limits. The fitter tries larger type and spacing on underfilled pages. Review the tailoring notes for gaps and overlapping dates. Confirm any employment arrangement in your portfolio.
+Generation and regeneration prioritize verified outcomes and role-specific skills. With work experience, the default order is summary, experience, skills, projects and other supporting sections, then education. Dynamic mode selects up to 35 skills (20 for a one-page target). Manual mode uses your skill limits. The fitter tries larger type and spacing on underfilled pages. Long bullets can be shortened using the source wording. Roles that fit a page stay together. When importing documents, put each achievement on its own marked line and keep qualifications and metrics together. Review the tailoring notes for gaps and overlapping dates. Confirm any employment arrangement in your portfolio.
 
 Regenerate with `POST /api/v1/resumes/{resume_id}/regenerate?generate_pdf=true`. HTTP 202 returns a separate job ID. Use the completed event’s `resume_id` to reload the original document. Content-only regeneration clears the outdated PDF.
 
