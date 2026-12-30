@@ -138,7 +138,7 @@ def _build_adjustment_prompt(
         "CRITICAL RULES:\n"
         "- Use ONLY facts present in Portfolio Data or Current Resume JSON.\n"
         "- Preserve the candidate's real profession, section titles, dates, institutions, and skill names.\n"
-        "- Return summary and selections only. Use the exact section_id, entry_id and bullet_ids from Portfolio Data. Omit summary sections from selections.\n"
+        "- Return summary, selections and aligned excerpts. Use the exact section_id, entry_id and bullet_ids from Portfolio Data. Omit summary sections from selections.\n"
         "- Use hyphens for ranges. Avoid em and en dashes.\n"
         "- Return ONLY a single valid JSON object matching the target schema.\n\n"
         f"Job Description:\n{job_description}\n\n"

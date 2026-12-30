@@ -385,7 +385,8 @@ async def test_more_readable_fit_before_adding_evidence():
 
 
 @pytest.mark.asyncio
-async def test_short_roles_do_not_split_across_pages():
+@pytest.mark.parametrize("density", ["normal", "compact"])
+async def test_roles_that_fit_a_fresh_page_stay_together(density):
     from io import BytesIO
 
     from pdfminer.high_level import extract_text
@@ -394,14 +395,18 @@ async def test_short_roles_do_not_split_across_pages():
     content["sections"][0]["entries"] = [
         {
             "title": f"Role {i:02}",
-            "bullets": [f"First {i:02}", f"Middle {i:02}", f"Final {i:02}"],
+            "bullets": [
+                f"First {i:02}",
+                *(["Built and deployed production services. " * 4] * 5),
+                f"Final {i:02}",
+            ],
         }
-        for i in range(24)
+        for i in range(9)
     ]
-    normal = await compile_document(render_resume_input(content, "classic"))
+    normal = await compile_document(render_resume_input(content, "classic", density))
     pages = extract_text(BytesIO(normal)).split("\f")
     assert len(pages) > 2
-    for i in range(24):
+    for i in range(9):
         assert any(f"Role {i:02}" in page and f"Final {i:02}" in page for page in pages)
 
 
@@ -425,3 +430,20 @@ async def test_degree_without_coursework_renders_with_experience(style):
     assert "Computer Science" in text
     assert "Built symbolic algorithms" in text
     assert "Relevant Coursework" not in text
+
+
+@pytest.mark.asyncio
+async def test_oversized_role_preserves_last_bullet_on_following_page():
+    from io import BytesIO
+
+    from pdfminer.high_level import extract_text
+
+    content = _sample_content()
+    content["sections"][0]["entries"][0]["bullets"] = [
+        f"Achievement {i:03}" for i in range(85)
+    ]
+    pdf = await compile_document(render_resume_input(content, "classic"))
+    pages = extract_text(BytesIO(pdf)).strip().split("\f")
+    assert len(pages) >= 2
+    assert "Achievement 000" in pages[0]
+    assert "Achievement 084" in pages[-1]

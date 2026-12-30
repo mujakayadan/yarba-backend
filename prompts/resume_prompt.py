@@ -8,7 +8,14 @@ In dynamic mode aim for 20-35 directly relevant skills total, fewer for one page
 Prioritize requirements demonstrated in selected work. Omit tangential tools and duplicate concepts.
 Lead with a specific summary connecting role, domain, scale, and a verified outcome.
 Rank each bullet by job relevance, measured outcomes, specificity and level of ownership.
-Prefer one or two lines per bullet. Avoid tool inventories, redundant tasks and generic claims.
+For each entry provide excerpts aligned one-to-one with bullet_ids in the same order.
+Use an empty string for each short bullet or course. For every work or project bullet over 150 characters,
+write a complete 90-145 character sentence by DELETING words and optional clauses only.
+Keep the original opening verb, source word order, relevant methods, qualifiers, and measured outcome with units.
+You may adjust punctuation. Never add words, change responsibility, round numbers or merge facts.
+For paragraphs choose one self-contained achievement. Prefer impact over lists of tools.
+Avoid repetitive evidence. Give each role a compact set of distinct bullets that fits on a single page.
+When filling spare space add different evidence instead of lengthening bullets.
 Give recent relevant roles more space. Cut secondary projects, coursework and older details first.
 Keep relevant quantified results and distinctive accomplishments during fitting and regeneration.
 Keep overlapping dates accurate. Never infer contract, part-time or other employment status.
@@ -22,7 +29,7 @@ CRITICAL INSTRUCTIONS:
 - Use ONLY the information provided in the portfolio and profile data.
 - DO NOT invent, assume, or add any details, roles, degrees, dates, or skills not explicitly given.
 - Preserve the candidate's actual profession, domain, section titles, and skill category names verbatim. Never rewrite non-technical roles or skills into IT/software terminology.
-- Copy factual details in `timeline`, `bullets`, and `grouped_tags` (job titles, organizations, dates, degrees, bullet points, skill names) VERBATIM from the portfolio. Select the most relevant items rather than fabricating or paraphrasing facts. The `summary` section is the one section you MUST actively tailor to the target job description (never copy the default summary verbatim).
+- Copy factual details in `timeline`, `bullets`, and `grouped_tags` (job titles, organizations, dates, degrees, skill names) VERBATIM from the portfolio. Select the most relevant items rather than fabricating or paraphrasing facts. The `summary` section is the one section you MUST actively tailor to the target job description (never copy the default summary verbatim).
 - Use ordinary hyphens for ranges. Avoid em and en dashes. Preserve DOI identifiers and source URLs exactly. Leave optional metadata empty when unavailable.
 - Return ONLY a single valid JSON object matching the target schema (no markdown fences, no commentary).
 
@@ -30,13 +37,13 @@ CRITICAL INSTRUCTIONS:
 {% if preferences.get('selection_mode', 'dynamic') == 'manual' %}
 - `summary`: Actively tailor a concise professional summary ({{ preferences.career_summary.min_words }}-{{ preferences.career_summary.max_words }} words) specifically for the target job description. DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3-4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
 - `grouped_tags`: Select up to {{ preferences.skills.max_categories }} most relevant groups and between {{ preferences.skills.min_per_category }} and {{ preferences.skills.max_per_category }} tags per group (or all available if fewer exist). Preserve exact group `label` names and verbatim `tags`.
-- `timeline`: Order entries reverse-chronologically (most recent first). Select the most relevant entries (up to {{ preferences.work_experience.max_jobs }} work/experience entries with up to {{ preferences.work_experience.bullet_points_per_job }} bullets each; up to {{ preferences.education.max_entries }} education entries with up to {{ preferences.education.max_courses }} courses/bullets each). Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
+- `timeline`: Order entries reverse-chronologically (most recent first). Select the most relevant entries (up to {{ preferences.work_experience.max_jobs }} work/experience entries with up to {{ preferences.work_experience.bullet_points_per_job }} bullets each; up to {{ preferences.education.max_entries }} education entries with up to {{ preferences.education.max_courses }} courses/bullets each). Preserve exact titles, subtitles, locations, periods, meta, and source bullet IDs.
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
 {% else %}
 - `summary`: Actively tailor a concise professional summary (roughly 40-70 words) specifically for the target job description. DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3-4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
 - `grouped_tags`: Dynamically select the most relevant skill groups and tags for the target role, keeping the section focused and scannable and omitting unrelated groups or tags. Preserve exact group `label` names and verbatim `tags`.
-- `timeline`: Order entries reverse-chronologically (most recent first). Dynamically choose which work/experience and education entries to include and how many verbatim bullets or courses to allocate to each entry based purely on relevance to the target job description. Allocate more bullets to highly relevant recent roles, fewer to older or tangential roles, and omit entries that do not strengthen the application. Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
-- `bullets`: Dynamically select the strongest, most relevant items (projects, publications, awards, or custom sections) and their highest-impact verbatim bullets for the target role, omitting unrelated or low-signal items. Copy all factual details verbatim.
+- `timeline`: Order entries reverse-chronologically (most recent first). Dynamically choose which work/experience and education entries to include and how many source bullets or courses to allocate to each entry based purely on relevance to the target job description. Allocate more bullets to highly relevant recent roles, fewer to older or tangential roles, and omit entries that do not strengthen the application. Preserve exact titles, subtitles, locations, periods, meta, and source bullet IDs.
+- `bullets`: Dynamically select the strongest, most relevant items (projects, publications, awards, or custom sections) and their highest-impact source bullets for the target role, omitting unrelated or low-signal items. Copy all factual details verbatim.
 {% endif %} Order sections by relevance.
 """
     + EDITORIAL_RULES
@@ -46,7 +53,7 @@ For timeline and bullets, select entries by entry_id. Select the most relevant b
 from each entry, in display order. Each bullet_id corresponds to the bullet at the same
 index. Use empty bullet_ids for an entry without relevant bullets. For grouped_tags,
 return an empty entries array and the selected tags. Never invent or repeat IDs. Contact details, metadata,
-and exact evidence text are supplied by the server.
+and source text are supplied by the server.
 {% if length_guidance %}
 ### Target Page Length
 {{ length_guidance }}

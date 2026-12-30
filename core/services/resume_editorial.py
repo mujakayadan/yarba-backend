@@ -11,7 +11,9 @@ _RESULT = re.compile(
     r"\b(improv\w*|increas\w*|reduc\w*|cut|lift\w*|sav\w*|accelerat\w*|grew|boost\w*)\b",
     re.I,
 )
-_MEASURE = re.compile(r"\d(?:\.\d+)?(?:%|x\b|ms\b)|\d,\d{3}|\d{3,}\+")
+_MEASURE = re.compile(
+    r"[$€£]\d[\d,.]*|\d+(?:[.,]\d+)*(?:%|\+|x\b|\s?(?:ms|seconds?|minutes?|hours?|days?|weeks?|months?|years?|million|billion|accounts?|users?)\b)|\d{1,3}(?:,\d{3})+"
+)
 _OWNER = re.compile(
     r"\b(led|owned|designed|architected|directed|launched|established)\b", re.I
 )
@@ -41,25 +43,73 @@ def _rank(text: str, job: set[str]) -> int:
     )
 
 
-def _concise(text: str) -> str:
-    """Use a complete opening sentence only when it retains the outcome."""
-    if len(text) <= 180:
+_TOKEN = re.compile(
+    r"https?://\S+|[-+]?[$€£]?\d+(?:[,.]\d+)*(?:%|\+|[a-z]+)?|[\w+#]+(?:[-./][\w+#]+)*",
+    re.I,
+)
+_COMPARISON = re.compile(r"\b(?:from|to|by|under|over)\s+[$€£]?\d+(?:[.,]\d+)*%?")
+_QUALIFIER = re.compile(
+    r"\b(?:not|never|only|unless|except|without|limited|assisted|helped|supported|estimated|projected|potential|approximately|pilot|prototype|proposed|up to|at most|at least|less than|more than)\b",
+    re.I,
+)
+
+
+def _supported(source: str, excerpt: str) -> bool:
+    """Accept deletions only, keeping attribution, qualifiers and measured results."""
+    if not 35 <= len(excerpt) <= 165 or not excerpt.isprintable():
+        return False
+    if re.search(
+        r"[<>{}\[\]…]|\.{3}|(?:,|:|;|\b(?:and|for|with|by|to|on|using))\.?$",
+        excerpt,
+        re.I,
+    ):
+        return False
+    original = source.casefold()
+    shortened = excerpt.casefold()
+    tokens = _TOKEN.findall(shortened)
+    words = _TOKEN.findall(original)
+    if not tokens or not words or tokens[0] != words[0]:
+        return False
+    remaining = iter(words)
+    if not all(word in remaining for word in tokens):
+        return False
+    if _COMPARISON.findall(original) != _COMPARISON.findall(shortened):
+        return False
+    if _QUALIFIER.findall(original) != _QUALIFIER.findall(shortened):
+        return False
+    if _MEASURE.findall(original) != _MEASURE.findall(shortened):
+        return False
+    if _RESULT.search(original) and not _RESULT.search(shortened):
+        return False
+    return all(
+        url in excerpt for url in re.findall(r"https?://\S+|\b10\.\d{4,9}/\S+", source)
+    )
+
+
+def _concise(text: str, suggestion: str = "") -> str:
+    if len(text) <= 150 and "\n" not in text:
         return text
-    # Keep qualifiers, links and measured outcomes attached to the claim.
-    parts = re.split(r"(?<=\.)\s+(?=[A-Z])|; (?=(?:[^,;]*,){3})", text, maxsplit=1)
-    if len(parts) == 2:
-        head, tail = parts
-        if (
-            len(head) >= 75
-            and not _RESULT.search(tail)
-            and not re.search(
-                r"\d|https?://|\b(?:but|except|however|only|not|never|limited|although|unless)\b",
-                tail,
-                re.I,
-            )
-        ):
-            return head.rstrip(".") + "."
-    return text
+    if suggestion and len(suggestion) < len(text) and _supported(text, suggestion):
+        return suggestion.rstrip(".") + "."
+    clean = " ".join(text.split())
+    simple = re.sub(r" \([^()]*\)", "", clean)
+    head = re.split(
+        r"(?<=\.)\s+(?=[A-Z])|; |, (?:with|including|alongside|using|covering|spanning|supporting) ",
+        simple,
+        maxsplit=1,
+    )[0]
+    # An evidence ID recovered during fitting might have no proposed excerpt.
+    # Drop a subordinate implementation clause while retaining the result.
+    result = re.sub(
+        r" in which [^;]+?(?=, (?:lifting|reducing|increasing|improving|saving)\b)",
+        "",
+        simple,
+        count=1,
+    )
+    for candidate in (simple, result, head):
+        if len(candidate) < len(clean) and _supported(clean, candidate):
+            return candidate.rstrip(".") + "."
+    return clean
 
 
 def _section_order(section: Section) -> int:
@@ -113,6 +163,7 @@ def _review_skills(
 def _review_entries(
     section: Section,
     source: Section,
+    excerpts: dict[str, str],
     job: set[str],
     manual: PromptPreferences | None,
     pages: int | None,
@@ -159,7 +210,7 @@ def _review_entries(
         bullets = []
         used: set[str] = set()
         for key in sorted(chosen, key=scores.__getitem__, reverse=True):
-            line = _concise(lines[key].strip())
+            line = _concise(lines[key].strip(), excerpts.get(key, "").strip())
             if line and line.casefold() not in used:
                 ids.append(key)
                 bullets.append(line)
@@ -181,12 +232,21 @@ def review_selection(
         preferences if preferences and preferences.selection_mode == "manual" else None
     )
     _review_skills(sections, job, manual.skills if manual else None, pages)
+    excerpts = {
+        key: value
+        for choice in output.sections
+        for pick in choice.entries
+        if len(pick.excerpts) == len(pick.bullet_ids)
+        for key, value in zip(pick.bullet_ids, pick.excerpts, strict=True)
+    }
     available = {
         s["id"]: s for s in portfolio.get("sections", []) if s.get("enabled", True)
     }
     for section in sections:
         if _section_order(section) in (1, 3):
-            _review_entries(section, available[section["id"]], job, manual, pages)
+            _review_entries(
+                section, available[section["id"]], excerpts, job, manual, pages
+            )
     sections[:] = [s for s in sections if s["layout"] != "grouped_tags" or s["groups"]]
     if not sections:
         raise ValueError("No verified evidence selected")

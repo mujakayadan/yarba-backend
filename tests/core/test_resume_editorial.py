@@ -167,3 +167,40 @@ def test_concise_source_excerpt_preserves_measurements():
     )
     result = review_selection(output, portfolio, "Python inference", 2, None)
     assert result["sections"][1]["entries"][0]["bullets"] == [role["bullets"][1], first]
+
+
+def test_shortened_evidence_is_bound_to_exact_bullet_and_preserves_source():
+    portfolio, output = sample()
+    source = portfolio["sections"][2]["entries"][0]
+    full = "Reduced Python inference latency by 45% across production services through careful profiling, multiple controlled experiments, and extensive coordination with service owners."
+    source["bullets"][1] = full
+    pick = output.sections[2].entries[0]
+    pick.bullet_ids = ["lead", "metric"]
+    concise = "Reduced Python inference latency by 45% across production services through careful profiling."
+    pick.excerpts = ["", concise]
+    role = review_selection(output, portfolio, "Python inference", 2, None)["sections"][
+        1
+    ]["entries"][0]
+    assert role["bullet_ids"] == ["metric", "lead"]
+    assert role["bullets"] == [concise, source["bullets"][2]]
+    assert source["bullets"][1] == full
+
+
+@pytest.mark.parametrize(
+    "change", ["67%", "5%", "65% using Kubernetes", "65% in production"]
+)
+def test_invalid_edits_cannot_change_a_metric_or_invent_tools(change):
+    from core.services.resume_editorial import _concise
+
+    source = "Reduced latency by 65% through careful profiling and improved request scheduling across several independent workloads during repeated evaluation of the experimental system."
+    assert (
+        _concise(source, f"Reduced latency by {change} through careful profiling.")
+        == source
+    )
+
+
+def test_keep_qualifications_and_source_links():
+    from core.services.resume_editorial import _concise
+
+    source = "Built a pilot system for evaluating model quality. The study was not deployed and measured only experimental runs, documented in the evaluation report https://example.org/paper"
+    assert _concise(source, "Built a system for evaluating model quality.") == source
