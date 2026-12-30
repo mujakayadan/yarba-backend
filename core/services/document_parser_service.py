@@ -1,6 +1,7 @@
 """Service for parsing documents (PDF, DOCX) into dynamic Portfolio sections."""
 
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +104,15 @@ def _dedupe_strings(values: list[str]) -> list[str]:
     return result
 
 
+def _parse_bullets(values: list[str]) -> list[str]:
+    """Split explicit list markers but keep soft-wrapped prose together."""
+    items = []
+    for value in values:
+        parts = re.split(r"(?m)^[ \t]*(?:[•▪*]|-|\d+[.)])[ \t]+", value)
+        items.extend(" ".join(part.split()) for part in parts)
+    return _dedupe_strings(items)
+
+
 def _sanitize_url(raw_url: Any) -> str | None:
     if not isinstance(raw_url, str):
         return None
@@ -134,7 +144,7 @@ def _sanitize_section(raw: PortfolioSectionLLMSchema, order: int) -> PortfolioSe
             url=_sanitize_url(e.url),
             meta=e.meta.strip(),
             description=e.description.strip(),
-            bullets=_dedupe_strings(e.bullets),
+            bullets=_parse_bullets(e.bullets),
         )
         for e in raw.entries
     ]

@@ -304,3 +304,27 @@ async def test_parse_files_extracts_sanitized_personal_information() -> None:
         "phone": "+90 555 010 2030",
         "address": "Izmir, Turkey",
     }
+
+
+def test_import_splits_marked_lists_but_preserves_wrapping_and_decimals():
+    section = PortfolioSectionLLMSchema(
+        title="Experience",
+        layout="timeline",
+        entries=[
+            SectionEntryLLMSchema(
+                title="Engineer",
+                bullets=[
+                    "• Reduced latency by 5.2%\n  in pilot runs.\n- Tested v2.1.\n  3) Added monitoring.",
+                    "Tested v2.1.",
+                    " \n ",
+                ],
+            )
+        ],
+    )
+    entry = sanitize_llm_sections([section])[0]["entries"][0]
+    assert entry["bullets"] == [
+        "Reduced latency by 5.2% in pilot runs.",
+        "Tested v2.1.",
+        "Added monitoring.",
+    ]
+    assert len(set(entry["bullet_ids"])) == 3

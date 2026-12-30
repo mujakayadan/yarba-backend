@@ -47,6 +47,8 @@ Also populate `personal_information` with any contact details explicitly present
 - Leave any field not present in the document as `""`. Never fabricate URLs, phone numbers, or placeholders.
 
 ### Critical Rules
+- For work and projects, separate independent accomplishments in paragraphs or pasted lists into individual bullets. Keep wrapped lines, qualifiers, numbers, units and results with the claim they support.
+- Preserve source details. Do not invent outcomes, split on decimals or abbreviations, duplicate the description, or treat a task and its result as separate achievements. Leave coursework and publication titles intact.
 - Auto-discover sections from the text — do NOT invent empty sections that are not in the document(s).
 - Merge complementary details across multiple documents into unified sections without duplicating entries.
 - If a transcript is included alongside a resume, merge its courses into the matching Education entry's `bullets` and preserve the GPA in `meta`.
