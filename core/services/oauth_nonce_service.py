@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from pydantic import SecretStr
-from pymongo import ReturnDocument
 
 from core.auth.types import IdentityProvider
 from core.exceptions.base import UnauthorizedException
@@ -114,18 +113,14 @@ class OAuthNonceService:
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise InvalidOAuthNonceException() from exc
 
-        document: (
-            dict[str, Any] | None
-        ) = await OAuthNonce.get_pymongo_collection().find_one_and_update(
+        document: dict[str, Any] | None = await OAuthNonce.find(
             {
                 "cookie_hash": _sha256(cookie),
                 "provider": bound_provider,
-                "expires_at": {"$gt": consumed_at},
+                "expires_at": OAuthNonce.table.c.expires_at > consumed_at,
                 "consumed_at": None,
-            },
-            {"$set": {"consumed_at": consumed_at}},
-            return_document=ReturnDocument.AFTER,
-        )
+            }
+        ).update_returning({"consumed_at": consumed_at})
         consumed = OAuthNonce.model_validate(document) if document is not None else None
         if consumed is None or bound_provider is not provider:
             raise InvalidOAuthNonceException()

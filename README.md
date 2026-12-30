@@ -9,7 +9,7 @@
 [![CI](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/mujakayadan/yarba-backend/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.14-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async%20API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Beanie%20ODM-47A248?logo=mongodb&logoColor=white)](https://beanie-odm.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-blue)](https://www.postgresql.org/)
 [![Tests](https://img.shields.io/badge/tests-257-brightgreen?logo=pytest&logoColor=white)](tests/)
 [![Ruff](https://img.shields.io/badge/lint-Ruff-D7FF64?logo=ruff&logoColor=black)](https://docs.astral.sh/ruff/)
 [![ty](https://img.shields.io/badge/types-ty-E67E22)](https://docs.astral.sh/ty/)
@@ -57,7 +57,7 @@ You maintain a **portfolio** — your full career dataset: every role, project, 
 | Capability | Implementation |
 |------------|----------------|
 | **Truthful AI** | LLM constrained to portfolio + profile data via structured prompts and JSON schema validation |
-| **Layered architecture** | `api` routers → service layer → repositories → Beanie models, wired with FastAPI DI |
+| **Layered architecture** | `api` routers → service layer → repositories → SQLAlchemy models, wired with FastAPI DI |
 | **Multi-provider LLM** | [LiteLLM](https://github.com/BerriAI/litellm) abstraction — OpenAI, Anthropic, Gemini, user-level API keys |
 | **Typst pipeline** | Structured JSON and shared document styles for PDF resumes and cover letters |
 | **Job scraping** | Playwright + site-specific and generic extractors for career pages |
@@ -103,7 +103,7 @@ flowchart TB
     end
 
     subgraph data [Data & integrations]
-        Mongo[(MongoDB / Beanie)]
+        Postgres[(PostgreSQL / SQLAlchemy)]
         S3[AWS S3 / CloudFront]
         Providers[LLM providers]
     end
@@ -115,11 +115,11 @@ flowchart TB
     SiteGen --> S3Host
     ChatSvc --> LLM
     ResumeGen --> LLM & Typst
-    ResumeGen --> Mongo
+    ResumeGen --> Postgres
     CoverGen --> LLM & Typst
     JobExt --> Playwright[Playwright]
     ApplySvc --> JobExt
-    ApplySvc --> Mongo
+    ApplySvc --> Postgres
     EmailSvc --> ResumeGen
     LLM --> Providers
     Typst --> PDF[PDF output]
@@ -162,14 +162,14 @@ flowchart TB
 |-------|--------------|
 | **Runtime** | Python 3.14, [uv 0.14.0](https://docs.astral.sh/uv/) |
 | **API** | FastAPI, Uvicorn, Pydantic v2, python-multipart |
-| **Database** | MongoDB, Beanie ODM, custom migration runner |
+| **Database** | PostgreSQL 18, SQLAlchemy Core, psycopg, Alembic |
 | **Auth** | PyJWT, password sessions, Google and Apple OAuth |
 | **AI** | LiteLLM, structured JSON output, Jinja2 prompts |
 | **Documents** | Typst, pdfminer-six, python-docx, Pillow |
 | **Scraping** | Playwright, BeautifulSoup |
 | **Cloud** | boto3 (S3), CloudFront signing, AWS deployment service |
 | **Email** | Resend, Svix webhook verification |
-| **Quality** | pytest, pytest-asyncio, mongomock, Ruff, ty, OpenAPI drift check, pre-commit, vulture |
+| **Quality** | pytest, pytest-asyncio, Ruff, ty, OpenAPI drift check, pre-commit, vulture |
 
 ---
 
@@ -189,20 +189,25 @@ templates/    # Typst and portfolio website themes
 
 ## Quick start
 
-**Prerequisites:** Python 3.14, [uv 0.14.0](https://docs.astral.sh/uv/), Docker (for local MongoDB 7 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
+**Prerequisites:** Python 3.14, [uv 0.14.0](https://docs.astral.sh/uv/), Docker (for local PostgreSQL 18 + Mailpit via `docker-compose.yml`). The locked Python dependencies include Typst. Install DejaVu Sans for the same sans-serif typography as the container.
 
 ```bash
 uv python pin 3.14
 uv sync --locked
 uv run playwright install chromium   # required for job scraping and auto-apply
-docker compose up -d                 # isolated local MongoDB (27017) + Mailpit (1025 / 8025)
-cp .env.example .env                 # defaults to APP_ENV=local and MONGODB_DATABASE=yarba_local
+docker compose up -d                 # isolated local PostgreSQL (5432) + Mailpit (1025 / 8025)
+cp .env.example .env                 # defaults to APP_ENV=local and DATABASE_URL targeting yarba_local
+uv run alembic upgrade head
 uv run uvicorn api.main:app --reload --reload-dir api --reload-dir config --reload-dir core --reload-dir utils
 ```
 
 Open **http://127.0.0.1:8000/docs** for interactive API documentation.
 
-### Resume generation jobs
+### Career Graph
+
+Portfolio entries carry `entry_id`, `source_key`, `synced_at` and a list of `bullet_ids` aligned with `bullets`. MCP clients can use `entry_id` and `bullet_id` in update_portfolio patches to keep edits stable across reordering. Résumé generation selects evidence IDs and a tailored summary. Regenerate to apply portfolio edits to a résumé. Existing exports keep their original text.
+
+## Resume generation jobs
 
 Send an authenticated `POST /api/v1/resumes` with `job_description`, optional `template_id`, `job_description_url`, `target_pages` (1 or 2) and `compile_pdf` (defaults to true). Send an `Idempotency-Key` of up to 128 characters and reuse it for transport retries. HTTP 202 returns `job_id`, `state`, `sequence` and `message`. Personal access tokens need `resumes:write` for job operations.
 

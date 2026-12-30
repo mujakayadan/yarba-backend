@@ -102,7 +102,7 @@ def _build_adjustment_prompt(
         direction = (
             f"The compiled PDF is currently {metrics.page_count} page(s) "
             f"(the last page is ~{fill_pct}% full), which EXCEEDS the {target_pages}-page target.\n"
-            f"Action: Tighten wording, shorten verbose bullets, and remove the lowest-relevance "
+            f"Action: Shorten the summary and remove the lowest-relevance "
             f"bullets or secondary entries so the resume fits cleanly on {target_pages} page(s) "
             f"while preserving the strongest evidence for the target role."
         )
@@ -135,7 +135,7 @@ def _build_adjustment_prompt(
         "CRITICAL RULES:\n"
         "- Use ONLY facts present in Portfolio Data or Current Resume JSON.\n"
         "- Preserve the candidate's real profession, section titles, dates, institutions, and skill names.\n"
-        "- Keep personal_information intact. Preserve DOI identifiers and URLs exactly.\n"
+        "- Return summary and selections only. Use the exact section_id, entry_id and bullet_ids from Portfolio Data. Omit summary sections from selections.\n"
         "- Use hyphens for ranges. Avoid em and en dashes.\n"
         "- Return ONLY a single valid JSON object matching the target schema.\n\n"
         f"Job Description:\n{job_description}\n\n"
@@ -342,9 +342,7 @@ async def fit_resume_to_pages(
             break
 
         candidate_content = dict(current_content)
-        candidate_content.update(
-            parsed_output.model_dump(mode="json", exclude={"match_analysis"})
-        )
+        candidate_content.update(parsed_output.resolve(portfolio_data))
         candidate_match = parsed_output.match_analysis or resume.match_analysis
 
         cand_pdf, cand_metrics = await _compile_and_measure(

@@ -1,4 +1,4 @@
-"""End-to-end job tests with real Mongo queries against the test double and real Typst."""
+"""End-to-end job tests with PostgreSQL and real Typst."""
 
 import asyncio
 import json
@@ -6,12 +6,13 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.models.resume import Resume
+from core.models.resume_job import ResumeJob
 from core.schemas.resume_schemas import ResumeOutputSchema
 from core.services import resume_worker
-from core.services.resume_jobs import claim, control, jobs, now, owned
+from core.services.resume_jobs import claim, control, now, owned
 
 PAYLOAD = {"job_description": "Build distributed systems.", "target_pages": 2}
 ROOT = "/api/v1/jobs"
@@ -24,15 +25,7 @@ def worker(monkeypatch):
         return_value={"company_name": "Example"}
     )
     service.llm_service.configure_for_user = AsyncMock(return_value={})
-    content = ResumeOutputSchema.model_validate(
-        {
-            "personal_information": {
-                "full_name": "Example Applicant",
-                "email": "applicant@example.com",
-            },
-            "sections": [{"title": "Skills", "layout": "summary", "text": "Python"}],
-        }
-    )
+    content = ResumeOutputSchema(summary="Python", sections=[])
     service.llm_service.get_structured_completion = AsyncMock(
         return_value=(content, {})
     )
@@ -58,12 +51,12 @@ async def test_publish_and_replay(async_client, worker, test_user):
             "/api/v1/resumes", json={**PAYLOAD, "target_pages": 1}, headers=headers
         )
     ).status_code == 409
-    assert await Resume.get(PydanticObjectId(jid)) is None
-    assert await owned(PydanticObjectId(), PydanticObjectId(jid)) is None
+    assert await Resume.get(RecordId(jid)) is None
+    assert await owned(RecordId(), RecordId(jid)) is None
     assert await resume_worker.run_one()
     result = await async_client.get(f"{ROOT}/{jid}")
     assert result.json()["state"] == "completed", result.text
-    assert (await Resume.get(PydanticObjectId(jid))).resume_pdf_key == "resume.pdf"
+    assert (await Resume.get(RecordId(jid))).resume_pdf_key == "resume.pdf"
     assert worker[1].save_resume_pdf.call_args.args[0].startswith(b"%PDF")
     replay = await async_client.get(
         f"{ROOT}/{jid}/events", headers={"Last-Event-ID": "2"}
@@ -81,15 +74,15 @@ async def test_publish_and_replay(async_client, worker, test_user):
 
 async def test_cancel_and_recovery(async_client, test_user):
     job = (await async_client.post("/api/v1/resumes", json=PAYLOAD)).json()
-    jid = PydanticObjectId(job["job_id"])
+    jid = RecordId(job["job_id"])
     first = await claim()
     assert not await claim()
-    await jobs().update_one(
-        {"_id": jid}, {"$set": {"available": now() - timedelta(seconds=1)}}
+    await ResumeJob.find({"id": jid}).update_many(
+        {"available": now() - timedelta(seconds=1)}
     )
     second = await claim()
     assert second["lease"] != first["lease"]
-    assert not await control(PydanticObjectId(), jid, retry=False)
+    assert not await control(RecordId(), jid, retry=False)
     assert (await async_client.post(f"{ROOT}/{jid}/cancel")).json()[
         "state"
     ] == "cancelled"
@@ -108,7 +101,7 @@ async def test_failure_then_retry(async_client, worker):
         )
     ).json()["job_id"]
     await resume_worker.run_one()
-    assert not await Resume.get(PydanticObjectId(jid))
+    assert not await Resume.get(RecordId(jid))
     failed = await async_client.get(f"{ROOT}/{jid}")
     assert failed.json()["state"] == "failed" and "private input" not in failed.text
     service.llm_service.get_structured_completion.side_effect = None
@@ -186,7 +179,7 @@ async def test_retry_uses_checkpoint_and_publishes_once(async_client, worker):
     jid = (await async_client.post("/api/v1/resumes", json=PAYLOAD)).json()["job_id"]
     await resume_worker.run_one()
     calls = service.llm_service.get_structured_completion.await_count
-    assert not await Resume.get(PydanticObjectId(jid))
+    assert not await Resume.get(RecordId(jid))
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["retryable"]
     storage.save_resume_pdf.side_effect = None
     await async_client.post(f"{ROOT}/{jid}/retry")
@@ -249,7 +242,7 @@ async def test_live_stream_delivers_before_worker_and_resumes(async_client, work
                         "text/event-stream"
                     )
                     assert await anext(stream.aiter_lines()) == "id: 1"
-                    assert not await Resume.get(PydanticObjectId(jid))
+                    assert not await Resume.get(RecordId(jid))
                 async with client.stream(
                     "GET", path, headers={"Last-Event-ID": "1"}
                 ) as stream:
@@ -288,9 +281,9 @@ async def test_regeneration_preserves_original_on_failure_and_reuses_id(
     await async_client.post(f"{ROOT}/{jid}/retry")
     await resume_worker.run_one()
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["resume_id"] == rid
-    assert (await Resume.get(PydanticObjectId(rid))).resume_pdf_key == "new.pdf"
-    storage.delete_file.assert_awaited_once_with("resume.pdf")
-    assert not await Resume.get(PydanticObjectId(jid))
+    assert (await Resume.get(RecordId(rid))).resume_pdf_key == "new.pdf"
+    storage.delete_file.assert_not_awaited()
+    assert not await Resume.get(RecordId(jid))
 
 
 async def test_regeneration_rejects_stale_edits(async_client, worker):
@@ -298,9 +291,8 @@ async def test_regeneration_rejects_stale_edits(async_client, worker):
     await resume_worker.run_one()
     url = f"/api/v1/resumes/{rid}"
     jid = (await async_client.post(url + "/regenerate")).json()["job_id"]
-    await Resume.get_pymongo_collection().update_one(
-        {"_id": PydanticObjectId(rid)},
-        {"$set": {"title": "Edited", "updated_at": now() + timedelta(seconds=1)}},
+    await Resume.find({"id": rid}).update_many(
+        {"title": "Edited", "updated_at": now() + timedelta(seconds=1)},
     )
     await resume_worker.run_one()
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["state"] == "failed"

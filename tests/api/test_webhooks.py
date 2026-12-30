@@ -172,7 +172,7 @@ async def test_resend_webhook_ignores_other_events(
 
 @pytest.mark.asyncio
 async def test_email_resume_service_skips_duplicate(
-    beanie_db,
+    postgres_db,
     enable_email_webhook: None,
 ):
     from core.services.email_resume_service import EmailResumeService
@@ -192,5 +192,5 @@ async def test_email_resume_service_skips_duplicate(
     await service.process_inbound_email("dup-id")
     mock_resend.get_received_email.assert_not_called()
 
-    record = await InboundEmail.find_one(InboundEmail.email_id == "dup-id")
+    record = await InboundEmail.find_one(InboundEmail.table.c.email_id == "dup-id")
     assert record is not None

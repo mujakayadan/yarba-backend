@@ -4,9 +4,8 @@ import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from beanie import PydanticObjectId
-
 from core.constants.legal_documents import APPROVED_LEGAL_DOCUMENTS, LEGAL_VERSION
+from core.database.record import RecordId
 from core.exceptions.base import ValidationException
 from core.models.legal import LegalAcceptance, LegalDocumentType, LegalDocumentVersion
 from core.schemas.legal import LegalAcceptanceRequest, LegalAcceptanceStatus
@@ -42,9 +41,9 @@ class LegalService:
                 {
                     "document_type": doc_type,
                     "is_current": True,
-                    "version": {"$ne": LEGAL_VERSION},
+                    "version": LegalDocumentVersion.table.c.version != LEGAL_VERSION,
                 }
-            ).update_many({"$set": {"is_current": False}})
+            ).update_many({"is_current": False})
             existing = await LegalDocumentVersion.find_one(
                 {"document_type": doc_type, "version": LEGAL_VERSION}
             )
@@ -74,7 +73,7 @@ class LegalService:
 
     async def accept(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         request: LegalAcceptanceRequest,
         evidence: AcceptanceEvidence | None = None,
     ) -> LegalAcceptanceStatus:
@@ -134,7 +133,7 @@ class LegalService:
                 "The Acceptable Use Policy has changed; review it before publishing"
             )
 
-    async def status(self, user_id: PydanticObjectId) -> LegalAcceptanceStatus:
+    async def status(self, user_id: RecordId) -> LegalAcceptanceStatus:
         current = await self._required_current()
         evidence = (
             await LegalAcceptance.find({"user_id": user_id})

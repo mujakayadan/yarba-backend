@@ -8,9 +8,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
-from beanie import PydanticObjectId
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.exceptions.base import (
     BadRequestException,
     ForbiddenException,
@@ -90,7 +89,7 @@ class PortfolioChatService:
         self._validate_subdomain(subdomain)
 
         website = await PortfolioWebsite.find_one(
-            PortfolioWebsite.subdomain == subdomain
+            PortfolioWebsite.table.c.subdomain == subdomain
         )
         if (
             not website
@@ -111,7 +110,7 @@ class PortfolioChatService:
         if not portfolio:
             raise NotFoundException(message="Portfolio not found")
 
-        profile = await Profile.find_one(Profile.user_id == website.user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == website.user_id)
         github_repos: list[dict[str, Any]] = []
         if (
             website.config.chatbot_github_context_enabled
@@ -205,9 +204,9 @@ class PortfolioChatService:
         self,
         *,
         conversation_id: str,
-        user_id: PydanticObjectId,
-        website_id: PydanticObjectId,
-        portfolio_id: PydanticObjectId,
+        user_id: RecordId,
+        website_id: RecordId,
+        portfolio_id: RecordId,
         subdomain: str,
         user_message: str,
         assistant_message: str,
@@ -217,7 +216,7 @@ class PortfolioChatService:
         now = datetime.now(UTC)
         expires_at = now + timedelta(days=CONVERSATION_RETENTION_DAYS)
         conversation = await PortfolioChatConversation.find_one(
-            PortfolioChatConversation.conversation_id == conversation_id
+            PortfolioChatConversation.table.c.conversation_id == conversation_id
         )
         user_entry = PortfolioChatMessageEntry(
             role="user", content=user_message, created_at=now
@@ -270,7 +269,7 @@ class PortfolioChatService:
     ) -> list[ChatMessage]:
         if store_conversations and request.conversation_id:
             stored = await PortfolioChatConversation.find_one(
-                PortfolioChatConversation.conversation_id == conversation_id
+                PortfolioChatConversation.table.c.conversation_id == conversation_id
             )
             if stored and stored.user_id == website_user_id:
                 return [

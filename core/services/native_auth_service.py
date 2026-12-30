@@ -1,22 +1,20 @@
 """Backend-owned password authentication and account action lifecycle."""
 
-import asyncio
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import escape
 from typing import Any
 from urllib.parse import urlencode
 
-from beanie import PydanticObjectId
 from pydantic import EmailStr, SecretStr
-from pymongo import ReturnDocument
-from pymongo.errors import DuplicateKeyError
+from sqlalchemy.exc import IntegrityError
 
 from config.settings import settings
 from core.auth.oauth import VerifiedProviderIdentity
 from core.auth.password import get_password_hash, verify_password
 from core.auth.types import AuthMigrationState, IdentityProvider
+from core.database.init import engine
+from core.database.record import RecordId
 from core.exceptions.base import (
     BadRequestException,
     ConflictException,
@@ -65,11 +63,14 @@ class NativeAuthService:
 
     @staticmethod
     async def _find_user_by_email_insensitive(email: str) -> User | None:
-        pattern = f"^{re.escape(email.strip().lower())}$"
-        return await User.find_one({"email": {"$regex": pattern, "$options": "i"}})
+        from sqlalchemy import func
+
+        return await User.find_one(
+            func.lower(User.table.c.email) == email.strip().lower()
+        )
 
     @staticmethod
-    async def _touch_last_login(user_id: PydanticObjectId) -> None:
+    async def _touch_last_login(user_id: RecordId) -> None:
         user = await User.get(user_id)
         if user is not None:
             now = datetime.now(UTC)
@@ -111,18 +112,12 @@ class NativeAuthService:
                 auth_migration_state=AuthMigrationState.NATIVE,
                 email_verified=False,
             )
-            await user.insert()
-        except DuplicateKeyError as exc:
+            await self._register_identity(user, IdentityProvider.PASSWORD, str(user.id))
+        except IntegrityError as exc:
             raise ConflictException(
                 "Registration is unavailable for these credentials"
             ) from exc
         user_id = require_object_id(user.id)
-        await AuthIdentity(
-            user_id=user_id,
-            provider=IdentityProvider.PASSWORD,
-            provider_subject=str(user_id),
-            provider_email=_canonicalize_email(user.email),
-        ).insert()
         if legal_acceptance is not None:
             await self.legal.accept(user_id, legal_acceptance)
         await self._send_verification_if_configured(user)
@@ -181,10 +176,7 @@ class NativeAuthService:
         await self.legal.validate(legal_acceptance)
         canonical_email = _canonicalize_email(verified.email)
         if await self._find_user_by_email_insensitive(canonical_email) is not None:
-            raise ConflictException(
-                "Account linking is required",
-                error_code="account_linking_required",
-            )
+            return await self._concurrent_login(verified)
 
         username_source = verified.display_name or canonical_email.split("@", 1)[0]
         username = await self._unique_username(username_source)
@@ -197,35 +189,10 @@ class NativeAuthService:
                 auth_migration_state=AuthMigrationState.NATIVE,
                 email_verified=True,
             )
-            await user.insert()
-        except DuplicateKeyError as exc:
-            winner = await self._reload_provider_user(verified)
-            if winner is not None:
-                return await self._issue_auth_result(winner)
-            raise ConflictException(
-                "Account linking is required",
-                error_code="account_linking_required",
-            ) from exc
-
-        user_id = require_object_id(user.id)
-        try:
-            await AuthIdentity(
-                user_id=user_id,
-                provider=verified.provider,
-                provider_subject=verified.subject,
-                provider_email=canonical_email,
-            ).insert()
-        except DuplicateKeyError:
-            await user.delete()
-            winner = await self._reload_provider_user(verified)
-            if winner is None:
-                raise ConflictException(
-                    "Provider sign-in could not be completed"
-                ) from None
-            return await self._issue_auth_result(winner)
-        except Exception:
-            await user.delete()
-            raise
+            await self._register_identity(user, verified.provider, verified.subject)
+        except IntegrityError:
+            return await self._concurrent_login(verified)
+        user_id = user.id
         await self.legal.accept(user_id, legal_acceptance)
         return await self._issue_auth_result(user)
 
@@ -245,7 +212,7 @@ class NativeAuthService:
         """Revoke the current refresh-token family when it is recognized."""
         await self.refresh_tokens.revoke_token(raw_token, reason="logout")
 
-    async def logout_all(self, user_id: PydanticObjectId) -> int:
+    async def logout_all(self, user_id: RecordId) -> int:
         """Revoke all refresh-token families for a user."""
         return await self.refresh_tokens.revoke_all_for_user(
             user_id=user_id,
@@ -372,17 +339,16 @@ class NativeAuthService:
     async def issue_action_token(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         purpose: AuthActionPurpose,
         lifetime: timedelta,
         now: datetime | None = None,
     ) -> SecretStr:
         """Create a one-time opaque token, returning plaintext only to the caller."""
         issued_at = now or datetime.now(UTC)
-        await AuthActionToken.get_pymongo_collection().update_many(
-            {"user_id": user_id, "purpose": purpose, "consumed_at": None},
-            {"$set": {"consumed_at": issued_at}},
-        )
+        await AuthActionToken.find(
+            {"user_id": user_id, "purpose": purpose, "consumed_at": None}
+        ).update_many({"consumed_at": issued_at})
         raw_token = generate_token(AUTH_ACTION_TOKEN_PREFIX, nbytes=48)
         await AuthActionToken(
             token_hash=hash_token(raw_token),
@@ -424,18 +390,14 @@ class NativeAuthService:
         now: datetime | None = None,
     ) -> AuthActionToken:
         consumed_at = now or datetime.now(UTC)
-        document: (
-            dict[str, Any] | None
-        ) = await AuthActionToken.get_pymongo_collection().find_one_and_update(
+        document: dict[str, Any] | None = await AuthActionToken.find(
             {
                 "token_hash": hash_token(raw_token),
                 "purpose": purpose,
                 "consumed_at": None,
-                "expires_at": {"$gt": consumed_at},
-            },
-            {"$set": {"consumed_at": consumed_at}},
-            return_document=ReturnDocument.AFTER,
-        )
+                "expires_at": AuthActionToken.table.c.expires_at > consumed_at,
+            }
+        ).update_returning({"consumed_at": consumed_at})
         if document is None:
             raise BadRequestException("Invalid or expired action token")
         return AuthActionToken.model_validate(document)
@@ -468,20 +430,31 @@ class NativeAuthService:
                 provider_email=_canonicalize_email(user.email),
             ).insert()
 
-    async def _reload_provider_user(
-        self,
-        verified: VerifiedProviderIdentity,
-    ) -> User | None:
-        """Reload a concurrent winner after a provider/email unique-index race."""
-        for _ in range(4):
-            identity = await self._get_identity(
-                verified.provider,
-                verified.subject,
-            )
-            if identity is not None:
-                return await User.get(identity.user_id)
-            await asyncio.sleep(0.01)
-        return None
+    @staticmethod
+    async def _register_identity(
+        user: User, provider: IdentityProvider, subject: str
+    ) -> None:
+        identity = AuthIdentity(
+            user_id=user.id,
+            provider=provider,
+            provider_subject=subject,
+            provider_email=_canonicalize_email(user.email),
+        )
+        async with engine.begin() as conn:
+            await conn.execute(User.table.insert().values(user.values()))
+            await conn.execute(AuthIdentity.table.insert().values(identity.values()))
+
+    async def _concurrent_login(
+        self, verified: VerifiedProviderIdentity
+    ) -> NativeAuthResult:
+        identity = await self._get_identity(verified.provider, verified.subject)
+        if identity:
+            user = await User.get(identity.user_id)
+            if user and user.is_active:
+                return await self._issue_auth_result(user)
+        raise ConflictException(
+            "Account linking is required", error_code="account_linking_required"
+        )
 
     async def _unique_username(self, base: str) -> str:
         normalized = base.lower().replace(" ", "_")

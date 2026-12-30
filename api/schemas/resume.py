@@ -3,9 +3,9 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from core.database.record import RecordId
 from core.schemas.resume_schemas import (  # noqa: F401
     MatchAnalysis,
     ResumeFilter,
@@ -80,10 +80,10 @@ class ResumeUpdate(BaseModel):
 class ResumeResponse(BaseModel):
     """Response schema for resume."""
 
-    id: PydanticObjectId = Field(..., description="Resume ID")
-    user_id: PydanticObjectId = Field(..., description="User ID")
-    profile_id: PydanticObjectId = Field(..., description="Profile ID")
-    portfolio_id: PydanticObjectId = Field(..., description="Portfolio ID")
+    id: RecordId = Field(..., description="Resume ID")
+    user_id: RecordId = Field(..., description="User ID")
+    profile_id: RecordId = Field(..., description="Profile ID")
+    portfolio_id: RecordId = Field(..., description="Portfolio ID")
     title: str = Field(..., description="Resume title")
     template_id: str | None = Field(None, description="Template ID")
     target_pages: int | None = Field(

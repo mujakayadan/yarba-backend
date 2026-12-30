@@ -1,20 +1,17 @@
-"""CoverLetter model for MongoDB using Beanie ODM."""
+"""CoverLetter model."""
 
 from datetime import UTC, datetime
 
-from beanie import Document, Link, PydanticObjectId
 from pydantic import BaseModel, Field
 
+from core.database import tables
+from core.database.record import Record, RecordId
 from core.models.document_config import (
-    BSON_DATETIME_ENCODERS,
     DOCUMENT_MODEL_CONFIG,
     NESTED_MODEL_CONFIG,
 )
 
-from .portfolio import Portfolio
-from .profile import Profile
-from .resume import LLMUsageStats, Resume
-from .user import User
+from .resume import LLMUsageStats
 
 
 class CoverLetterSection(BaseModel):
@@ -28,17 +25,13 @@ class CoverLetterSection(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
 
-class CoverLetter(Document):
-    """CoverLetter model for MongoDB using Beanie ODM."""
+class CoverLetter(Record):
+    """CoverLetter model."""
 
-    user_id: PydanticObjectId
-    user: Link[User] | None = None
-    profile_id: PydanticObjectId | None = None
-    profile: Link[Profile] | None = None
-    portfolio_id: PydanticObjectId | None = None
-    portfolio: Link[Portfolio] | None = None
-    resume_id: PydanticObjectId
-    resume: Link[Resume] | None = None
+    user_id: RecordId
+    profile_id: RecordId | None = None
+    portfolio_id: RecordId | None = None
+    resume_id: RecordId
 
     title: str | None = None
     template_id: str | None = "default"
@@ -63,10 +56,4 @@ class CoverLetter(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "cover_letters"
-        use_state_management = True
-        indexes = ["user_id", "profile_id", "portfolio_id", "resume_id"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.cover_letters

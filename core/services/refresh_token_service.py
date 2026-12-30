@@ -5,11 +5,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from beanie import PydanticObjectId
 from pydantic import SecretStr
-from pymongo import ReturnDocument
 
 from config.settings import settings
+from core.database.record import RecordId
 from core.models.refresh_token_session import (
     RefreshTokenDeviceMetadata,
     RefreshTokenSession,
@@ -66,7 +65,7 @@ class RefreshTokenService:
     async def create_session(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         device: RefreshTokenDeviceMetadata | None = None,
         now: datetime | None = None,
     ) -> IssuedRefreshToken:
@@ -96,43 +95,44 @@ class RefreshTokenService:
         current_hash = hash_token(raw_token)
         replacement = generate_token(REFRESH_TOKEN_PREFIX, nbytes=48)
         replacement_hash = hash_token(replacement)
-        collection = RefreshTokenSession.get_pymongo_collection()
 
         session = self._from_document(
-            await collection.find_one_and_update(
+            await RefreshTokenSession.find(
                 {
                     "token_hash": current_hash,
                     "revoked_at": None,
-                    "expires_at": {"$gt": rotated_at},
-                },
+                    "expires_at": RefreshTokenSession.table.c.expires_at > rotated_at,
+                }
+            ).update_returning(
                 {
-                    "$set": {
-                        "token_hash": replacement_hash,
-                        "last_used_at": rotated_at,
-                        "last_rotated_at": rotated_at,
-                        "updated_at": rotated_at,
-                    },
-                    "$push": {"used_token_hashes": current_hash},
-                    "$inc": {"rotation_count": 1},
-                },
-                return_document=ReturnDocument.AFTER,
+                    "token_hash": replacement_hash,
+                    "last_used_at": rotated_at,
+                    "last_rotated_at": rotated_at,
+                    "updated_at": rotated_at,
+                    "used_token_hashes": RefreshTokenSession.table.c.used_token_hashes
+                    + [current_hash],
+                    "rotation_count": RefreshTokenSession.table.c.rotation_count + 1,
+                }
             )
         )
         if session is not None:
             return IssuedRefreshToken(token=SecretStr(replacement), session=session)
 
         reused_session = self._from_document(
-            await collection.find_one_and_update(
-                {"used_token_hashes": current_hash, "revoked_at": None},
+            await RefreshTokenSession.find(
                 {
-                    "$set": {
-                        "revoked_at": rotated_at,
-                        "reuse_detected_at": rotated_at,
-                        "revocation_reason": "refresh_token_reuse",
-                        "updated_at": rotated_at,
-                    }
-                },
-                return_document=ReturnDocument.AFTER,
+                    "used_token_hashes": RefreshTokenSession.table.c.used_token_hashes.contains(
+                        [current_hash]
+                    ),
+                    "revoked_at": None,
+                }
+            ).update_returning(
+                {
+                    "revoked_at": rotated_at,
+                    "reuse_detected_at": rotated_at,
+                    "revocation_reason": "refresh_token_reuse",
+                    "updated_at": rotated_at,
+                }
             )
         )
         if reused_session is not None:
@@ -160,18 +160,14 @@ class RefreshTokenService:
     ) -> RefreshTokenSession | None:
         """Revoke one refresh-token family."""
         revoked_at = now or datetime.now(UTC)
-        document = (
-            await RefreshTokenSession.get_pymongo_collection().find_one_and_update(
-                {"family_id": family_id, "revoked_at": None},
-                {
-                    "$set": {
-                        "revoked_at": revoked_at,
-                        "revocation_reason": reason,
-                        "updated_at": revoked_at,
-                    }
-                },
-                return_document=ReturnDocument.AFTER,
-            )
+        document = await RefreshTokenSession.find(
+            {"family_id": family_id, "revoked_at": None}
+        ).update_returning(
+            {
+                "revoked_at": revoked_at,
+                "revocation_reason": reason,
+                "updated_at": revoked_at,
+            }
         )
         return self._from_document(document)
 
@@ -197,25 +193,24 @@ class RefreshTokenService:
     async def revoke_all_for_user(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         reason: str = "user_revoked_all",
         now: datetime | None = None,
     ) -> int:
         """Revoke every active refresh-token family for a user."""
         revoked_at = now or datetime.now(UTC)
-        result = await RefreshTokenSession.get_pymongo_collection().update_many(
-            {"user_id": user_id, "revoked_at": None},
+        result = await RefreshTokenSession.find(
+            {"user_id": user_id, "revoked_at": None}
+        ).update_many(
             {
-                "$set": {
-                    "revoked_at": revoked_at,
-                    "revocation_reason": reason,
-                    "updated_at": revoked_at,
-                }
-            },
+                "revoked_at": revoked_at,
+                "revocation_reason": reason,
+                "updated_at": revoked_at,
+            }
         )
-        return result.modified_count
+        return result
 
 
 def _as_utc(value: datetime) -> datetime:
-    """Normalize MongoDB's potentially naive UTC datetimes for comparison."""
+    """Normalize PostgreSQL's potentially naive UTC datetimes for comparison."""
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

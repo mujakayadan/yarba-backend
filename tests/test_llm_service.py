@@ -3,15 +3,15 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.models.profile import Profile
 from core.services.llm_service import LLMService
 
 
 @pytest.fixture
 def sample_profile():
-    user_id = PydanticObjectId()
+    user_id = RecordId()
     profile = MagicMock()
     profile.user_id = user_id
     profile.email = "test@example.com"
@@ -37,7 +37,9 @@ async def test_llm_init(mock_litellm):
 
 @pytest.mark.asyncio
 @patch("core.services.llm_service.litellm")
-async def test_configure_for_user(mock_litellm, beanie_db, sample_profile, monkeypatch):
+async def test_configure_for_user(
+    mock_litellm, postgres_db, sample_profile, monkeypatch
+):
     user_id = sample_profile.user_id
     find_mock = AsyncMock(return_value=sample_profile)
     monkeypatch.setattr(Profile, "find_one", find_mock)

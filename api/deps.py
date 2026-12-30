@@ -6,8 +6,6 @@ from io import BytesIO
 from pathlib import Path
 from typing import Annotated
 
-from beanie import Document, PydanticObjectId
-from bson.errors import InvalidId
 from fastapi import Depends, HTTPException, UploadFile, status
 from PIL import Image
 
@@ -21,6 +19,8 @@ from api.middleware.auth import (
 )
 from config.settings import settings
 from core.auth.oauth import AiohttpJwksFetcher, JwksCache, OAuthIdTokenVerifier
+from core.database.record import Record as Document
+from core.database.record import RecordId
 from core.job_extractor.extract_job import JobExtractor
 from core.models.profile import Profile
 from core.models.user import AuthenticatedUser
@@ -105,11 +105,11 @@ def resolve_upload_content_type(
     )
 
 
-def parse_object_id(value: str, label: str = "ID") -> PydanticObjectId:
-    """Parse a MongoDB ObjectId string or raise HTTP 400."""
+def parse_object_id(value: str, label: str = "ID") -> RecordId:
+    """Parse a record ID string or raise HTTP 400."""
     try:
-        return PydanticObjectId(value)
-    except (InvalidId, ValueError, TypeError) as exc:
+        return RecordId(value)
+    except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid {label} format",
@@ -181,7 +181,7 @@ async def validate_upload(
 async def get_current_profile(current_user: CurrentActiveUser) -> Profile:
     """Fetch the current user's profile or raise HTTP 404."""
     profile = await Profile.find_one(
-        Profile.user_id == require_object_id(current_user.id)
+        Profile.table.c.user_id == require_object_id(current_user.id)
     )
     if not profile:
         raise HTTPException(
@@ -196,13 +196,13 @@ CurrentProfile = Annotated[Profile, Depends(get_current_profile)]
 
 async def get_owned_resource[TDocument: Document](
     model_cls: type[TDocument],
-    resource_id: PydanticObjectId,
-    user_id: PydanticObjectId,
+    resource_id: RecordId,
+    user_id: RecordId,
     label: str = "Resource",
     *,
     forbidden_on_mismatch: bool = False,
 ) -> TDocument:
-    """Fetch a Beanie document by ID and enforce user ownership."""
+    """Fetch a record by ID and enforce user ownership."""
     doc = await model_cls.get(resource_id)
     if not doc:
         raise HTTPException(

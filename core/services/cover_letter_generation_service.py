@@ -3,9 +3,8 @@
 import json
 from datetime import UTC, datetime
 
-from beanie import PydanticObjectId
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
@@ -32,7 +31,7 @@ class CoverLetterGenerationService:
         self.typst_service = typst_service
         self.logger = get_logger(self.__class__.__name__)
 
-    async def configure_for_user(self, user_id: PydanticObjectId) -> None:
+    async def configure_for_user(self, user_id: RecordId) -> None:
         """Configure the service for a specific user.
 
         Args:
@@ -44,7 +43,7 @@ class CoverLetterGenerationService:
         )
 
     async def get_cover_letter_data(
-        self, cover_letter_id: PydanticObjectId
+        self, cover_letter_id: RecordId
     ) -> tuple[CoverLetter, Profile, Portfolio, Resume | None]:
         """Get the cover letter, profile, portfolio, and resume data for a cover letter.
 
@@ -78,7 +77,7 @@ class CoverLetterGenerationService:
         else:
             # Try to get default portfolio for user
             portfolio = await Portfolio.find_one(
-                Portfolio.user_id == cover_letter.user_id
+                Portfolio.table.c.user_id == cover_letter.user_id
             )
 
         if not portfolio:
@@ -128,7 +127,7 @@ class CoverLetterGenerationService:
 
     async def generate_cover_letter_content(
         self,
-        cover_letter_id: PydanticObjectId,
+        cover_letter_id: RecordId,
         regenerate: bool = False,
     ) -> str:
         """Generate content for a cover letter.
@@ -283,7 +282,7 @@ Candidate Name: {candidate_name}
 
     async def generate_typst(
         self,
-        cover_letter_id: PydanticObjectId,
+        cover_letter_id: RecordId,
     ) -> str:
         """Generate Typst input for a cover letter.
 
@@ -352,7 +351,7 @@ Candidate Name: {candidate_name}
 
     async def generate_pdf(
         self,
-        cover_letter_id: PydanticObjectId,
+        cover_letter_id: RecordId,
     ) -> bytes:
         """Generate PDF for a cover letter.
 

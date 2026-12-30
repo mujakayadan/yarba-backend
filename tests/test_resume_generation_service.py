@@ -3,8 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.models.profile import Profile
 from core.models.resume import Resume
 from core.services.resume_generation_service import ResumeGenerationService
@@ -41,14 +41,14 @@ async def test_get_resume_data_raises_when_resume_missing(
 ):
     monkeypatch.setattr(Resume, "get", AsyncMock(return_value=None))
     with pytest.raises(ValueError, match="Resume with ID"):
-        await generation_service.get_resume_data(PydanticObjectId())
+        await generation_service.get_resume_data(RecordId())
 
 
 @pytest.mark.asyncio
 async def test_get_resume_data_success(generation_service, monkeypatch):
-    user_id = PydanticObjectId()
-    profile_id = PydanticObjectId()
-    portfolio_id = PydanticObjectId()
+    user_id = RecordId()
+    profile_id = RecordId()
+    portfolio_id = RecordId()
     profile = make_profile(user_id=user_id)
     profile.id = profile_id
     portfolio = make_portfolio(user_id=user_id, profile_id=profile_id)
@@ -75,29 +75,11 @@ async def test_get_resume_data_success(generation_service, monkeypatch):
 
 
 def _sample_resume_output(with_match: bool = True):
-    from core.schemas.portfolio_llm_schemas import (
-        PortfolioSectionLLMSchema,
-        TagGroupLLMSchema,
-    )
     from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 
     return ResumeOutputSchema(
-        personal_information={
-            "full_name": "Test User",
-            "email": "test@example.com",
-        },
-        sections=[
-            PortfolioSectionLLMSchema(
-                title="Career Summary",
-                layout="summary",
-                text="Experienced in Python and distributed systems.",
-            ),
-            PortfolioSectionLLMSchema(
-                title="Skills",
-                layout="grouped_tags",
-                groups=[TagGroupLLMSchema(label="Languages", tags=["Python"])],
-            ),
-        ],
+        summary="Experienced in Python and distributed systems.",
+        sections=[],
         match_analysis=(
             MatchAnalysis(
                 score=88,
@@ -113,9 +95,9 @@ def _sample_resume_output(with_match: bool = True):
 
 @pytest.mark.asyncio
 async def test_generate_resume_textual_content_persists_match_analysis(
-    beanie_db, generation_service
+    test_user, generation_service
 ):
-    user_id = PydanticObjectId()
+    user_id = test_user.id
     profile = make_profile(user_id=user_id)
     await profile.insert()
     portfolio = make_portfolio(user_id=user_id, profile_id=profile.id)
@@ -173,9 +155,9 @@ async def test_generate_resume_textual_content_persists_match_analysis(
 
 @pytest.mark.asyncio
 async def test_generate_resume_textual_content_keeps_match_analysis_none_when_omitted(
-    beanie_db, generation_service
+    test_user, generation_service
 ):
-    user_id = PydanticObjectId()
+    user_id = test_user.id
     profile = make_profile(user_id=user_id)
     await profile.insert()
     portfolio = make_portfolio(user_id=user_id, profile_id=profile.id)

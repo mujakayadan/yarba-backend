@@ -3,9 +3,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId, SortDirection
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 
 from ..exceptions.base import NotFoundException
 from ..models.cover_letter import CoverLetter
@@ -31,24 +30,20 @@ class CoverLetterService:
         self.logger = get_logger(self.__class__.__name__)
 
     async def get_cover_letter_by_id(
-        self, cover_letter_id: PydanticObjectId, user_id: PydanticObjectId
+        self, cover_letter_id: RecordId, user_id: RecordId
     ) -> CoverLetter:
         cover_letter = await CoverLetter.get(cover_letter_id)
         if not cover_letter or cover_letter.user_id != user_id:
             raise NotFoundException("Cover letter not found")
         return cover_letter
 
-    async def get_cover_letters_by_user(
-        self, user_id: PydanticObjectId
-    ) -> list[CoverLetter]:
+    async def get_cover_letters_by_user(self, user_id: RecordId) -> list[CoverLetter]:
         return await CoverLetter.find({"user_id": user_id}).to_list()
 
-    async def get_latest_cover_letter(
-        self, user_id: PydanticObjectId
-    ) -> CoverLetter | None:
+    async def get_latest_cover_letter(self, user_id: RecordId) -> CoverLetter | None:
         items = (
             await CoverLetter.find({"user_id": user_id})
-            .sort([("created_at", SortDirection.DESCENDING)])
+            .sort([("created_at", -1)])
             .limit(1)
             .to_list()
         )
@@ -56,10 +51,10 @@ class CoverLetterService:
 
     async def create_cover_letter(
         self,
-        user_id: PydanticObjectId,
-        resume_id: PydanticObjectId,
-        profile_id: PydanticObjectId | None = None,
-        portfolio_id: PydanticObjectId | None = None,
+        user_id: RecordId,
+        resume_id: RecordId,
+        profile_id: RecordId | None = None,
+        portfolio_id: RecordId | None = None,
         template_id: str | None = None,
     ) -> CoverLetter:
         if not await User.get(user_id):
@@ -97,8 +92,8 @@ class CoverLetterService:
 
     async def update_cover_letter(
         self,
-        cover_letter_id: PydanticObjectId,
-        user_id: PydanticObjectId,
+        cover_letter_id: RecordId,
+        user_id: RecordId,
         **kwargs: Any,
     ) -> CoverLetter:
         cover_letter = await self.get_cover_letter_by_id(cover_letter_id, user_id)
@@ -118,7 +113,7 @@ class CoverLetterService:
         return cover_letter
 
     async def delete_cover_letter(
-        self, cover_letter_id: PydanticObjectId, user_id: PydanticObjectId
+        self, cover_letter_id: RecordId, user_id: RecordId
     ) -> bool:
         cover_letter = await self.get_cover_letter_by_id(cover_letter_id, user_id)
         if cover_letter.resume_id:
@@ -131,7 +126,7 @@ class CoverLetterService:
         return True
 
     async def duplicate_cover_letter(
-        self, cover_letter_id: PydanticObjectId, user_id: PydanticObjectId
+        self, cover_letter_id: RecordId, user_id: RecordId
     ) -> CoverLetter:
         """Clone an owned cover letter without copying its stored PDF key."""
         source = await self.get_cover_letter_by_id(cover_letter_id, user_id)
@@ -161,7 +156,7 @@ class CoverLetterService:
         return duplicated
 
     def _build_filter_query(
-        self, user_id: PydanticObjectId, filter_params: Any
+        self, user_id: RecordId, filter_params: Any
     ) -> dict[str, Any]:
         query: dict[str, Any] = {"user_id": user_id}
         for field in ("profile_id", "portfolio_id", "template_id", "resume_id"):
@@ -171,23 +166,23 @@ class CoverLetterService:
         return query
 
     async def filter_cover_letters(
-        self, user_id: PydanticObjectId, filter_params: Any
+        self, user_id: RecordId, filter_params: Any
     ) -> list[CoverLetter]:
         if not await User.get(user_id):
             raise NotFoundException("User not found")
 
         query = self._build_filter_query(user_id, filter_params)
         sort_map = {
-            "updated_desc": ("updated_at", SortDirection.DESCENDING),
-            "updated_asc": ("updated_at", SortDirection.ASCENDING),
-            "created_desc": ("created_at", SortDirection.DESCENDING),
-            "created_asc": ("created_at", SortDirection.ASCENDING),
-            "template_asc": ("template_id", SortDirection.ASCENDING),
-            "template_desc": ("template_id", SortDirection.DESCENDING),
+            "updated_desc": ("updated_at", -1),
+            "updated_asc": ("updated_at", 1),
+            "created_desc": ("created_at", -1),
+            "created_asc": ("created_at", 1),
+            "template_asc": ("template_id", 1),
+            "template_desc": ("template_id", -1),
         }
         sort_by = getattr(filter_params, "sort_by", None) or "updated_desc"
         cursor = CoverLetter.find(query).sort(
-            [sort_map.get(sort_by, ("updated_at", SortDirection.DESCENDING))]
+            [sort_map.get(sort_by, ("updated_at", -1))]
         )
         skip = getattr(filter_params, "skip", None)
         if skip is not None:
@@ -197,9 +192,7 @@ class CoverLetterService:
             cursor = cursor.limit(limit)
         return await cursor.to_list()
 
-    async def count_cover_letters(
-        self, user_id: PydanticObjectId, filter_params: Any
-    ) -> int:
+    async def count_cover_letters(self, user_id: RecordId, filter_params: Any) -> int:
         if not await User.get(user_id):
             raise NotFoundException("User not found")
         query = self._build_filter_query(user_id, filter_params)

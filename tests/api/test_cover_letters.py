@@ -3,10 +3,10 @@
 from unittest.mock import MagicMock
 
 import pytest
-from beanie import PydanticObjectId
 from fastapi import status
 from httpx import AsyncClient
 
+from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.resume import Resume
 
@@ -68,7 +68,7 @@ async def test_get_cover_letter_not_found(
     async_client: AsyncClient, auth_headers: dict
 ):
     """Test getting a missing cover letter."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.get(
         f"/api/v1/cover-letters/{missing_id}",
         headers=auth_headers,
@@ -99,7 +99,7 @@ async def test_update_cover_letter_not_found(
     async_client: AsyncClient, auth_headers: dict
 ):
     """Test updating a missing cover letter."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.patch(
         f"/api/v1/cover-letters/{missing_id}",
         json={"content": "Updated"},
@@ -135,7 +135,7 @@ async def test_delete_cover_letter_not_found(
     async_client: AsyncClient, auth_headers: dict
 ):
     """Test deleting a missing cover letter."""
-    missing_id = PydanticObjectId()
+    missing_id = RecordId()
     response = await async_client.delete(
         f"/api/v1/cover-letters/{missing_id}",
         headers=auth_headers,
@@ -213,7 +213,7 @@ async def test_duplicate_cover_letter_success(
     assert body["resume_id"] == str(test_resume.id)
     assert body["has_pdf"] is False
 
-    copied = await CoverLetter.get(PydanticObjectId(body["id"]))
+    copied = await CoverLetter.get(RecordId(body["id"]))
     assert copied is not None
     assert copied.cover_letter_pdf_key is None
 
@@ -232,9 +232,13 @@ async def test_duplicate_cover_letter_enforces_ownership(
     auth_headers: dict,
 ):
     """Duplicating a cover letter owned by another user returns 404."""
+    from tests.factories import make_user
+
+    other = make_user(username="other", email="other@example.com")
+    await other.insert()
     other_cover_letter = CoverLetter(
-        user_id=PydanticObjectId(),
-        resume_id=PydanticObjectId(),
+        user_id=other.id,
+        resume_id=RecordId(),
         title="Other Cover Letter",
         content="Private",
     )

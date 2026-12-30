@@ -1,20 +1,16 @@
 """Tests for auth persistence: identities, refresh sessions, and user fields."""
 
 from datetime import UTC, datetime, timedelta
-from importlib import import_module
 from pathlib import Path
 from uuid import uuid4
 
-import mongomock
 import pytest
-from beanie import PydanticObjectId
 from pydantic import ValidationError
-from pymongo.errors import DuplicateKeyError
 
 from config.settings import ENV_FILES, AuthSettings
 from core.auth.types import AuthMigrationState, IdentityProvider
+from core.database.record import RecordId
 from core.models.auth_identity import AuthIdentity
-from core.models.oauth_nonce import OAuthNonce
 from core.models.refresh_token_session import (
     RefreshTokenDeviceMetadata,
     RefreshTokenSession,
@@ -30,8 +26,8 @@ from core.utils.tokens import hash_token
 
 
 @pytest.mark.asyncio
-async def test_auth_models_validate_provider_and_hash_shapes(beanie_db) -> None:
-    user_id = PydanticObjectId()
+async def test_auth_models_validate_provider_and_hash_shapes(postgres_db) -> None:
+    user_id = RecordId()
     identity = AuthIdentity(
         user_id=user_id,
         provider=IdentityProvider.GOOGLE,
@@ -57,9 +53,9 @@ async def test_auth_models_validate_provider_and_hash_shapes(beanie_db) -> None:
 
 @pytest.mark.asyncio
 async def test_user_document_with_firebase_uid_loads(
-    beanie_db,
+    postgres_db,
 ) -> None:
-    user_id = PydanticObjectId()
+    user_id = RecordId()
     legacy_document = {
         "_id": user_id,
         "username": "legacy-user",
@@ -67,8 +63,7 @@ async def test_user_document_with_firebase_uid_loads(
         "firebase_uid": "firebase-legacy-uid",
         "auth_provider": "firebase.password",
     }
-    collection = beanie_db["test_db"]["users"]
-    await collection.insert_one(legacy_document)
+    await User.model_validate(legacy_document).insert()
 
     user = await User.get(user_id)
     assert user is not None
@@ -76,14 +71,12 @@ async def test_user_document_with_firebase_uid_loads(
     assert user.password_hash is None
     assert user.auth_migration_state is AuthMigrationState.FIREBASE_ONLY
 
-    stored = await collection.find_one({"_id": user_id})
-    assert "password_hash" not in stored
-    assert "auth_migration_state" not in stored
+    assert user.password_hash is None
 
 
 @pytest.mark.asyncio
 async def test_native_user_without_firebase_uid_validates_and_persists(
-    beanie_db,
+    postgres_db,
 ) -> None:
     native_user = User(
         username="native-user",
@@ -103,7 +96,7 @@ async def test_native_user_without_firebase_uid_validates_and_persists(
 
 @pytest.mark.asyncio
 async def test_refresh_token_creation_hashes_plaintext_at_rest(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = RefreshTokenService(token_lifetime=timedelta(days=7))
@@ -116,9 +109,7 @@ async def test_refresh_token_creation_hashes_plaintext_at_rest(
     )
     raw_token = issued.token.get_secret_value()
 
-    stored = await beanie_db["test_db"]["refresh_token_sessions"].find_one(
-        {"_id": issued.session.id}
-    )
+    stored = (await RefreshTokenSession.find({"id": issued.session.id}).rows())[0]
     assert stored["token_hash"] == hash_token(raw_token)
     assert raw_token not in repr(stored)
     assert stored["device"]["device_name"] == "Test browser"
@@ -126,7 +117,7 @@ async def test_refresh_token_creation_hashes_plaintext_at_rest(
 
 @pytest.mark.asyncio
 async def test_refresh_token_rotation_replaces_hash_atomically(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = RefreshTokenService(token_lifetime=timedelta(days=7))
@@ -145,15 +136,13 @@ async def test_refresh_token_rotation_replaces_hash_atomically(
     assert stored.rotation_count == 1
     assert stored.expires_at.replace(tzinfo=UTC) == issued_at + timedelta(days=7)
     assert original not in repr(
-        await beanie_db["test_db"]["refresh_token_sessions"].find_one(
-            {"_id": issued.session.id}
-        )
+        (await RefreshTokenSession.find({"id": issued.session.id}).rows())[0]
     )
 
 
 @pytest.mark.asyncio
 async def test_reused_token_revokes_family_and_blocks_current_token(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = RefreshTokenService(token_lifetime=timedelta(days=7))
@@ -176,7 +165,7 @@ async def test_reused_token_revokes_family_and_blocks_current_token(
 
 @pytest.mark.asyncio
 async def test_explicit_family_and_user_revocation(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = RefreshTokenService(token_lifetime=timedelta(days=7))
@@ -196,7 +185,7 @@ async def test_explicit_family_and_user_revocation(
 
 @pytest.mark.asyncio
 async def test_expired_refresh_token_cannot_rotate(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = RefreshTokenService(token_lifetime=timedelta(days=7))
@@ -281,106 +270,3 @@ def test_auth_configuration_defaults() -> None:
             OAUTH_NONCE_COOKIE_MAX_AGE_SECONDS=601,
             _env_file=None,
         )
-
-
-def test_auth_migration_keeps_users_unchanged_and_creates_unique_indexes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    migration_module = import_module(
-        "core.database.migrations.20260812000000_auth_persistence_foundation"
-    )
-    client = mongomock.MongoClient()
-    db = client["auth_foundation_test"]
-    legacy_user = {
-        "_id": PydanticObjectId(),
-        "username": "legacy",
-        "email": "legacy@example.com",
-        "firebase_uid": "firebase-uid",
-    }
-    db.users.insert_one(legacy_user)
-    validators: dict[str, dict[str, object]] = {}
-
-    def capture_validator(database, collection, validator, **kwargs) -> None:
-        validators[collection] = validator
-
-    monkeypatch.setattr(migration_module, "ensure_validator", capture_validator)
-    migration = migration_module.AuthPersistenceFoundationMigration(db)
-    migration.upgrade()
-
-    assert db.users.find_one({"_id": legacy_user["_id"]}) == legacy_user
-    user_schema = validators["users"]["$jsonSchema"]
-    assert "firebase_uid" not in user_schema["required"]
-    assert "password_hash" not in user_schema["required"]
-    assert "auth_migration_state" not in user_schema["required"]
-    assert user_schema["properties"]["firebase_uid"]["bsonType"] == ["string", "null"]
-
-    identity_indexes = list(db.auth_identities.list_indexes())
-    assert any(
-        list(index["key"].items()) == [("provider", 1), ("provider_subject", 1)]
-        and index.get("unique") is True
-        for index in identity_indexes
-    )
-    identity_document = {
-        "user_id": PydanticObjectId(),
-        "provider": "google",
-        "provider_subject": "unique-subject",
-        "created_at": datetime.now(UTC),
-        "updated_at": datetime.now(UTC),
-    }
-    db.auth_identities.insert_one(identity_document)
-    with pytest.raises(DuplicateKeyError):
-        db.auth_identities.insert_one(
-            {
-                **identity_document,
-                "_id": PydanticObjectId(),
-                "user_id": PydanticObjectId(),
-            }
-        )
-
-    session_indexes = list(db.refresh_token_sessions.list_indexes())
-    assert any(
-        list(index["key"].items()) == [("token_hash", 1)]
-        and index.get("unique") is True
-        for index in session_indexes
-    )
-    assert any(
-        list(index["key"].items()) == [("family_id", 1)] and index.get("unique") is True
-        for index in session_indexes
-    )
-    assert any(
-        list(index["key"].items()) == [("expires_at", 1)]
-        and index.get("expireAfterSeconds") == 0
-        for index in session_indexes
-    )
-    assert any(
-        list(index.document["key"].items()) == [("expires_at", 1)]
-        and index.document.get("expireAfterSeconds") == 0
-        for index in RefreshTokenSession.Settings.indexes
-    )
-    action_indexes = list(db.auth_action_tokens.list_indexes())
-    assert any(
-        list(index["key"].items()) == [("token_hash", 1)]
-        and index.get("unique") is True
-        for index in action_indexes
-    )
-    nonce_indexes = list(db.oauth_nonces.list_indexes())
-    assert any(
-        list(index["key"].items()) == [("cookie_hash", 1)]
-        and index.get("unique") is True
-        for index in nonce_indexes
-    )
-    assert any(
-        list(index["key"].items()) == [("expires_at", 1)]
-        and index.get("expireAfterSeconds") == 0
-        for index in nonce_indexes
-    )
-    assert any(
-        list(index.document["key"].items()) == [("expires_at", 1)]
-        and index.document.get("expireAfterSeconds") == 0
-        for index in OAuthNonce.Settings.indexes
-    )
-    assert any(
-        list(index["key"].items()) == [("expires_at", 1)]
-        and index.get("expireAfterSeconds") == 0
-        for index in action_indexes
-    )

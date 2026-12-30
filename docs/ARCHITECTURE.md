@@ -49,7 +49,7 @@ flowchart TB
 
     subgraph persistence [Persistence]
         REPO[Repositories]
-        BEANIE[(MongoDB / Beanie)]
+        POSTGRES[(PostgreSQL / SQLAlchemy)]
     end
 
     HTTP --> EH --> LOG --> RL --> AUTH
@@ -58,7 +58,7 @@ flowchart TB
     RG --> PS & LLM & LS & REPO
     CG --> PS & LLM & LS & REPO
     ES --> RG & JS & REPO
-    REPO --> BEANIE
+    REPO --> POSTGRES
     LLM --> Providers[LiteLLM → OpenAI / Anthropic / Gemini]
     LS --> PDF[typst → PDF bytes]
 ```
@@ -95,7 +95,7 @@ Routers stay thin: validate input, resolve dependencies, call a service, map the
 
 1. **Environment** — loads `.env.local` (preferred) or `.env` via `python-dotenv`.
 2. **Lifespan** — on startup:
-   - `init_db()` connects to MongoDB and registers Beanie document models (`User`, `Resume`, `CoverLetter`, `Profile`, `Portfolio`, `PortfolioWebsite`, `InboundEmail`, `UnknownEmailSender`).
+   - `init_db()` checks PostgreSQL connectivity.
    - Startup logs how many Google OAuth audiences are configured.
 3. **Middleware** — error handling, logging, rate limiting (see below).
 4. **Routers** — mounted under `/api/v1` with OpenAPI tag metadata.
@@ -110,7 +110,7 @@ Static profile pictures are served from `/static/...` when `storage.provider` is
 |---------|----------------|
 | Identity | Password hashes and direct Google and Apple ID tokens |
 | Token verification | `api/middleware/auth.py` — Yarba JWT or agent personal access token |
-| User resolution | `AuthenticatedUser` model linked to MongoDB `User` document |
+| User resolution | `AuthenticatedUser` model linked to PostgreSQL `User` document |
 | Dependency injection | `CurrentUser` / `CurrentActiveUser` annotations in `api/dependencies/auth.py` |
 
 Unauthenticated routes include health checks, OpenAPI docs, and inbound webhooks (verified separately via Svix).
@@ -171,7 +171,7 @@ does not author new ones from scratch.
 
 ## Resume generation pipeline
 
-REST and MCP submit work to the same MongoDB collection. The email and application preparation services wait for a result from that queue because they need a completed attachment or résumé ID.
+REST and MCP submit work to the same PostgreSQL job table. The email and application preparation services wait for a result from that queue because they need a completed attachment or résumé ID.
 
 ### Job lifecycle
 
@@ -180,11 +180,11 @@ REST and MCP submit work to the same MongoDB collection. The email and applicati
 3. The worker loads the profile and portfolio, checks eligibility, extracts the role and tailors a private draft. Selection and summary writing share one model call. GPT-6 requests omit temperature to preserve reasoning defaults. Successful tailoring is checkpointed before PDF compilation.
 4. Typst compiles the draft. For a one- or two-page target, pdfminer measures each candidate. The fitter can try compact spacing and up to two model revisions. The final result includes actual page count, last-page fill and fit status. A best-effort fit can miss the target.
 5. The worker saves the PDF when requested, records the winning draft and storage key, then inserts the complete résumé at the reserved job ID. Recovery can repeat publication without inserting a second résumé. Regeneration publishes to the existing ID only if the owner and original update timestamp still match. Failed or cancelled regeneration leaves the saved résumé intact. Completion clears the draft.
-6. Cancellation invalidates the lease before finalization. A provider call already in progress can still incur cost. Failed jobs can be retried within a four-claim budget. A claim times out after ten minutes. MongoDB expires terminal job records after seven days. Account deletion also removes the user's jobs.
+6. Cancellation invalidates the lease before finalization. A provider call already in progress can still incur cost. Failed jobs can be retried within a four-claim budget. A claim times out after ten minutes. The worker expires terminal job records after seven days. Account deletion also removes the user's jobs.
 
 ### Progress delivery
 
-Each state transition appends an event and updates the job in one MongoDB operation. Event IDs start at 1. The REST stream replays events after the supplied cursor and sends idle comments roughly every 12 seconds. Disconnecting leaves generation running. Responses exclude request and draft data. The MCP stream uses the same ordered events and returns a single terminal JSON-RPC result.
+Each state transition appends an event and updates the job in one SQL update. Event IDs start at 1. The REST stream replays events after the supplied cursor and sends idle comments roughly every 12 seconds. Disconnecting leaves generation running. Responses exclude request and draft data. The MCP stream uses the same ordered events and returns a single terminal JSON-RPC result.
 
 
 Cover letters use the same compiler through `CoverLetterGenerationService`.
@@ -269,16 +269,15 @@ All uploads pass validation (image type/size via Pillow, PDF magic-byte check) b
 
 ---
 
-## Repository pattern
+## Career Graph
 
-Repositories in `core/repositories/` wrap Beanie `Document` models:
+A profile owns contact information. Each portfolio stores its ordered section layouts. A source identifies a manual entry, a CV or transcript import, or an external key such as a GitHub repository. Entries point to sources and bullets point to entries. The API returns ordered bullet text and aligned stable IDs. A portfolio update commits the section layout and evidence rows together.
 
-- `BaseRepository[T]` — CRUD interface with `get_by_id`, `create`, `update`, `delete`, and query helpers.
-- Concrete repos: `UserRepository`, `ProfileRepository`, `PortfolioRepository`, `ResumeRepository`, `CoverLetterRepository`, etc.
+Generation and page fitting accept a summary and ordered selections. The server resolves IDs against the enabled portfolio, rejects unknown and duplicate IDs, and compiles a frozen snapshot. Regeneration creates another version. Submitting an application records the selected version. An existing export without known evidence is preserved without inferring provenance.
 
-FastAPI dependencies in `core/database/factory.py` and `api/dependencies/services.py` wire repositories into services per request. An `AsyncMongoUnitOfWork` exists for transactional-style operations when needed.
+## Persistence
 
----
+SQLAlchemy Core maps Pydantic records to PostgreSQL. The embedded worker wakes at submission and retry, checks expired leases on startup, and runs hourly cleanup. Standalone workers poll every second and require always-on database capacity.
 
 ## Settings
 
@@ -295,17 +294,7 @@ This keeps services testable: tests override env vars or inject mocks via FastAP
 
 ## Database migrations
 
-Schema and data changes are managed outside Beanie's automatic indexing:
-
-- Migration files: `core/database/migrations/YYYYMMDDHHMMSS_description.py`
-- Runner: `scripts/run_migrations.py`
-- Each migration implements `upgrade()` and `downgrade()`
-
-See [migrations README](../core/database/migrations/README.md) for conventions.
-
-Beanie handles ODM-level model registration at startup; migrations handle collection-level changes Beanie does not auto-apply.
-
----
+Run `uv run alembic upgrade head` with DATABASE_URL configured. Alembic compares the live schema with SQLAlchemy metadata using `uv run alembic check`. DigitalOcean runs the same upgrade before deployment.
 
 ## API surface
 
@@ -333,7 +322,7 @@ OpenAPI documentation is auto-generated at `/docs` and `/redoc`.
 | API | `tests/api/` | Route and schema tests with dependency overrides |
 | Services | `tests/core/` | Service logic, parsers, repositories |
 | LLM format | `tests/test_resume_llm_format.py` | Schema validation without live API calls |
-| Fixtures | `tests/conftest.py` | Shared mocks, mongomock for async MongoDB |
+| Fixtures | `tests/conftest.py` | Isolated PostgreSQL test schemas |
 
 CI runs Ruff, ty, OpenAPI checks and pytest on Python 3.14.
 
@@ -374,5 +363,5 @@ Production deploys use the slim `Dockerfile` with the pre-built GHCR base image.
 - [README](../README.md) — overview, quick start, badges
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — contributor setup
 - [SECURITY.md](../SECURITY.md) — vulnerability reporting
-- [Database migrations](../core/database/migrations/README.md)
+
 - [AGENTS.md](../AGENTS.md) — conventions for AI-assisted development

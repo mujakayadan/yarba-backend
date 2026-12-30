@@ -477,7 +477,7 @@ async def test_missing_tampered_and_wrong_provider_nonce_cookies(
 
 
 @pytest.mark.asyncio
-async def test_wrong_provider_attempt_atomically_consumes_nonce(beanie_db) -> None:
+async def test_wrong_provider_attempt_atomically_consumes_nonce(postgres_db) -> None:
     service = OAuthNonceService(
         signing_key="test-oauth-nonce-signing-key",
         lifetime_seconds=600,
@@ -507,9 +507,8 @@ async def test_expired_and_replayed_nonce_cookies(
     expired_nonce = await _issue_nonce(async_client, "google")
     expired_state = await OAuthNonce.find_one({"consumed_at": None})
     assert expired_state is not None
-    await OAuthNonce.get_pymongo_collection().update_one(
-        {"_id": expired_state.id},
-        {"$set": {"expires_at": datetime.now(UTC) - timedelta(seconds=1)}},
+    await OAuthNonce.find({"id": expired_state.id}).update_many(
+        {"expires_at": datetime.now(UTC) - timedelta(seconds=1)},
     )
     expired = await async_client.post(
         "/api/v1/auth/oauth/google",
@@ -664,7 +663,7 @@ async def test_apple_requires_hashed_nonce_and_verified_email(
 
 @pytest.mark.asyncio
 async def test_migrated_identity_resolves_and_unknown_apple_requires_email(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = NativeAuthService(resend_client=None)
@@ -697,7 +696,7 @@ async def test_migrated_identity_resolves_and_unknown_apple_requires_email(
 
 @pytest.mark.asyncio
 async def test_unknown_identity_does_not_auto_link_existing_email(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = NativeAuthService(resend_client=None)
@@ -718,7 +717,7 @@ async def test_unknown_identity_does_not_auto_link_existing_email(
 
 
 @pytest.mark.asyncio
-async def test_concurrent_provider_requests_resolve_one_user(beanie_db) -> None:
+async def test_concurrent_provider_requests_resolve_one_user(postgres_db) -> None:
     service = NativeAuthService(resend_client=None)
     verified = VerifiedProviderIdentity(
         provider=IdentityProvider.GOOGLE,

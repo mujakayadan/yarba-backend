@@ -1,8 +1,8 @@
 """Tests for public portfolio/blog event ingestion, CORS, owner analytics, and hosted blog."""
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.models.portfolio import Portfolio
 from core.models.portfolio_event import PortfolioEvent
 from core.models.portfolio_website import BlogPost, PortfolioWebsite, WebsiteConfig
@@ -18,8 +18,8 @@ async def test_public_events_ingest_and_owner_analytics(
 ) -> None:
     user = test_user
     headers = auth_headers
-    portfolio = Portfolio(user_id=user.id, sections=[])
-    await portfolio.insert()
+    portfolio = await Portfolio.find_one({"user_id": user.id})
+    assert portfolio is not None
 
     website = PortfolioWebsite(
         user_id=user.id,
@@ -97,7 +97,9 @@ async def test_public_events_ingest_and_owner_analytics(
     assert resp2.headers.get("access-control-allow-origin") == "https://mujakayadan.com"
 
     # 3. Verify raw IP is never stored
-    stored = await PortfolioEvent.find(PortfolioEvent.subdomain == "muja").to_list()
+    stored = await PortfolioEvent.find(
+        PortfolioEvent.table.c.subdomain == "muja"
+    ).to_list()
     assert len(stored) == 4
     assert all(ev.ip_hash != "203.0.113.42" for ev in stored)
 
@@ -132,7 +134,7 @@ async def test_public_events_ingest_and_owner_analytics(
 
 @pytest.mark.asyncio
 async def test_hosted_blog_generator_wires_analytics_and_chat() -> None:
-    portfolio = Portfolio(user_id=PydanticObjectId(), sections=[])
+    portfolio = Portfolio(user_id=RecordId(), sections=[])
     config = WebsiteConfig(
         theme="editorial",
         analytics_enabled=True,
@@ -176,8 +178,8 @@ async def test_public_popular_analytics_ranking_privacy_and_cors(
     test_user,
 ) -> None:
     clear_popular_cache()
-    portfolio = Portfolio(user_id=test_user.id, sections=[])
-    await portfolio.insert()
+    portfolio = await Portfolio.find_one({"user_id": test_user.id})
+    assert portfolio is not None
 
     website = PortfolioWebsite(
         user_id=test_user.id,

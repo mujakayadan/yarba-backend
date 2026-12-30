@@ -1,19 +1,18 @@
-"""Helpers for narrowing Beanie document ObjectIds."""
+"""Helpers for narrowing record identifiers."""
 
-from beanie import PydanticObjectId
-from bson import ObjectId
+from core.database.record import RecordId
 
-ObjectIdLike = str | PydanticObjectId | ObjectId
+ObjectIdLike = str | RecordId
 
 
-def coerce_object_id(value: ObjectIdLike) -> PydanticObjectId:
-    """Convert supported ID values to ``PydanticObjectId``."""
-    if isinstance(value, PydanticObjectId):
+def coerce_object_id(value: ObjectIdLike) -> RecordId:
+    """Convert supported ID values to ``RecordId``."""
+    if isinstance(value, RecordId):
         return value
-    return PydanticObjectId(value)
+    return RecordId(value)
 
 
-def require_object_id(value: ObjectIdLike | None) -> PydanticObjectId:
+def require_object_id(value: ObjectIdLike | None) -> RecordId:
     """Return a non-optional ObjectId for a persisted document."""
     if value is None:
         msg = "Expected persisted document to have an id"

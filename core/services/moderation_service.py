@@ -3,9 +3,8 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId
-
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.portfolio_website import ModerationStatus, PortfolioWebsite
 from core.models.safety import AbuseReport, AbuseReportCategory, ModerationAuditEvent
@@ -27,7 +26,7 @@ class ModerationService:
                 message="Thank you. Your report was received.",
             )
         website = await PortfolioWebsite.find_one(
-            PortfolioWebsite.subdomain == body.subdomain
+            PortfolioWebsite.table.c.subdomain == body.subdomain
         )
         now = datetime.now(UTC)
         due_at = (
@@ -62,8 +61,8 @@ class ModerationService:
 
     async def suspend(
         self,
-        website_id: PydanticObjectId,
-        actor_id: PydanticObjectId,
+        website_id: RecordId,
+        actor_id: RecordId,
         reason: str,
     ) -> PortfolioWebsite:
         website = await PortfolioWebsite.get(website_id)
@@ -86,8 +85,8 @@ class ModerationService:
 
     async def reinstate(
         self,
-        website_id: PydanticObjectId,
-        actor_id: PydanticObjectId,
+        website_id: RecordId,
+        actor_id: RecordId,
         reason: str,
     ) -> PortfolioWebsite:
         website = await PortfolioWebsite.get(website_id)
@@ -106,7 +105,7 @@ class ModerationService:
 
     async def _audit(
         self,
-        actor_id: PydanticObjectId,
+        actor_id: RecordId,
         action: str,
         website: PortfolioWebsite,
         reason: str,

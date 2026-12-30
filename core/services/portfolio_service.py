@@ -3,9 +3,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 
 from ..exceptions.base import NotFoundException
 from ..models.portfolio import Portfolio, PortfolioSection, normalize_sections
@@ -21,15 +20,15 @@ class PortfolioService:
     def __init__(self) -> None:
         self.logger = get_logger(self.__class__.__name__)
 
-    async def get_portfolio_by_user_id(self, user_id: PydanticObjectId) -> Portfolio:
+    async def get_portfolio_by_user_id(self, user_id: RecordId) -> Portfolio:
         """Get a user's portfolio."""
-        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
+        portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if not portfolio:
             self.logger.warning(f"Portfolio not found for user: {user_id}")
             raise NotFoundException("Portfolio not found")
         return portfolio
 
-    async def get_portfolio_by_id(self, portfolio_id: PydanticObjectId) -> Portfolio:
+    async def get_portfolio_by_id(self, portfolio_id: RecordId) -> Portfolio:
         """Get a portfolio by its ID."""
         try:
             portfolio = await Portfolio.get(portfolio_id)
@@ -42,14 +41,14 @@ class PortfolioService:
 
     async def create_portfolio(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         sections: list[PortfolioSection] | None = None,
     ) -> Portfolio:
         """Create a new portfolio for a user or return existing one."""
         user = await User.get(user_id)
         if not user:
             raise NotFoundException("User not found")
-        existing = await Portfolio.find_one(Portfolio.user_id == user_id)
+        existing = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if existing:
             return existing
         portfolio = Portfolio(
@@ -61,7 +60,7 @@ class PortfolioService:
         return portfolio
 
     async def update_portfolio(
-        self, user_id: PydanticObjectId, update_data: dict[str, Any]
+        self, user_id: RecordId, update_data: dict[str, Any]
     ) -> Portfolio:
         """Update a user's portfolio."""
         portfolio = await self.get_portfolio_by_user_id(user_id)
@@ -78,7 +77,7 @@ class PortfolioService:
         return portfolio
 
     async def update_sections(
-        self, user_id: PydanticObjectId, sections: list[PortfolioSection]
+        self, user_id: RecordId, sections: list[PortfolioSection]
     ) -> Portfolio:
         """Replace and reorder the sections on a user's portfolio."""
         portfolio = await self.get_portfolio_by_user_id(user_id)
@@ -88,7 +87,7 @@ class PortfolioService:
         return portfolio
 
     async def patch_sections(
-        self, user_id: PydanticObjectId, patches: list[SectionPatch]
+        self, user_id: RecordId, patches: list[SectionPatch]
     ) -> Portfolio:
         """Apply partial section patches without clobbering untouched sections."""
         portfolio = await self.get_portfolio_by_user_id(user_id)

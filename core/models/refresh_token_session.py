@@ -2,12 +2,11 @@
 
 from datetime import UTC, datetime
 
-from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field
-from pymongo import ASCENDING, IndexModel
 
+from core.database import tables
+from core.database.record import Record, RecordId
 from core.models.document_config import (
-    BSON_DATETIME_ENCODERS,
     DOCUMENT_MODEL_CONFIG,
     NESTED_MODEL_CONFIG,
 )
@@ -24,10 +23,10 @@ class RefreshTokenDeviceMetadata(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
 
-class RefreshTokenSession(Document):
+class RefreshTokenSession(Record):
     """A refresh-token family with one current token and hashed rotation history."""
 
-    user_id: PydanticObjectId = Field(description="Owner user ID")
+    user_id: RecordId = Field(description="Owner user ID")
     family_id: str = Field(
         min_length=36,
         max_length=36,
@@ -60,15 +59,4 @@ class RefreshTokenSession(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "refresh_token_sessions"
-        indexes = [
-            IndexModel([("token_hash", ASCENDING)], unique=True),
-            IndexModel([("family_id", ASCENDING)], unique=True),
-            IndexModel([("user_id", ASCENDING)]),
-            IndexModel([("used_token_hashes", ASCENDING)]),
-            IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.refresh_token_sessions

@@ -1,16 +1,15 @@
-"""Dynamic section-based Portfolio models for MongoDB using Beanie ODM."""
+"""Dynamic section-based Portfolio models."""
 
 import re
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from beanie import Document, Link, PydanticObjectId
 from pydantic import BaseModel, Field, model_validator
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, NESTED_MODEL_CONFIG
-from core.models.profile import Profile
-from core.models.user import User
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import NESTED_MODEL_CONFIG
 
 SectionLayout = Literal["summary", "grouped_tags", "timeline", "bullets"]
 
@@ -47,19 +46,29 @@ class SectionEntry(BaseModel):
     )
     current: bool = Field(default=False)
     url: str | None = Field(default=None)
+    synced_at: datetime | None = None
     source_key: str | None = Field(
         default=None,
         description="Optional stable external identifier for idempotent sync (e.g. github:owner/repo).",
     )
     meta: str = Field(default="")
     description: str = Field(default="")
+    entry_id: str = Field(default_factory=lambda: uuid4().hex, pattern="^[0-9a-f]{32}$")
+    bullet_ids: list[str] = Field(default_factory=list)
     bullets: list[str] = Field(default_factory=list)
 
     model_config = NESTED_MODEL_CONFIG
 
     @model_validator(mode="after")
     def populate_period_from_structured_dates(self) -> SectionEntry:
-        """Derive display period when valid structured YYYY-MM dates are provided."""
+        """Keep identifiers aligned with the ordered bullet text."""
+        ids = self.bullet_ids[: len(self.bullets)]
+        if len(set(ids)) != len(ids) or any(
+            not re.fullmatch("[0-9a-f]{32}", key) for key in ids
+        ):
+            raise ValueError("Invalid or duplicate bullet identifiers")
+        ids.extend(uuid4().hex for _ in range(len(self.bullets) - len(ids)))
+        object.__setattr__(self, "bullet_ids", ids)
         if (
             self.start_date
             and MONTH_VALUE_PATTERN.fullmatch(self.start_date)
@@ -106,17 +115,13 @@ def normalize_sections(sections: list[PortfolioSection]) -> list[PortfolioSectio
     return normalized
 
 
-class Portfolio(Document):
+class Portfolio(Record):
     """Portfolio document holding ordered, domain-agnostic sections."""
 
-    user_id: PydanticObjectId = Field(
-        description="ID of the user who owns this portfolio."
-    )
-    profile_id: PydanticObjectId | None = Field(
+    user_id: RecordId = Field(description="ID of the user who owns this portfolio.")
+    profile_id: RecordId | None = Field(
         default=None, description="ID of the profile associated with this portfolio."
     )
-    user: Link[User] | None = None
-    profile: Link[Profile] | None = None
     sections: list[PortfolioSection] = Field(
         default_factory=list,
         description="Ordered dynamic sections comprising the user's portfolio.",
@@ -130,13 +135,7 @@ class Portfolio(Document):
         description="When the portfolio was last updated.",
     )
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "portfolios"
-        use_state_management = True
-        indexes = ["user_id", "profile_id"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.portfolios
 
     @model_validator(mode="after")
     def normalize_section_order(self) -> Portfolio:

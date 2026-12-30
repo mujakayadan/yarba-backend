@@ -197,7 +197,9 @@ async def test_refresh_rotates_cookie_and_reuse_revokes_family(
     assert reused.status_code == status.HTTP_401_UNAUTHORIZED
     assert "Max-Age=0" in reused.headers["set-cookie"]
 
-    session = await RefreshTokenSession.find_one({"used_token_hashes": {"$ne": []}})
+    session = await RefreshTokenSession.find_one(
+        RefreshTokenSession.table.c.used_token_hashes != []
+    )
     assert session is not None
     assert session.reuse_detected_at is not None
     assert session.revoked_at is not None
@@ -232,7 +234,7 @@ async def test_logout_and_logout_all_revoke_sessions(
 
 @pytest.mark.asyncio
 async def test_reset_token_is_hashed_single_use_and_sets_native_password(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = NativeAuthService(resend_client=None)
@@ -266,7 +268,7 @@ async def test_reset_token_is_hashed_single_use_and_sets_native_password(
 
 @pytest.mark.asyncio
 async def test_password_reset_email_explains_request_and_expiration(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     resend = AsyncMock(spec=ResendClient)
@@ -289,7 +291,7 @@ async def test_password_reset_email_explains_request_and_expiration(
 
 @pytest.mark.asyncio
 async def test_action_token_expiry_and_email_verification(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = NativeAuthService(resend_client=None)
@@ -322,7 +324,7 @@ async def test_action_token_expiry_and_email_verification(
 
 @pytest.mark.asyncio
 async def test_verification_email_uses_hashed_single_use_token(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     resend = AsyncMock(spec=ResendClient)
@@ -344,7 +346,7 @@ async def test_verification_email_uses_hashed_single_use_token(
 
 @pytest.mark.asyncio
 async def test_change_password_revokes_sessions(
-    beanie_db,
+    postgres_db,
     test_user: User,
 ) -> None:
     service = NativeAuthService(resend_client=None)

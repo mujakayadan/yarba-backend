@@ -2,13 +2,13 @@
 
 import jwt
 import pytest
-from beanie import PydanticObjectId
 from fastapi import status
 from httpx import AsyncClient
 
 from api.main import app as fastapi_app
 from api.middleware.auth import get_current_active_user, get_current_user
 from config.settings import settings
+from core.database.record import RecordId
 from core.models.profile import Profile
 from core.schemas.application_preferences import DemographicConsent
 from tests.factories import make_cover_letter, make_resume
@@ -24,7 +24,7 @@ def _jwt_for_user(user) -> str:
 
 @pytest.mark.asyncio
 async def test_application_profile_uses_profile_contact_not_resume_llm(
-    beanie_db, async_client: AsyncClient, test_user, test_profile, test_portfolio
+    postgres_db, async_client: AsyncClient, test_user, test_profile, test_portfolio
 ):
     profile = test_profile
     profile.personal_information.full_name = "Profile Name"
@@ -56,7 +56,7 @@ async def test_application_profile_uses_profile_contact_not_resume_llm(
 
 @pytest.mark.asyncio
 async def test_demographics_require_consent(
-    beanie_db, async_client: AsyncClient, test_user
+    postgres_db, async_client: AsyncClient, test_user
 ):
     token = _jwt_for_user(test_user)
     resp = await async_client.put(
@@ -74,7 +74,7 @@ async def test_demographics_require_consent(
 
 @pytest.mark.asyncio
 async def test_demographics_stored_encrypted(
-    beanie_db, async_client: AsyncClient, test_user, test_profile
+    postgres_db, async_client: AsyncClient, test_user, test_profile
 ):
     profile = test_profile
     profile.application_preferences.demographic_consent = DemographicConsent(
@@ -104,7 +104,7 @@ async def test_demographics_stored_encrypted(
 
 @pytest.mark.asyncio
 async def test_apply_credentials_stored_encrypted(
-    beanie_db, async_client: AsyncClient, test_user, test_profile
+    postgres_db, async_client: AsyncClient, test_user, test_profile
 ):
     token = _jwt_for_user(test_user)
     resp = await async_client.put(
@@ -129,7 +129,7 @@ async def test_apply_credentials_stored_encrypted(
 
 @pytest.mark.asyncio
 async def test_apply_credentials_in_profile_for_jwt(
-    beanie_db, async_client: AsyncClient, test_user, test_profile, test_portfolio
+    postgres_db, async_client: AsyncClient, test_user, test_profile, test_portfolio
 ):
     token = _jwt_for_user(test_user)
     await async_client.put(
@@ -156,7 +156,7 @@ async def test_apply_credentials_in_profile_for_jwt(
 
 @pytest.mark.asyncio
 async def test_create_application_log(
-    beanie_db, async_client: AsyncClient, test_resume
+    postgres_db, async_client: AsyncClient, test_resume
 ):
     resp = await async_client.post(
         "/api/v1/applications",
@@ -176,7 +176,7 @@ async def test_create_application_log(
 
 @pytest.mark.asyncio
 async def test_manual_application_tracking_jwt_and_patch(
-    beanie_db,
+    postgres_db,
     async_client: AsyncClient,
     test_user,
     test_resume,
@@ -241,17 +241,21 @@ async def test_manual_application_tracking_jwt_and_patch(
 
 @pytest.mark.asyncio
 async def test_application_ownership_check_for_resume_and_cover_letter(
-    beanie_db,
+    postgres_db,
     async_client: AsyncClient,
     test_user,
     test_resume,
 ):
     """Creating or updating an application with another user's resume or cover letter returns 404."""
-    other_user_id = PydanticObjectId()
+    from tests.factories import make_user
+
+    other = make_user(username="other", email="other@example.com")
+    await other.insert()
+    other_user_id = other.id
     foreign_resume = make_resume(
         user_id=other_user_id,
-        profile_id=PydanticObjectId(),
-        portfolio_id=PydanticObjectId(),
+        profile_id=RecordId(),
+        portfolio_id=RecordId(),
     )
     await foreign_resume.insert()
 

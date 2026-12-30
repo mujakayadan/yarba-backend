@@ -1,20 +1,21 @@
-"""User model for MongoDB using Beanie ODM."""
+"""User model."""
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING
 
-from beanie import Document, Indexed, PydanticObjectId
 from pydantic import EmailStr, Field
 
 from core.auth.types import AuthMigrationState
-from core.models.document_config import BSON_DATETIME_ENCODERS, DOCUMENT_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
-class User(Document):
-    """User model for MongoDB using Beanie ODM."""
+class User(Record):
+    """User model."""
 
-    username: Annotated[str, Indexed(unique=True)]
-    email: Annotated[EmailStr, Indexed(unique=True)]
+    username: str
+    email: EmailStr
     is_active: bool = True
     is_superuser: bool = False
     email_verified: bool = False
@@ -27,7 +28,7 @@ class User(Document):
         description="Tracks the current setup step (1-indexed); 0 means setup is complete.",
     )
 
-    firebase_uid: Annotated[str | None, Indexed()] = None
+    firebase_uid: str | None = None
     auth_provider: str = Field(
         default="password",
         description=(
@@ -59,12 +60,7 @@ class User(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "users"
-        use_state_management = True
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.users
 
 
 class AuthenticatedUser(User):
@@ -73,7 +69,7 @@ class AuthenticatedUser(User):
     if TYPE_CHECKING:
 
         @property
-        def id(self) -> PydanticObjectId: ...
+        def id(self) -> RecordId: ...
 
         @id.setter
-        def id(self, value: PydanticObjectId | None) -> None: ...
+        def id(self, value: RecordId | None) -> None: ...

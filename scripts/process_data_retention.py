@@ -18,7 +18,7 @@ async def main() -> None:
         exports = await service.purge_expired_exports()
         print(f"Processed {deletions} account deletions and {exports} expired exports")
     finally:
-        await client.close()
+        await client.dispose()
 
 
 if __name__ == "__main__":

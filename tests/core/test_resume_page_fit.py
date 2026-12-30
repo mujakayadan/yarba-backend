@@ -189,7 +189,7 @@ async def test_fit_resume_already_fitted_makes_zero_llm_calls():
             typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
-            portfolio_data=_sample_content(),
+            portfolio_data={"sections": []},
         )
 
     assert pdf_bytes == b"%PDF-1"
@@ -227,7 +227,7 @@ async def test_fit_resume_micro_overflow_uses_compact_without_llm():
             typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
-            portfolio_data=_sample_content(),
+            portfolio_data={"sections": []},
         )
 
     assert pdf_bytes == b"%PDF-compact"
@@ -245,7 +245,7 @@ async def test_fit_resume_shrinks_with_bounded_llm_loop():
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-2p", b"%PDF-1p"])
 
-    tightened = ResumeOutputSchema.model_validate(_sample_content())
+    tightened = ResumeOutputSchema(summary="Sample", sections=[])
     llm_service = MagicMock()
     llm_service.configure_for_user = AsyncMock()
     llm_service.get_structured_completion = AsyncMock(return_value=(tightened, {}))
@@ -266,7 +266,7 @@ async def test_fit_resume_shrinks_with_bounded_llm_loop():
             typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
-            portfolio_data=_sample_content(),
+            portfolio_data={"sections": []},
         )
 
     assert pdf_bytes == b"%PDF-1p"
@@ -284,7 +284,7 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-1a", b"%PDF-1b"])
 
-    same_output = ResumeOutputSchema.model_validate(_sample_content())
+    same_output = ResumeOutputSchema(summary="Sample", sections=[])
     llm_service = MagicMock()
     llm_service.configure_for_user = AsyncMock()
     llm_service.get_structured_completion = AsyncMock(return_value=(same_output, {}))
@@ -305,7 +305,7 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
             typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
-            portfolio_data=_sample_content(),
+            portfolio_data={"sections": []},
         )
 
     assert result.status == "best_effort"
@@ -324,7 +324,7 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
         side_effect=[b"%PDF-sparse-2p", b"%PDF-full-2p"]
     )
 
-    expanded = ResumeOutputSchema.model_validate(_sample_content())
+    expanded = ResumeOutputSchema(summary="Sample", sections=[])
     llm_service = MagicMock()
     llm_service.configure_for_user = AsyncMock()
     llm_service.get_structured_completion = AsyncMock(return_value=(expanded, {}))
@@ -345,7 +345,7 @@ async def test_fit_resume_expands_underfilled_two_page_resume():
             typst_service=typst_service,
             llm_service=llm_service,
             prompt_service=prompt_service,
-            portfolio_data=_sample_content(),
+            portfolio_data={"sections": []},
         )
 
     assert pdf_bytes == b"%PDF-full-2p"

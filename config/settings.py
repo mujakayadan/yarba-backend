@@ -93,23 +93,8 @@ def _settings_config(
 
 
 class DatabaseSettings(BaseSettings):
-    model_config = _settings_config(env_prefix="MONGODB_")
-
-    url: str = Field(
-        default="mongodb://localhost:27017",
-        validation_alias=AliasChoices("MONGODB_URI", "URI"),
-    )
-    name: str = Field(
-        default="rbt",
-        validation_alias=AliasChoices("MONGODB_DATABASE", "DATABASE"),
-    )
-    min_pool_size: int = 10
-    max_pool_size: int = 100
-    connection_timeout_ms: int = 30000
-    server_selection_timeout_ms: int = 20000
-    socket_timeout_ms: int = 60000
-    retry_writes: bool = True
-    retry_reads: bool = True
+    model_config = _settings_config(env_prefix="DATABASE_")
+    url: str = "postgresql://localhost/yarba"
 
 
 class AuthSettings(BaseSettings):
@@ -668,14 +653,6 @@ class Settings(BaseSettings):
     resend: ResendSettings = Field(default_factory=ResendSettings)
 
     @property
-    def mongodb_uri(self) -> str:
-        return self.database.url
-
-    @property
-    def mongodb_database(self) -> str:
-        return self.database.name
-
-    @property
     def jwt_secret_key(self) -> SecretStr:
         return self.auth.jwt_secret_key
 
@@ -703,13 +680,9 @@ class Settings(BaseSettings):
         allow_prod = os.getenv("ALLOW_PROD_ACCESS") == "1"
         if self.app_env != "production" and not allow_prod:
             reasons: list[str] = []
-            if self.database.name.strip().lower() == "rbt":
-                reasons.append("database.name is 'rbt'")
             db_url = self.database.url.strip().lower()
-            if db_url.startswith("mongodb+srv://") or _url_matches_domain(
-                db_url, "mongodb.net"
-            ):
-                reasons.append("database.url targets Atlas")
+            if _url_matches_domain(db_url, "neon.tech"):
+                reasons.append("database.url targets Neon")
             if _url_matches_domain(self.public_api_base_url, "yarba.app"):
                 reasons.append("public_api_base_url targets yarba.app")
             if _url_matches_domain(self.frontend_url, "yarba.app"):

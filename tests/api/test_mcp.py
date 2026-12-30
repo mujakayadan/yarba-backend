@@ -277,7 +277,7 @@ async def test_mcp_update_portfolio_scope_enforcement(
     assert denied["isError"] is True
     assert "profiles:write" in denied["content"][0]["text"]
 
-    unchanged_profile = await Profile.find_one(Profile.user_id == test_user.id)
+    unchanged_profile = await Profile.find_one(Profile.table.c.user_id == test_user.id)
     assert unchanged_profile is not None
     assert unchanged_profile.life_story == test_profile.life_story
 
@@ -327,7 +327,7 @@ async def test_mcp_update_portfolio_partial_patches_and_preservation(
     test_portfolio,
     auth_headers,
 ) -> None:
-    profile = await Profile.find_one(Profile.user_id == test_user.id)
+    profile = await Profile.find_one(Profile.table.c.user_id == test_user.id)
     assert profile is not None
     profile.personal_information = PersonalInformation(
         full_name="Ada Lovelace",
@@ -345,7 +345,7 @@ async def test_mcp_update_portfolio_partial_patches_and_preservation(
     profile.apply_credentials_encrypted = "enc-creds"
     await profile.save()
 
-    portfolio = await Portfolio.find_one(Portfolio.user_id == test_user.id)
+    portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == test_user.id)
     assert portfolio is not None
     portfolio.sections = [
         PortfolioSection(
@@ -566,7 +566,7 @@ async def test_mcp_update_portfolio_validation_and_atomicity(
     test_portfolio,
     auth_headers,
 ) -> None:
-    portfolio = await Portfolio.find_one(Portfolio.user_id == test_user.id)
+    portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == test_user.id)
     assert portfolio is not None
     portfolio.sections = [
         PortfolioSection(
@@ -642,7 +642,7 @@ async def test_mcp_update_portfolio_validation_and_atomicity(
         assert res["isError"] is True, f"Expected error for payload {bad_args}"
 
     # Atomicity: valid personal_information + missing section id must not persist profile
-    profile_before = await Profile.find_one(Profile.user_id == test_user.id)
+    profile_before = await Profile.find_one(Profile.table.c.user_id == test_user.id)
     assert profile_before is not None
     original_phone = profile_before.personal_information.phone
 
@@ -658,7 +658,7 @@ async def test_mcp_update_portfolio_validation_and_atomicity(
     )
     assert atomic_fail["isError"] is True
 
-    profile_after = await Profile.find_one(Profile.user_id == test_user.id)
+    profile_after = await Profile.find_one(Profile.table.c.user_id == test_user.id)
     assert profile_after is not None
     assert profile_after.personal_information.phone == original_phone
 

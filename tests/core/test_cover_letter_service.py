@@ -1,9 +1,9 @@
 """Tests for the cover letter service."""
 
 import pytest
-from beanie import PydanticObjectId
 
 from api.schemas.cover_letter import CoverLetterFilter
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
 from core.models.resume import Resume
@@ -48,12 +48,12 @@ class TestCoverLetterService:
         assert result.id == test_cover_letter.id
 
     async def test_get_cover_letter_by_id_not_found(
-        self, cover_letter_service, beanie_db
+        self, cover_letter_service, postgres_db
     ):
         with pytest.raises(NotFoundException, match="Cover letter not found"):
             await cover_letter_service.get_cover_letter_by_id(
-                cover_letter_id=PydanticObjectId(),
-                user_id=PydanticObjectId(),
+                cover_letter_id=RecordId(),
+                user_id=RecordId(),
             )
 
     async def test_get_cover_letter_by_id_wrong_user(
@@ -62,7 +62,7 @@ class TestCoverLetterService:
         with pytest.raises(NotFoundException, match="Cover letter not found"):
             await cover_letter_service.get_cover_letter_by_id(
                 cover_letter_id=test_cover_letter.id,
-                user_id=PydanticObjectId(),
+                user_id=RecordId(),
             )
 
     async def test_filter_cover_letters(
