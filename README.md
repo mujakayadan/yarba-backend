@@ -220,6 +220,8 @@ Send an authenticated `POST /api/v1/resumes` with `job_description`, optional `t
 | `POST /jobs/{job_id}/retry` | Requeue a retryable failed job |
 | `GET /resumes/{resume_id}` | Published résumé |
 
+Generation and regeneration prioritize verified outcomes and role-specific skills. With work experience, the default order is summary, experience, skills, projects and other supporting sections, then education. Dynamic mode selects up to 35 skills (20 for a one-page target). Manual mode uses your skill limits. The fitter tries larger type and spacing on underfilled pages. Review the tailoring notes for gaps and overlapping dates. Confirm any employment arrangement in your portfolio.
+
 Regenerate with `POST /api/v1/resumes/{resume_id}/regenerate?generate_pdf=true`. HTTP 202 returns a separate job ID. Use the completed event’s `resume_id` to reload the original document. Content-only regeneration clears the outdated PDF.
 
 With MCP, call `create_resume` or `regenerate_resume` (with `resume_id` and optional `generate_pdf`) and then `get_resume_job` with the returned job ID. To stream a call, send `Accept: application/json, text/event-stream` and a string or integer `params._meta.progressToken`. The server emits `notifications/progress` until the result. Use `include_pdf_base64` on the call that retrieves the completed document.

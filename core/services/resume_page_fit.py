@@ -13,9 +13,11 @@ from core.models.resume import Resume
 from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
+from core.services.resume_editorial import review_selection
 from core.services.typst_service import TypstService
 from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.utils.json_helper import convert_to_serializable
+from prompts.resume_prompt import EDITORIAL_RULES
 
 logger = get_logger(__name__)
 
@@ -132,6 +134,7 @@ def _build_adjustment_prompt(
         "Task: Adjust the structured resume JSON so the compiled Typst PDF matches "
         f"the target length of {target_pages} page(s).\n\n"
         f"{direction}\n\n"
+        f"{EDITORIAL_RULES}\n"
         "CRITICAL RULES:\n"
         "- Use ONLY facts present in Portfolio Data or Current Resume JSON.\n"
         "- Preserve the candidate's real profession, section titles, dates, institutions, and skill names.\n"
@@ -220,19 +223,41 @@ async def fit_resume_to_pages(
     if not resume.content or not isinstance(resume.content, dict):
         raise ValueError("Resume has no content to fit")
 
-    # Step 1: Compile current content at normal density
-    initial_pdf, initial_metrics = await _compile_and_measure(
-        resume=resume,
-        content=resume.content,
-        profile=profile,
-        typst_service=typst_service,
-        layout_density="normal",
-    )
+    min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
+
+    async def normal_layout(content: dict) -> tuple[bytes, PdfLayoutMetrics]:
+        async def render() -> tuple[bytes, PdfLayoutMetrics]:
+            return await _compile_and_measure(
+                resume=resume,
+                content=content,
+                profile=profile,
+                typst_service=typst_service,
+                layout_density="normal",
+            )
+
+        content.pop("spacious", None)
+        pdf, metrics = await render()
+        if (
+            metrics.page_count == target_pages
+            and metrics.last_page_fill_ratio < min_fill
+        ):
+            content["spacious"] = True
+            larger, expanded = await render()
+            if (
+                expanded.page_count == target_pages
+                and expanded.last_page_fill_ratio > metrics.last_page_fill_ratio
+            ):
+                return larger, expanded
+            content.pop("spacious")
+        return pdf, metrics
+
+    initial_content = dict(resume.content)
+    initial_pdf, initial_metrics = await normal_layout(initial_content)
     if progress:
         await progress(initial_metrics, 0)
     best = _Candidate(
         score=score_page_fit(initial_metrics, target_pages),
-        content=dict(resume.content),
+        content=initial_content,
         layout_density="normal",
         pdf_bytes=initial_pdf,
         metrics=initial_metrics,
@@ -272,7 +297,7 @@ async def fit_resume_to_pages(
         if compact_score < best.score:
             best = _Candidate(
                 score=compact_score,
-                content=dict(resume.content),
+                content=initial_content,
                 layout_density="compact",
                 pdf_bytes=compact_pdf,
                 metrics=compact_metrics,
@@ -300,12 +325,11 @@ async def fit_resume_to_pages(
     prompt_service.set_user_id(resume.user_id)
     system_prompt = await prompt_service.get_system_prompt()
     serialized_portfolio = convert_to_serializable(portfolio_data)
-
+    preferences = getattr(profile, "prompt_preferences", None)
     iterations_run = 0
     current_content = dict(best.content)
     current_metrics = best.metrics
 
-    min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
     for iteration in range(1, MAX_LLM_ITERATIONS + 1):
         if progress:
             await progress(current_metrics, iteration)
@@ -321,6 +345,11 @@ async def fit_resume_to_pages(
             job_description=resume.job_description or "",
             portfolio_data=serialized_portfolio,
         )
+        if preferences and preferences.selection_mode == "manual":
+            prompt += (
+                "\nRespect these manual selection limits: "
+                + preferences.model_dump_json()
+            )
         parsed_output, _ = await llm_service.get_structured_completion(
             prompt=prompt,
             schema_model=ResumeOutputSchema,
@@ -341,16 +370,33 @@ async def fit_resume_to_pages(
             break
 
         candidate_content = dict(current_content)
-        candidate_content.update(parsed_output.resolve(portfolio_data))
+        try:
+            candidate_content.update(
+                review_selection(
+                    parsed_output,
+                    portfolio_data,
+                    resume.job_description or "",
+                    target_pages,
+                    preferences,
+                )
+            )
+        except ValueError:
+            logger.warning("Discarding invalid evidence selection during fitting")
+            break
+        if (
+            any(
+                s.get("entries")
+                for s in current_content.get("sections", [])
+                if isinstance(s, dict)
+            )
+            and not any(s.get("entries") for s in candidate_content["sections"])
+            and portfolio_data.get("sections")
+        ):
+            logger.warning("Discarding fit with no supporting entries")
+            break
         candidate_match = parsed_output.match_analysis or resume.match_analysis
 
-        cand_pdf, cand_metrics = await _compile_and_measure(
-            resume=resume,
-            content=candidate_content,
-            profile=profile,
-            typst_service=typst_service,
-            layout_density="normal",
-        )
+        cand_pdf, cand_metrics = await normal_layout(candidate_content)
         cand_density: Literal["normal", "compact"] = "normal"
 
         # If this pass is just barely overflowing, test compact density too
