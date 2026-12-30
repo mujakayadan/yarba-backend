@@ -142,7 +142,6 @@ class PortfolioBulletService:
             fallback_to_text=True,
             user_id=user_id,
             tags=["portfolio_polish_bullets"],
-            cache_system_prompt=True,
         )
         polished_bullets = self._extract_bullets_from_llm_result(parsed)
         if not polished_bullets:
@@ -192,7 +191,6 @@ class PortfolioBulletService:
             fallback_to_text=True,
             user_id=user_id,
             tags=["portfolio_draft_bullets"],
-            cache_system_prompt=True,
         )
         bullets = self._extract_bullets_from_llm_result(parsed)
         return bullets[:max_bullets]

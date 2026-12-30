@@ -103,72 +103,50 @@ async def test_get_completion_json_mode(mock_litellm, mock_acompletion, sample_p
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "model_name",
-    ["claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.2-sol", "gpt-6-luna"],
-)
 @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
-@patch("core.services.llm_service.litellm")
-async def test_prompt_caching_enabled_for_supported_models(
-    mock_litellm, mock_acompletion, model_name
+async def test_gateway_routes_structured_requests_and_charges_serving_model(
+    mock_acompletion,
 ):
-    mock_response = MagicMock()
-    mock_response.choices = [MagicMock(message=MagicMock(content="ok"))]
-    mock_response.usage = None
-    mock_acompletion.return_value = mock_response
+    from pydantic import BaseModel
 
-    llm = LLMService(model=model_name)
-    llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
-    await llm.get_completion(
-        prompt="User prompt",
-        system_prompt="System instructions",
-        cache_system_prompt=True,
-    )
+    class Example(BaseModel):
+        ok: bool
 
-    sent_messages = mock_acompletion.await_args.kwargs["messages"]
-    assert sent_messages[0] == {
-        "role": "system",
-        "content": [
-            {
-                "type": "text",
-                "text": "System instructions",
-                "cache_control": {"type": "ephemeral"},
-            }
-        ],
-    }
-    assert sent_messages[1] == {"role": "user", "content": "User prompt"}
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("model_name", "cache_flag"),
-    [
-        ("gemini/gemini-2.5-flash", True),
-        ("mistral-large-latest", True),
-        ("custom-local-model", True),
-        ("claude-sonnet-4-20250514", False),
-    ],
-)
-@patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
-@patch("core.services.llm_service.litellm")
-async def test_prompt_caching_fallback_to_plain_strings(
-    mock_litellm, mock_acompletion, model_name, cache_flag
-):
-    mock_response = MagicMock()
-    mock_response.choices = [MagicMock(message=MagicMock(content="ok"))]
-    mock_response.usage = None
-    mock_acompletion.return_value = mock_response
-
-    llm = LLMService(model=model_name)
-    llm.check_usage_limits = AsyncMock(return_value={"can_use": True})
-    original_messages = [
-        {"role": "system", "content": "System instructions"},
-        {"role": "user", "content": "User prompt"},
+    response = MagicMock(model="google/gemini-3.8-flash")
+    response.choices = [
+        MagicMock(message=MagicMock(content='{"ok":true}', tool_calls=[]))
     ]
-    await llm.get_chat_completion(
-        messages=original_messages,
-        cache_system_prompt=cache_flag,
+    response.usage = MagicMock(
+        prompt_tokens=2, completion_tokens=3, total_tokens=5, cost=0
     )
+    mock_acompletion.return_value = response
+    service = LLMService()
+    service._track_usage = AsyncMock()
+    service.check_usage_limits = AsyncMock(return_value={"can_use": True})
+    service._resolve_user_runtime_config = AsyncMock(
+        return_value=("claude-sonnet-5-5", 0.1)
+    )
+    parsed, _ = await service.get_structured_completion(
+        prompt="check", schema_model=Example, user_id="example"
+    )
+    assert parsed == Example(ok=True)
+    sent = mock_acompletion.await_args.kwargs
+    assert sent["api_base"] == "https://ai-gateway.vercel.sh/v1"
+    assert sent["model"] == "openai/anthropic/claude-sonnet-5.5"
+    assert sent["response_format"] is Example
+    assert sent["extra_body"]["providerOptions"]["gateway"] == {
+        "zeroDataRetention": True,
+        "models": ["google/gemini-3.8-flash"],
+    }
+    assert service._track_usage.await_args.kwargs["model"] == response.model
 
-    sent_messages = mock_acompletion.await_args.kwargs["messages"]
-    assert sent_messages == original_messages
+
+def test_gateway_rejects_unknown_models_and_missing_credentials(monkeypatch):
+    from config.settings import settings
+    from core.services.ai_gateway import gateway_options
+
+    with pytest.raises(ValueError):
+        gateway_options("arbitrary/provider")
+    monkeypatch.setattr(settings.llm, "gateway_api_key", None)
+    with pytest.raises(RuntimeError):
+        gateway_options("gpt-6-luna")

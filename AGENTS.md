@@ -55,7 +55,7 @@ export YARBA_API_URL=http://localhost:8000/api/v1
 uv run python scripts/apply.py --url "https://example.com/jobs/123"
 ```
 
-Requires Playwright browsers (`playwright install chromium`) and an LLM key (`OPENAI_API_KEY`, etc.).
+Requires Playwright browsers (`playwright install chromium`) and a Vercel AI Gateway key (`AI_GATEWAY_API_KEY`).
 Fill **Profile → Application Settings** before running so eligibility answers are available.
 
 ## Layout

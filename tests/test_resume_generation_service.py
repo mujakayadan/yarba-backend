@@ -142,7 +142,7 @@ async def test_generate_resume_textual_content_persists_match_analysis(
     call_kwargs = (
         generation_service.llm_service.get_structured_completion.await_args.kwargs
     )
-    assert call_kwargs["cache_system_prompt"] is True
+    assert call_kwargs["fallback_to_text"] is False
     assert "match_analysis" not in content
 
     refreshed = await Resume.get(resume.id)

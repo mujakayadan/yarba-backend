@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+os.environ["AI_GATEWAY_API_KEY"] = secrets.token_urlsafe()
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("APP_ENV", "test")
 os.environ["DATABASE_URL"] = os.getenv(
