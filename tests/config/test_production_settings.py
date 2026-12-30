@@ -31,7 +31,7 @@ _DO_PRODUCTION_ENV: dict[str, str] = {
     "STORAGE_AWS_REGION": "us-east-1",
     "STORAGE_AWS_ACCESS_KEY": "dummy-access-key",
     "STORAGE_AWS_SECRET_KEY": "dummy-secret-key",
-    "ANTHROPIC_API_KEY": "dummy-anthropic-key",
+    "AI_GATEWAY_API_KEY": "fixture",
     "OPENAI_API_KEY": "dummy-openai-key",
     "STORAGE_AWS_ACM_CERTIFICATE_ARN": (
         "arn:aws:acm:us-east-1:123456789012:certificate/dummy"

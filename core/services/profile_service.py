@@ -205,10 +205,6 @@ class ProfileService:
         await profile.save()
         return profile.system_preferences
 
-    async def get_api_keys(self, user_id: RecordId) -> dict[str, str]:
-        profile = await self.get_profile_by_user_id(user_id)
-        return profile.api_keys if hasattr(profile, "api_keys") else {}
-
     async def get_signature_key(self, user_id: RecordId) -> str | None:
         profile = await self.get_profile_by_user_id(user_id)
         return profile.signature_key

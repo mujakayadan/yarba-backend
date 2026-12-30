@@ -104,10 +104,7 @@ class JobService:
             return extracted_info  # Return the result (either extracted or default)
 
         except Exception as e:
-            self.logger.error(f"Error extracting job info via LLM: {str(e)}")
-            import traceback
-
-            self.logger.debug(f"Traceback: {traceback.format_exc()}")
+            self.logger.error("Job extraction failed (%s)", type(e).__name__)
             return default_result
 
     async def extract_job_details_from_url(self, url: str) -> JobDetails | None:

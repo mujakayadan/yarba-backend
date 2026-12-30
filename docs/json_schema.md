@@ -94,39 +94,7 @@ portfolio = map_schema_to_portfolio(portfolio, "awards", schema_result)
 
 ## Configuration
 
-JSON schema support can be configured in the settings:
-
-```python
-# .env file
-ENABLE_JSON_SCHEMA = True
-JSON_SCHEMA_VALIDATION = True
-JSON_COMPATIBLE_MODELS = [
-    "gpt-6.2-sol",
-    "gpt-6.1-terra",
-    "gpt-6-luna",
-    "gemini/gemini-3.1-flash-lite",
-    "gemini/gemini-3.8-flash",
-    "claude-haiku-5-5",
-    "claude-sonnet-5-5",
-]
-```
-
-Or in code:
-
-```python
-from config.settings import settings
-
-# Globally
-settings.llm.enable_json_schema = True
-settings.llm.json_schema_validation = True
-
-# Or in the LLMService constructor
-llm_service = LLMService(
-    profile_repository=profile_repo,
-    prompt_service=prompt_service,
-    enable_json_validation=True,
-)
-```
+Set `AI_GATEWAY_API_KEY` for [AI routing](ARCHITECTURE.md#ai-routing). Structured requests send the Pydantic response schema through the gateway.
 
 ## Usage Examples
 
@@ -201,35 +169,9 @@ work_experiences = map_work_experience(structured_result)
 portfolio.work_experience = work_experiences
 ```
 
-## Model Compatibility
+## Fallback behavior
 
-The following models are known to support JSON schema output:
-
-- OpenAI models: GPT-4 (all variants), GPT-3.5-Turbo (some variants)
-- Anthropic: Claude 3 (Opus, Sonnet, Haiku)
-- Google: Gemini 1.5 Pro, Gemini 1.0 Pro
-- Mistral: Mistral Large
-
-Some models only support basic JSON mode (not full schema):
-- Anthropic: Claude 3 Haiku
-- OpenAI: Some older GPT-3.5 models
-
-## Fallback Behavior
-
-When a model doesn't support JSON schema or encounters an error:
-
-1. If `fallback_to_text=True` (default), the raw text response is returned
-2. If `fallback_to_text=False`, an error will be raised
-
-You can check model support with:
-
-```python
-if llm_service.model_supports_json_mode():
-    print("JSON mode supported")
-
-if llm_service.model_supports_json_schema():
-    print("JSON schema supported")
-```
+Gateway routing tries eligible alternative models for failed requests. Yarba validates the returned content locally. Resume tailoring sets `fallback_to_text=False` to reject malformed responses before saving.
 
 ## Best Practices
 

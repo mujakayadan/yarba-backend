@@ -35,6 +35,7 @@ from core.apply_client.page_snapshot import (
     snapshot_signature,
 )
 from core.apply_client.schemas import AgentStepResponse, BrowserAction
+from core.services.ai_gateway import gateway_options
 
 logger = get_logger(__name__)
 
@@ -100,26 +101,13 @@ class ApplyBrowserAgent:
         self,
         *,
         model: str | None = None,
-        temperature: float = 0.0,
         max_steps: int = 40,
         submit_allowed: bool = False,
     ) -> None:
         self.model = model or settings.llm.default_model
-        self.temperature = temperature
         self.max_steps = max_steps
         self.submit_allowed = submit_allowed
         _quiet_litellm_console()
-
-    @staticmethod
-    def _api_key_for_model(model: str) -> str | None:
-        model_lower = model.lower()
-        if "gpt" in model_lower or "text-embedding" in model_lower:
-            return settings.llm.openai_api_key
-        if "claude" in model_lower:
-            return settings.llm.anthropic_api_key
-        if "gemini" in model_lower:
-            return settings.llm.gemini_api_key
-        return settings.llm.openai_api_key
 
     async def run(
         self,
@@ -349,8 +337,7 @@ class ApplyBrowserAgent:
         completion = cast(
             "litellm.ModelResponse",
             await acompletion(
-                model=self.model,
-                temperature=self.temperature,
+                **gateway_options(self.model),
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {
@@ -358,7 +345,6 @@ class ApplyBrowserAgent:
                         "content": json.dumps(user_prompt, indent=2),
                     },
                 ],
-                api_key=self._api_key_for_model(self.model),
                 response_format=AgentStepResponse,
             ),
         )

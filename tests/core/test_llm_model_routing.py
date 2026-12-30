@@ -3,7 +3,6 @@
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import litellm
 import pytest
 from pydantic import BaseModel
 
@@ -52,7 +51,7 @@ def _make_mock_response(content: str = '{"value": "ok"}') -> MagicMock:
 
 
 class TestLLMSettingsModernStack:
-    """Verify 2-tier settings defaults, env var aliases, and LiteLLM model_cost coverage."""
+    """Verify 2-tier settings defaults, env var aliases, and gateway fallback routing."""
 
     def test_default_and_fast_models(self) -> None:
         assert settings.llm.default_model == "gpt-6.2-sol"
@@ -73,32 +72,14 @@ class TestLLMSettingsModernStack:
         cfg = LLMSettings()
         assert cfg.default_model == "claude-sonnet-5-5"
 
-    def test_json_compatible_models_are_modern_and_recognized_by_litellm(self) -> None:
-        expected = {
-            "gpt-6.2-sol",
-            "gpt-6.1-terra",
-            "gpt-6-luna",
-            "gemini/gemini-3.1-flash-lite",
-            "gemini/gemini-3.8-flash",
-            "claude-haiku-5-5",
-            "claude-sonnet-5-5",
+    def test_fast_gateway_fallback_preserves_retention(self) -> None:
+        from core.services.ai_gateway import gateway_options
+
+        options = gateway_options(settings.llm.fast_model, fast=True)
+        assert options["extra_body"]["providerOptions"]["gateway"] == {
+            "zeroDataRetention": True,
+            "models": ["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"],
         }
-        configured = set(settings.llm.json_compatible_models)
-        assert expected.issubset(configured)
-        for retired in (
-            "gpt-4",
-            "gpt-4-turbo",
-            "gpt-4o",
-            "gpt-4.1-mini-2025-04-14",
-            "claude-3-opus",
-            "claude-3-sonnet",
-            "gemini-1.5-pro",
-        ):
-            assert retired not in configured
-        for model_id in expected:
-            assert model_id in litellm.model_cost, (
-                f"{model_id} missing from litellm.model_cost"
-            )
 
     def test_llm_service_defaults_to_settings_default_model(
         self, monkeypatch: pytest.MonkeyPatch
@@ -177,9 +158,7 @@ class TestRetiredModelAutoUpgrade:
 
         llm = LLMService()
         with caplog.at_level(logging.INFO):
-            resolved_model, _, _ = await llm._resolve_user_runtime_config(
-                profile.user_id
-            )
+            resolved_model, _ = await llm._resolve_user_runtime_config(profile.user_id)
 
         assert resolved_model == settings.llm.default_model
         assert any(
@@ -196,7 +175,7 @@ class TestRetiredModelAutoUpgrade:
         _patch_profile_lookup(monkeypatch, profile)
 
         llm = LLMService()
-        resolved_model, resolved_temp, _ = await llm._resolve_user_runtime_config(
+        resolved_model, resolved_temp = await llm._resolve_user_runtime_config(
             profile.user_id
         )
         assert resolved_model == "claude-sonnet-5-5"
@@ -230,7 +209,10 @@ class TestFastTierModelRouting:
             messages=[{"role": "user", "content": "hi"}],
             tier="fast",
         )
-        assert mock_acompletion.await_args.kwargs["model"] == settings.llm.fast_model
+        assert (
+            mock_acompletion.await_args.kwargs["model"]
+            == "openai/openai/" + settings.llm.fast_model
+        )
 
     @pytest.mark.asyncio
     @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
@@ -253,7 +235,8 @@ class TestFastTierModelRouting:
                 user_id=str(profile.user_id),
             )
             assert (
-                mock_acompletion.await_args.kwargs["model"] == settings.llm.fast_model
+                mock_acompletion.await_args.kwargs["model"]
+                == "openai/openai/" + settings.llm.fast_model
             )
 
     @pytest.mark.asyncio
@@ -274,7 +257,10 @@ class TestFastTierModelRouting:
             tier="fast",
             user_id=str(profile.user_id),
         )
-        assert mock_acompletion.await_args.kwargs["model"] == "gemini/gemini-3.8-flash"
+        assert (
+            mock_acompletion.await_args.kwargs["model"]
+            == "openai/google/gemini-3.8-flash"
+        )
 
     @pytest.mark.asyncio
     @patch("core.services.llm_service.acompletion", new_callable=AsyncMock)
@@ -295,7 +281,9 @@ class TestFastTierModelRouting:
             tier="fast",
             user_id=str(profile.user_id),
         )
-        assert mock_acompletion.await_args.kwargs["model"] == "gpt-6.1-terra"
+        assert (
+            mock_acompletion.await_args.kwargs["model"] == "openai/openai/gpt-6.1-terra"
+        )
 
 
 class TestUtilityCallersUseFastTier:

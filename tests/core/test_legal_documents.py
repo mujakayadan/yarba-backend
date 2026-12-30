@@ -6,7 +6,7 @@ from core.constants.legal_documents import APPROVED_LEGAL_DOCUMENTS, LEGAL_VERSI
 def test_seeded_legal_documents_use_full_published_policy_text() -> None:
     terms_title, terms = APPROVED_LEGAL_DOCUMENTS["terms"]
 
-    assert LEGAL_VERSION == "2026-09-09"
+    assert LEGAL_VERSION == "2026-12-30"
     assert terms_title == "Terms of Service"
     assert "6. Public portfolio websites" in terms
     assert "yarba.app subdomain" in terms

@@ -239,10 +239,9 @@ class LLMSettings(BaseSettings):
     model_config = _settings_config()
 
     openai_api_key: str | None = Field(default=None, validation_alias="OPENAI_API_KEY")
-    anthropic_api_key: str | None = Field(
-        default=None, validation_alias="ANTHROPIC_API_KEY"
+    gateway_api_key: SecretStr | None = Field(
+        default=None, validation_alias="AI_GATEWAY_API_KEY"
     )
-    gemini_api_key: str | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     default_model: str = Field(
         default="gpt-6.2-sol",
         validation_alias=AliasChoices("LLM_DEFAULT_MODEL", "DEFAULT_MODEL"),
@@ -262,18 +261,6 @@ class LLMSettings(BaseSettings):
     )
     json_schema_validation: bool = Field(
         default=True, validation_alias="JSON_SCHEMA_VALIDATION"
-    )
-    json_compatible_models: list[str] = Field(
-        default=[
-            "gpt-6.2-sol",
-            "gpt-6.1-terra",
-            "gpt-6-luna",
-            "gemini/gemini-3.1-flash-lite",
-            "gemini/gemini-3.8-flash",
-            "claude-haiku-5-5",
-            "claude-sonnet-5-5",
-        ],
-        validation_alias="JSON_COMPATIBLE_MODELS",
     )
     enable_cost_tracking: bool = Field(
         default=True, validation_alias="ENABLE_COST_TRACKING"
