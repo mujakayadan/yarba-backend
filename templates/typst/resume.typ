@@ -62,7 +62,7 @@
   } else {
     let education = section.layout == "timeline" and lower(section.title).contains(regex("education|coursework|academic"))
     for item in section.entries {
-      let short = item.bullets.len() <= 4 and item.bullets.join("").len() + item.description.len() <= 720
+      let short = item.bullets.len() <= 4 and item.bullets.fold(item.description.len(), (size, line) => size + line.len()) <= 720
       block(breakable: not short, above: if tight { 8pt } else if roomy { 16pt } else { 12pt },
         entry(item, section.layout == "bullets", education))
     }
