@@ -205,7 +205,7 @@ Open **http://127.0.0.1:8000/docs** for interactive API documentation.
 
 ### Career Graph
 
-Portfolio entries carry `entry_id`, `source_key`, `synced_at` and a list of `bullet_ids` aligned with `bullets`. MCP clients can use `entry_id` and `bullet_id` in update_portfolio patches to keep edits stable across reordering. Résumé generation selects evidence IDs and a tailored summary. Regenerate to apply portfolio edits to a résumé. Existing exports keep their original text.
+Portfolio entries carry `entry_id`, `source_key`, `synced_at` and a list of `bullet_ids` aligned with `bullets`. MCP clients can use `entry_id` and `bullet_id` in update_portfolio patches to keep edits stable across reordering. Résumé generation and page fitting use short request-local references. The server resolves selections against the original portfolio IDs before saving the document. Regenerate to apply portfolio edits to a résumé. Existing exports keep their original text.
 
 ## Resume generation jobs
 

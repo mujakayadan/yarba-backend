@@ -1,6 +1,7 @@
 """Service for resume content generation and PDF compilation."""
 
 from datetime import UTC, datetime
+from traceback import extract_tb
 from typing import Any
 
 from config.logging_config import get_logger
@@ -14,7 +15,7 @@ from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
 from core.services.prompt_service import PromptService
-from core.services.resume_editorial import review_selection
+from core.services.resume_editorial import EvidenceReferences, review_selection
 from core.services.resume_page_fit import (
     PageFitResult,
     build_length_guidance,
@@ -189,12 +190,13 @@ class ResumeGenerationService:
             portfolio_data = convert_to_serializable(
                 self._prepare_portfolio_data(profile, portfolio)
             )
+            references = EvidenceReferences(portfolio_data)
             resume_prompt_text = await self.prompt_service.format_prompt(
                 "resume",
                 {
                     **base_variables,
                     "job_description": resume.job_description,
-                    "portfolio_data": portfolio_data,
+                    "portfolio_data": references.encode(portfolio_data),
                     "length_guidance": build_length_guidance(resume.target_pages),
                 },
             )
@@ -218,7 +220,7 @@ class ResumeGenerationService:
                 else None
             )
             generated_dict = review_selection(
-                parsed_output,
+                references.decode(parsed_output),
                 portfolio_data,
                 resume.job_description,
                 resume.target_pages,
@@ -252,8 +254,13 @@ class ResumeGenerationService:
         except ClearanceRequiredException:
             raise
         except Exception as exc:
+            frame = extract_tb(exc.__traceback__)[-1]
             self.logger.error(
-                f"Error generating content for {resume_id}: {type(exc).__name__}"
+                "Error generating content for %s: %s in %s line %d",
+                resume_id,
+                type(exc).__name__,
+                frame.name,
+                frame.lineno,
             )
             raise ValueError(f"Failed to generate resume content: {exc}") from exc
 
