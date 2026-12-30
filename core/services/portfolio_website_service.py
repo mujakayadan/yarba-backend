@@ -8,10 +8,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId
-
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 
 from ..exceptions.base import (
     ConflictException,
@@ -46,7 +45,9 @@ class PortfolioWebsiteService:
 
     async def _is_subdomain_available(self, subdomain: str) -> bool:
         return (
-            await PortfolioWebsite.find_one(PortfolioWebsite.subdomain == subdomain)
+            await PortfolioWebsite.find_one(
+                PortfolioWebsite.table.c.subdomain == subdomain
+            )
             is None
         )
 
@@ -75,7 +76,7 @@ class PortfolioWebsiteService:
         return suggestions[:count]
 
     async def _update_deployment_status(
-        self, website_id: PydanticObjectId, status: str, **kwargs: Any
+        self, website_id: RecordId, status: str, **kwargs: Any
     ) -> PortfolioWebsite | None:
         website = await PortfolioWebsite.get(website_id)
         if not website:
@@ -89,7 +90,7 @@ class PortfolioWebsiteService:
 
     async def create_portfolio_website(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         config: WebsiteConfig | None = None,
         custom_subdomain: str | None = None,
     ) -> PortfolioWebsite:
@@ -98,15 +99,15 @@ class PortfolioWebsiteService:
         if not user:
             raise NotFoundException("User not found")
 
-        if await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id):
+        if await PortfolioWebsite.find_one(PortfolioWebsite.table.c.user_id == user_id):
             raise ConflictException("User already has a portfolio website")
 
-        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
+        portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if not portfolio:
             portfolio = Portfolio(user_id=user_id, sections=[])
             await portfolio.insert()
 
-        profile = await Profile.find_one(Profile.user_id == user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == user_id)
 
         if custom_subdomain:
             subdomain = custom_subdomain.lower().strip()
@@ -135,21 +136,25 @@ class PortfolioWebsiteService:
         asyncio.create_task(self._deploy_website_async(require_object_id(website.id)))
         return website
 
-    async def get_portfolio_website(
-        self, user_id: PydanticObjectId
-    ) -> PortfolioWebsite | None:
-        return await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+    async def get_portfolio_website(self, user_id: RecordId) -> PortfolioWebsite | None:
+        return await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
 
     async def get_website_by_subdomain(self, subdomain: str) -> PortfolioWebsite | None:
-        return await PortfolioWebsite.find_one(PortfolioWebsite.subdomain == subdomain)
+        return await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.subdomain == subdomain
+        )
 
     async def update_website_config(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         config: WebsiteConfig,
         force_rebuild: bool = False,
     ) -> PortfolioWebsite:
-        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
         if not website:
             raise NotFoundException("Portfolio website not found")
 
@@ -174,11 +179,13 @@ class PortfolioWebsiteService:
 
     async def deploy_website(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         force_rebuild: bool = False,
         clean_deploy: bool = False,
     ) -> PortfolioWebsite:
-        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
         if not website:
             raise NotFoundException("Portfolio website not found")
         if website.moderation_status.value != "active":
@@ -190,7 +197,7 @@ class PortfolioWebsiteService:
         if not portfolio:
             raise NotFoundException("Portfolio not found")
 
-        profile = await Profile.find_one(Profile.user_id == user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == user_id)
         if not await self._allow_publication(website, portfolio, profile):
             return website
         clean_deploy = clean_deploy or website.clean_redeploy_required
@@ -256,7 +263,7 @@ class PortfolioWebsiteService:
 
     async def _deploy_website(
         self,
-        website_id: PydanticObjectId,
+        website_id: RecordId,
         *,
         clean_deploy: bool = False,
         raise_on_error: bool = False,
@@ -293,7 +300,7 @@ class PortfolioWebsiteService:
                 return
 
             user = await User.get(website.user_id)
-            profile = await Profile.find_one(Profile.user_id == website.user_id)
+            profile = await Profile.find_one(Profile.table.c.user_id == website.user_id)
 
             website_files = await self.website_generator_service.generate_website(
                 portfolio=portfolio,
@@ -379,11 +386,11 @@ class PortfolioWebsiteService:
             if raise_on_error:
                 raise DeploymentException(f"Deployment failed: {e}") from e
 
-    async def _deploy_website_async(self, website_id: PydanticObjectId) -> None:
+    async def _deploy_website_async(self, website_id: RecordId) -> None:
         await self._deploy_website(website_id, clean_deploy=False, raise_on_error=False)
 
     async def _deploy_website_sync(
-        self, website_id: PydanticObjectId, clean_deploy: bool = False
+        self, website_id: RecordId, clean_deploy: bool = False
     ) -> None:
         await self._deploy_website(
             website_id, clean_deploy=clean_deploy, raise_on_error=True
@@ -404,8 +411,10 @@ class PortfolioWebsiteService:
             "suggested_alternatives": suggestions,
         }
 
-    async def delete_website(self, user_id: PydanticObjectId) -> bool:
-        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+    async def delete_website(self, user_id: RecordId) -> bool:
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
         if not website:
             raise NotFoundException("Portfolio website not found")
 
@@ -413,7 +422,7 @@ class PortfolioWebsiteService:
         website_id = require_object_id(website.id)
 
         await PortfolioChatConversation.find(
-            PortfolioChatConversation.website_id == website_id
+            PortfolioChatConversation.table.c.website_id == website_id
         ).delete()
         await website.delete()
 

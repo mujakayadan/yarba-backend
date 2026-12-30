@@ -3,11 +3,11 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from beanie import Document, PydanticObjectId
 from pydantic import Field
-from pymongo import ASCENDING, DESCENDING, IndexModel
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, DOCUMENT_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
 class LegalDocumentType(StrEnum):
@@ -21,7 +21,7 @@ class LegalDocumentType(StrEnum):
     SITE_VISITOR_PRIVACY = "site_visitor_privacy"
 
 
-class LegalDocumentVersion(Document):
+class LegalDocumentVersion(Record):
     """An immutable, content-addressed legal document."""
 
     document_type: LegalDocumentType
@@ -35,23 +35,13 @@ class LegalDocumentVersion(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "legal_document_versions"
-        use_state_management = True
-        indexes = [
-            IndexModel(
-                [("document_type", ASCENDING), ("version", ASCENDING)],
-                unique=True,
-            ),
-            IndexModel([("document_type", ASCENDING), ("is_current", ASCENDING)]),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.legal_document_versions
 
 
-class LegalAcceptance(Document):
+class LegalAcceptance(Record):
     """Append-only evidence of a user's agreement, notice acknowledgement, or age claim."""
 
-    user_id: PydanticObjectId
+    user_id: RecordId
     document_type: LegalDocumentType
     document_version: str
     content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -64,25 +54,4 @@ class LegalAcceptance(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "legal_acceptances"
-        use_state_management = True
-        indexes = [
-            "user_id",
-            IndexModel(
-                [
-                    ("user_id", ASCENDING),
-                    ("document_type", ASCENDING),
-                    ("document_version", ASCENDING),
-                ],
-                unique=True,
-            ),
-            IndexModel(
-                [
-                    ("user_id", ASCENDING),
-                    ("document_type", ASCENDING),
-                    ("accepted_at", DESCENDING),
-                ]
-            ),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.legal_acceptances

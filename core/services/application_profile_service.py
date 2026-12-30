@@ -1,9 +1,9 @@
 """Build ApplicationProfile payloads for job form autofill."""
 
-from beanie import PydanticObjectId
 from pydantic import ValidationError
 
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import PortfolioSection
@@ -28,9 +28,9 @@ class ApplicationProfileService:
     async def build(
         self,
         *,
-        user_id: PydanticObjectId,
-        resume_id: PydanticObjectId,
-        cover_letter_id: PydanticObjectId | None = None,
+        user_id: RecordId,
+        resume_id: RecordId,
+        cover_letter_id: RecordId | None = None,
         job_url: str | None = None,
         scopes: set[str] | None = None,
     ) -> ApplicationProfile:
@@ -38,7 +38,7 @@ class ApplicationProfileService:
         if not resume or resume.user_id != user_id:
             raise NotFoundException(f"Resume {resume_id} not found")
 
-        profile = await Profile.find_one(Profile.user_id == user_id)
+        profile = await Profile.find_one(Profile.table.c.user_id == user_id)
         if not profile:
             raise NotFoundException("Profile not found")
 
@@ -93,7 +93,7 @@ class ApplicationProfileService:
         return {"sections": parsed}
 
     async def _cover_letter_text(
-        self, user_id: PydanticObjectId, cover_letter_id: PydanticObjectId | None
+        self, user_id: RecordId, cover_letter_id: RecordId | None
     ) -> str | None:
         if cover_letter_id is None:
             return None

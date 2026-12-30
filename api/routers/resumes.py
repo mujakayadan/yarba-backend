@@ -2,7 +2,6 @@
 
 from typing import Annotated, Any
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -34,6 +33,7 @@ from api.schemas.resume import (
     SortOptions,
 )
 from config import get_logger
+from core.database.record import RecordId
 from core.models.resume import Resume
 from core.models.resume_job import JobStatus
 from core.services.resume_generation_service import ResumeGenerationService
@@ -58,8 +58,8 @@ def convert_resume_to_response(resume: Resume) -> ResumeResponse:
 
 
 async def _get_owned_resume_and_profile(
-    resume_id: PydanticObjectId,
-    user_id: PydanticObjectId,
+    resume_id: RecordId,
+    user_id: RecordId,
     resume_generation_service: ResumeGenerationService,
 ) -> tuple[Resume, Any]:
     try:
@@ -85,7 +85,7 @@ async def _get_owned_resume_and_profile(
 async def _compile_and_store_resume_pdf(
     resume: Resume,
     profile: Any,
-    user_id: PydanticObjectId,
+    user_id: RecordId,
     timeout: int,
     resume_service: ResumeService,
     resume_generation_service: ResumeGenerationService,
@@ -116,7 +116,7 @@ async def list_resumes_for_selection(
 ) -> ResumeSelectionList:
     """Get a compact list of resumes for dropdown selection."""
     items = await resume_service.list_resumes_for_selection(
-        PydanticObjectId(current_user.id), sort_by=sort_by
+        RecordId(current_user.id), sort_by=sort_by
     )
     return ResumeSelectionList(resumes=items)
 
@@ -134,7 +134,7 @@ async def create_resume(
     """Queue résumé generation. Follow /jobs/{job_id}/events for progress."""
     try:
         return await submit(
-            PydanticObjectId(current_user.id), request.model_dump(), idempotency_key
+            RecordId(current_user.id), request.model_dump(), idempotency_key
         )
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
@@ -150,7 +150,7 @@ async def get_resumes(
     resume_service: ResumeService = Depends(get_resume_service),
 ) -> PaginatedResumeResponse:
     """List paginated resumes for the current user."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     filter_params = ResumeFilter(
         skip=skip, limit=limit, sort_by=sort_by, search_term=search_term
     )
@@ -176,20 +176,20 @@ async def get_available_templates(
 
 @router.get("/{resume_id}", response_model=ResumeResponse)
 async def get_resume(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentUser,
     resume_service: ResumeService = Depends(get_resume_service),
 ) -> ResumeResponse:
     """Get a resume by ID."""
     resume = await resume_service.get_resume_by_id(
-        resume_id=resume_id, user_id=PydanticObjectId(current_user.id)
+        resume_id=resume_id, user_id=RecordId(current_user.id)
     )
     return convert_resume_to_response(resume)
 
 
 @router.put("/{resume_id}", response_model=ResumeResponse)
 async def update_resume(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     request: ResumeUpdate,
     current_user: CurrentUser,
     resume_service: ResumeService = Depends(get_resume_service),
@@ -197,7 +197,7 @@ async def update_resume(
     """Update a resume."""
     updated = await resume_service.update_resume(
         resume_id=resume_id,
-        user_id=PydanticObjectId(current_user.id),
+        user_id=RecordId(current_user.id),
         update_data=request.model_dump(exclude_unset=True),
     )
     return convert_resume_to_response(updated)
@@ -205,12 +205,12 @@ async def update_resume(
 
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_resume(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentUser,
     resume_service: ResumeService = Depends(get_resume_service),
 ) -> None:
     """Delete a resume."""
-    await resume_service.delete_resume(resume_id, PydanticObjectId(current_user.id))
+    await resume_service.delete_resume(resume_id, RecordId(current_user.id))
 
 
 @router.post(
@@ -219,20 +219,20 @@ async def delete_resume(
     status_code=status.HTTP_201_CREATED,
 )
 async def duplicate_resume(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentUser,
     resume_service: ResumeService = Depends(get_resume_service),
 ) -> ResumeResponse:
     """Duplicate an existing resume without copying its stored PDF."""
     duplicated = await resume_service.duplicate_resume(
-        resume_id=resume_id, user_id=PydanticObjectId(current_user.id)
+        resume_id=resume_id, user_id=RecordId(current_user.id)
     )
     return convert_resume_to_response(duplicated)
 
 
 @router.get("/{resume_id}/pdf", response_model=ResumePDFResponse)
 async def get_resume_pdf(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentUser,
     timeout: int = Query(30, ge=5, le=60),
     force: bool = Query(False, description="Force fresh PDF recompilation"),
@@ -242,7 +242,7 @@ async def get_resume_pdf(
     ),
 ) -> ResumePDFResponse:
     """Get or compile and store the resume PDF URL."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     resume, profile = await _get_owned_resume_and_profile(
         resume_id, user_id, resume_generation_service
     )
@@ -271,7 +271,7 @@ async def get_resume_pdf(
 
 @router.get("/{resume_id}/pdf/download")
 async def download_resume_pdf(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentUser,
     timeout: int = Query(30, ge=5, le=60),
     resume_service: ResumeService = Depends(get_resume_service),
@@ -280,7 +280,7 @@ async def download_resume_pdf(
     ),
 ) -> Response:
     """Download resume PDF bytes directly through the API."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     resume, profile = await _get_owned_resume_and_profile(
         resume_id, user_id, resume_generation_service
     )
@@ -305,7 +305,7 @@ async def download_resume_pdf(
 
 @router.post("/{resume_id}/fit-pages", response_model=ResumeFitPagesResponse)
 async def fit_resume_pages(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     request: ResumeFitPagesRequest,
     current_user: CurrentUser,
     resume_service: ResumeService = Depends(get_resume_service),
@@ -314,7 +314,7 @@ async def fit_resume_pages(
     ),
 ) -> ResumeFitPagesResponse:
     """Compile, measure, and iteratively adjust an existing resume to fit target_pages."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     resume = await resume_service.get_resume_by_id(resume_id=resume_id, user_id=user_id)
     if not resume.content:
         raise HTTPException(
@@ -361,14 +361,14 @@ async def fit_resume_pages(
     dependencies=[Depends(require_scopes("resumes:write"))],
 )
 async def regenerate_resume(
-    resume_id: Annotated[PydanticObjectId, Path(description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(description="Resume ID")],
     current_user: CurrentActiveUser,
     generate_pdf: bool = Query(True),
     idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
     resume_service: ResumeService = Depends(get_resume_service),
 ) -> JobStatus:
     """Queue regeneration and publish to this résumé after successful generation."""
-    owner = PydanticObjectId(current_user.id)
+    owner = RecordId(current_user.id)
     resume = await resume_service.get_resume_by_id(resume_id, owner)
     try:
         return await regenerate(owner, resume, generate_pdf, idempotency_key)
@@ -379,11 +379,11 @@ async def regenerate_resume(
 @router.delete("/{resume_id}/pdf", response_model=ResumePDFResponse)
 async def delete_resume_pdf(
     current_user: CurrentActiveUser,
-    resume_id: Annotated[PydanticObjectId, Path(..., description="Resume ID")],
+    resume_id: Annotated[RecordId, Path(..., description="Resume ID")],
     resume_service: ResumeService = Depends(get_resume_service),
 ):
     """Delete the stored PDF file for a resume."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     resume = await resume_service.get_resume_by_id(resume_id=resume_id, user_id=user_id)
     if resume.resume_pdf_key:
         await delete_stored_file_quietly(get_storage_provider(), resume.resume_pdf_key)

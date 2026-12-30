@@ -1,18 +1,18 @@
 """Inbound email tracking for idempotent webhook processing."""
 
 from datetime import UTC, datetime
-from typing import Annotated
 
-from beanie import Document, Indexed
 from pydantic import Field
 
+from core.database import tables
+from core.database.record import Record
 from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
-class InboundEmail(Document):
+class InboundEmail(Record):
     """Record of a processed inbound email to prevent duplicate resume generation."""
 
-    email_id: Annotated[str, Indexed(unique=True)]
+    email_id: str
     sender_email: str = Field(default="", description="Normalized sender email")
     status: str = Field(
         default="accepted",
@@ -22,5 +22,4 @@ class InboundEmail(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "inbound_emails"
+    table = tables.inbound_emails

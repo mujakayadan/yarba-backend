@@ -94,7 +94,7 @@ async def lifespan(_app: FastAPI):
     if not client:
         logger.error("Failed to initialize database connection")
         raise RuntimeError("Failed to initialize database connection")
-    _app.state.mongo_client = client
+
     await LegalService().ensure_documents_seeded()
 
     logger.info(
@@ -117,7 +117,7 @@ async def lifespan(_app: FastAPI):
         await asyncio.gather(*workers, return_exceptions=True)
 
     # Shutdown: Clean up resources
-    _app.state.mongo_client = None
+    await client.dispose()
     logger.info("Application shutdown complete")
 
 
@@ -255,8 +255,8 @@ async def liveness_check():
 
 @app.get("/readyz", tags=["health"])
 async def readiness_check():
-    """Readiness probe verifying required configuration and MongoDB connectivity."""
-    if not settings.database.url or not settings.database.name:
+    """Readiness probe verifying required configuration and PostgreSQL connectivity."""
+    if not settings.database.url:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database configuration is incomplete",
@@ -270,14 +270,8 @@ async def readiness_check():
             detail="Authentication configuration is incomplete",
         )
 
-    client = getattr(app.state, "mongo_client", None)
     try:
-        if client is not None:
-            await client.admin.command("ping")
-        else:
-            from core.models.user import User
-
-            await User.get_pymongo_collection().database.command("ping")
+        await init_db()
     except Exception as exc:
         logger.warning("Readiness ping failed: %s", exc)
         raise HTTPException(

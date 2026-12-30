@@ -4,9 +4,8 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from beanie import PydanticObjectId
-
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException, UnauthorizedException
 from core.models.portfolio import Portfolio, PortfolioSection
 from core.models.portfolio_site_token import PortfolioSiteToken
@@ -207,7 +206,7 @@ class PublicPortfolioService:
         if "portfolio:read" not in token_record.scopes:
             raise UnauthorizedException(message="Token lacks portfolio:read scope")
         website = await PortfolioWebsite.find_one(
-            PortfolioWebsite.user_id == token_record.user_id
+            PortfolioWebsite.table.c.user_id == token_record.user_id
         )
         if website and website.moderation_status.value != "active":
             raise UnauthorizedException(message="Portfolio publication is unavailable")
@@ -218,7 +217,9 @@ class PublicPortfolioService:
         if not portfolio:
             raise NotFoundException(message="Portfolio not found for this token")
 
-        profile = await Profile.find_one(Profile.user_id == token_record.user_id)
+        profile = await Profile.find_one(
+            Profile.table.c.user_id == token_record.user_id
+        )
         token_record.last_used_at = datetime.now(UTC)
         token_record.updated_at = datetime.now(UTC)
         await token_record.save()
@@ -227,14 +228,14 @@ class PublicPortfolioService:
 
     async def _resolve_portfolio(
         self,
-        user_id: PydanticObjectId,
-        portfolio_id: PydanticObjectId | None,
+        user_id: RecordId,
+        portfolio_id: RecordId | None,
     ) -> Portfolio | None:
         if portfolio_id:
             portfolio = await Portfolio.get(portfolio_id)
             if portfolio and portfolio.user_id == user_id:
                 return portfolio
-        return await Portfolio.find_one(Portfolio.user_id == user_id)
+        return await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
 
     def _build_profile_picture_url(self, profile: Profile | None) -> str | None:
         if not profile or not profile.profile_picture_key:

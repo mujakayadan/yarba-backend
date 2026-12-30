@@ -8,11 +8,12 @@ from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import jwt
-from beanie import Document, PydanticObjectId
 from jwt.exceptions import PyJWTError
 
 from config.settings import settings
 from core.auth.password import verify_password
+from core.database.record import Record as Document
+from core.database.record import RecordId
 from core.exceptions.base import (
     ConflictException,
     NotFoundException,
@@ -68,9 +69,7 @@ class AccountDataService:
     def __init__(self, storage: StorageProvider | None = None) -> None:
         self.storage = storage or get_storage_provider()
 
-    async def latest_export(
-        self, user_id: PydanticObjectId
-    ) -> AccountExportRequest | None:
+    async def latest_export(self, user_id: RecordId) -> AccountExportRequest | None:
         return await AccountExportRequest.find_one(
             {"user_id": user_id}, sort=[("created_at", -1)]
         )
@@ -148,7 +147,7 @@ class AccountDataService:
         ):
             raise UnauthorizedException("Invalid export link")
         try:
-            export = await AccountExportRequest.get(PydanticObjectId(export_id))
+            export = await AccountExportRequest.get(RecordId(export_id))
         except Exception as exc:
             raise NotFoundException("Export not found") from exc
         if (
@@ -164,9 +163,7 @@ class AccountDataService:
             export.archive_key
         ), f"yarba-export-{export_id}.zip"
 
-    async def deletion_status(
-        self, user_id: PydanticObjectId
-    ) -> AccountDeletionRequest | None:
+    async def deletion_status(self, user_id: RecordId) -> AccountDeletionRequest | None:
         return await AccountDeletionRequest.find_one(
             {"user_id": user_id}, sort=[("requested_at", -1)]
         )
@@ -219,7 +216,8 @@ class AccountDataService:
         due = await AccountDeletionRequest.find(
             {
                 "status": DeletionStatus.PENDING,
-                "scheduled_for": {"$lte": datetime.now(UTC)},
+                "scheduled_for": AccountDeletionRequest.table.c.scheduled_for
+                <= datetime.now(UTC),
             }
         ).to_list()
         for deletion in due:
@@ -230,7 +228,8 @@ class AccountDataService:
         expired = await AccountExportRequest.find(
             {
                 "status": ExportStatus.READY,
-                "expires_at": {"$lte": datetime.now(UTC)},
+                "expires_at": AccountExportRequest.table.c.expires_at
+                <= datetime.now(UTC),
             }
         ).to_list()
         for export in expired:
@@ -353,7 +352,7 @@ class AccountDataService:
         )
 
     async def _documents(
-        self, model: type[Document], user_id: PydanticObjectId
+        self, model: type[Document], user_id: RecordId
     ) -> list[dict[str, Any]]:
         documents = await model.find({"user_id": user_id}).to_list()
         return [document.model_dump(mode="json") for document in documents]
@@ -408,31 +407,27 @@ class AccountDataService:
             await UnknownEmailSender.find({"sender_email": normalized_email}).delete()
             await user.delete()
         await LegalAcceptance.find({"user_id": user_id}).update_many(
-            {"$set": {"ip_address": None, "user_agent": None}}
+            {"ip_address": None, "user_agent": None}
         )
         deletion.status = DeletionStatus.COMPLETED
         deletion.completed_at = datetime.now(UTC)
         await deletion.save()
 
-    async def _revoke_access(
-        self, user_id: PydanticObjectId, revoked_at: datetime
-    ) -> None:
+    async def _revoke_access(self, user_id: RecordId, revoked_at: datetime) -> None:
         await RefreshTokenSession.find({"user_id": user_id}).update_many(
             {
-                "$set": {
-                    "revoked_at": revoked_at,
-                    "revocation_reason": "account_deletion_requested",
-                }
+                "revoked_at": revoked_at,
+                "revocation_reason": "account_deletion_requested",
             }
         )
         await AgentAccessToken.find({"user_id": user_id}).update_many(
-            {"$set": {"is_active": False, "updated_at": revoked_at}}
+            {"is_active": False, "updated_at": revoked_at}
         )
         await PortfolioSiteToken.find({"user_id": user_id}).update_many(
-            {"$set": {"is_active": False, "updated_at": revoked_at}}
+            {"is_active": False, "updated_at": revoked_at}
         )
 
-    def _user_id(self, user: User) -> PydanticObjectId:
+    def _user_id(self, user: User) -> RecordId:
         if user.id is None:
             raise ValueError("Persisted user is missing an id")
-        return PydanticObjectId(user.id)
+        return RecordId(user.id)

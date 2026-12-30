@@ -1,21 +1,17 @@
-"""Resume model for MongoDB using Beanie ODM."""
+"""Resume model."""
 
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import Document, Link, PydanticObjectId
 from pydantic import BaseModel, Field
 
+from core.database import tables
+from core.database.record import Record, RecordId
 from core.models.document_config import (
-    BSON_DATETIME_ENCODERS,
     DOCUMENT_MODEL_CONFIG,
     NESTED_MODEL_CONFIG,
 )
 from core.schemas.resume_schemas import MatchAnalysis
-
-from .portfolio import Portfolio
-from .profile import Profile
-from .user import User
 
 
 class LLMSettings(BaseModel):
@@ -66,7 +62,7 @@ class LLMUsageStats(BaseModel):
 class ResumeSelectionProjection(BaseModel):
     """Projection model for fetching minimal resume data for selection lists."""
 
-    id: PydanticObjectId = Field(..., alias="_id")
+    id: RecordId = Field(..., alias="_id")
     # company_name: Optional[str] = None # No longer needed for display name if using title
     # job_title: Optional[str] = None # No longer needed for display name if using title
     title: str | None = "My Resume"  # Added for display name and sorting
@@ -83,19 +79,16 @@ class ResumeSelectionProjection(BaseModel):
         }
 
 
-class Resume(Document):
-    """Resume model for MongoDB using Beanie ODM."""
+class Resume(Record):
+    """Resume model."""
 
-    user_id: PydanticObjectId
-    user: Link[User] | None = None
-    profile_id: PydanticObjectId
-    profile: Link[Profile] | None = None
-    portfolio_id: PydanticObjectId
-    portfolio: Link[Portfolio] | None = None
+    user_id: RecordId
+    profile_id: RecordId
+    portfolio_id: RecordId
 
     title: str | None = "My Resume"
     version: int = 1
-    generation_job_id: PydanticObjectId | None = None
+    generation_job_id: RecordId | None = None
     template_id: str | None = None
     target_pages: int | None = Field(
         default=None, description="Optional target PDF page count (1 or 2)"
@@ -123,7 +116,7 @@ class Resume(Document):
     )
 
     # Cover letters associated with this resume
-    cover_letter_ids: list[PydanticObjectId] = Field(
+    cover_letter_ids: list[RecordId] = Field(
         default_factory=list, description="IDs of cover letters based on this resume"
     )
 
@@ -142,10 +135,4 @@ class Resume(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "resumes"
-        use_state_management = True
-        indexes = ["user_id", "profile_id", "portfolio_id"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.resumes

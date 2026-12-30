@@ -29,7 +29,7 @@ async def mock_chat_llm_service() -> AsyncMock:
 async def published_chatbot_website_with_storage(
     test_user,
     test_portfolio,
-    beanie_db,
+    postgres_db,
 ) -> PortfolioWebsite:
     website = PortfolioWebsite(
         user_id=test_user.id,
@@ -79,7 +79,7 @@ async def test_chat_persists_conversation_when_storage_enabled(
     conversation_id = body["conversation_id"]
 
     stored = await PortfolioChatConversation.find_one(
-        PortfolioChatConversation.conversation_id == conversation_id
+        PortfolioChatConversation.table.c.conversation_id == conversation_id
     )
     assert stored is not None
     assert stored.preview == "Tell me about your backend work"
@@ -125,7 +125,7 @@ async def test_chat_does_not_persist_when_storage_disabled(
     chat_client: AsyncClient,
     test_user,
     test_portfolio,
-    beanie_db,
+    postgres_db,
 ):
     website = PortfolioWebsite(
         user_id=test_user.id,
@@ -144,7 +144,7 @@ async def test_chat_does_not_persist_when_storage_disabled(
     )
 
     assert response.status_code == 200
-    count = await PortfolioChatConversation.find_all().count()
+    count = await PortfolioChatConversation.find().count()
     assert count == 0
 
 

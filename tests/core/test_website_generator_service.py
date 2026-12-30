@@ -20,7 +20,7 @@ def _make_test_profile_picture() -> bytes:
 
 
 @pytest.mark.anyio
-async def test_generator_includes_chatbot_assets_when_enabled(beanie_db):
+async def test_generator_includes_chatbot_assets_when_enabled(postgres_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(user_id=user.id, profile_id=profile.id)
@@ -45,7 +45,7 @@ async def test_generator_includes_chatbot_assets_when_enabled(beanie_db):
 
 
 @pytest.mark.anyio
-async def test_generator_omits_chatbot_assets_when_disabled(beanie_db):
+async def test_generator_omits_chatbot_assets_when_disabled(postgres_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(user_id=user.id, profile_id=profile.id)
@@ -66,7 +66,7 @@ async def test_generator_omits_chatbot_assets_when_disabled(beanie_db):
 
 
 @pytest.mark.anyio
-async def test_generator_renders_dynamic_experience_entries(beanie_db):
+async def test_generator_renders_dynamic_experience_entries(postgres_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(
@@ -100,7 +100,7 @@ async def test_generator_renders_dynamic_experience_entries(beanie_db):
 
 
 @pytest.mark.anyio
-async def test_generator_builds_favicon_from_profile_picture(beanie_db):
+async def test_generator_builds_favicon_from_profile_picture(postgres_db):
     user = make_user()
     profile = make_profile(
         user_id=user.id,
@@ -136,7 +136,7 @@ async def test_generator_builds_favicon_from_profile_picture(beanie_db):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("theme_id", ["bento", "neon"])
-async def test_generator_renders_creative_themes(theme_id, beanie_db):
+async def test_generator_renders_creative_themes(theme_id, postgres_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(user_id=user.id, profile_id=profile.id)
@@ -163,7 +163,7 @@ async def test_generator_renders_creative_themes(theme_id, beanie_db):
 
 
 @pytest.mark.anyio
-async def test_generator_builds_initial_favicon_without_profile_picture(beanie_db):
+async def test_generator_builds_initial_favicon_without_profile_picture(postgres_db):
     user = make_user()
     profile = make_profile(user_id=user.id)
     portfolio = make_portfolio(user_id=user.id, profile_id=profile.id)

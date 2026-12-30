@@ -1,13 +1,13 @@
 """Stored portfolio chatbot conversations for owner review."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Literal
 
-from beanie import Document, Indexed, PydanticObjectId
 from pydantic import BaseModel, Field
-from pymongo import IndexModel
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, NESTED_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import NESTED_MODEL_CONFIG
 
 CONVERSATION_RETENTION_DAYS = 90
 MAX_STORED_MESSAGES = 100
@@ -33,15 +33,15 @@ class PortfolioChatVisitorMetadata(BaseModel):
     model_config = NESTED_MODEL_CONFIG
 
 
-class PortfolioChatConversation(Document):
+class PortfolioChatConversation(Record):
     """Visitor chat session for a published portfolio website."""
 
-    conversation_id: Annotated[str, Indexed()] = Field(
+    conversation_id: str = Field(
         description="Public session id returned to the chat widget"
     )
-    user_id: PydanticObjectId = Field(description="Portfolio owner user id")
-    website_id: PydanticObjectId
-    portfolio_id: PydanticObjectId
+    user_id: RecordId = Field(description="Portfolio owner user id")
+    website_id: RecordId
+    portfolio_id: RecordId
     subdomain: str
 
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -61,13 +61,4 @@ class PortfolioChatConversation(Document):
     )
     messages: list[PortfolioChatMessageEntry] = Field(default_factory=list)
 
-    class Settings:
-        name = "portfolio_chat_conversations"
-        indexes = [
-            "conversation_id",
-            "user_id",
-            "website_id",
-            [("user_id", -1), ("last_message_at", -1)],
-            IndexModel([("expires_at", 1)], expireAfterSeconds=0),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.portfolio_chat_conversations

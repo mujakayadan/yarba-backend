@@ -3,11 +3,10 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from beanie import Document, PydanticObjectId
 from pydantic import Field
-from pymongo import ASCENDING, DESCENDING, IndexModel
 
-from core.models.document_config import BSON_DATETIME_ENCODERS
+from core.database import tables
+from core.database.record import Record, RecordId
 
 SiteKind = Literal["portfolio", "blog"]
 PortfolioEventType = Literal[
@@ -23,10 +22,10 @@ PortfolioEventType = Literal[
 ]
 
 
-class PortfolioEvent(Document):
+class PortfolioEvent(Record):
     """Anonymized public visitor event for a user's portfolio or blog."""
 
-    user_id: PydanticObjectId = Field(..., description="Owner user ID")
+    user_id: RecordId = Field(..., description="Owner user ID")
     subdomain: str = Field(
         ..., max_length=64, description="Normalized website subdomain"
     )
@@ -44,27 +43,4 @@ class PortfolioEvent(Document):
     metadata: dict[str, str | int | float | bool] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
-    class Settings:
-        name = "portfolio_events"
-        indexes = [
-            IndexModel(
-                [
-                    ("user_id", ASCENDING),
-                    ("site", ASCENDING),
-                    ("event", ASCENDING),
-                    ("created_at", DESCENDING),
-                ],
-                name="idx_user_site_event_created",
-            ),
-            IndexModel(
-                [
-                    ("subdomain", ASCENDING),
-                    ("site", ASCENDING),
-                    ("event", ASCENDING),
-                    ("created_at", DESCENDING),
-                ],
-                name="idx_subdomain_site_event_created",
-            ),
-            IndexModel([("created_at", DESCENDING)], name="idx_created_at_desc"),
-        ]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.portfolio_events

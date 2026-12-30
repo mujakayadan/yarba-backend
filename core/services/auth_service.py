@@ -4,12 +4,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
-from beanie import PydanticObjectId
 from jwt.exceptions import PyJWTError as JWTError
 from pydantic import EmailStr
 
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException, UnauthorizedException
 from core.models.user import User
 from core.utils.object_id import ObjectIdLike, coerce_object_id
@@ -72,9 +72,7 @@ class AuthService:
 
         return user
 
-    async def update_user(
-        self, user_id: PydanticObjectId, update_data: dict[str, Any]
-    ) -> User:
+    async def update_user(self, user_id: RecordId, update_data: dict[str, Any]) -> User:
         """Update a user.
 
         Args:
@@ -104,7 +102,7 @@ class AuthService:
 
     async def update_user_setup_progress(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         current_setup_step: int | None,
         setup_completed: bool | None,
     ) -> User:
@@ -180,7 +178,7 @@ class AuthService:
             self.logger.warning(f"Token verification failed: {str(e)}")
             raise UnauthorizedException("Invalid token") from e
 
-    async def deactivate_user(self, user_id: PydanticObjectId) -> User:
+    async def deactivate_user(self, user_id: RecordId) -> User:
         """Deactivate a user.
 
         Args:

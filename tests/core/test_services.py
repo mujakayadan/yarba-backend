@@ -3,8 +3,8 @@
 from unittest.mock import AsyncMock
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.cover_letter import CoverLetter
 from core.models.resume import Resume
@@ -16,11 +16,11 @@ from tests.factories import make_resume, make_user
 
 class TestResumeService:
     @pytest.mark.asyncio
-    async def test_create_resume_success(self, beanie_db):
+    async def test_create_resume_success(self, postgres_db):
         user = make_user()
         await user.insert()
-        profile_id = PydanticObjectId()
-        portfolio_id = PydanticObjectId()
+        profile_id = RecordId()
+        portfolio_id = RecordId()
 
         service = ResumeService()
         result = await service.create_resume(
@@ -34,22 +34,22 @@ class TestResumeService:
         assert await Resume.get(result.id) is not None
 
     @pytest.mark.asyncio
-    async def test_create_resume_user_not_found(self, beanie_db):
+    async def test_create_resume_user_not_found(self, postgres_db):
         service = ResumeService()
 
         with pytest.raises(NotFoundException, match="User not found"):
             await service.create_resume(
-                user_id=PydanticObjectId(),
+                user_id=RecordId(),
                 job_description="Role",
             )
 
     @pytest.mark.asyncio
     async def test_get_resume_by_id_success(self, monkeypatch):
-        user_id = PydanticObjectId()
+        user_id = RecordId()
         resume = make_resume(
             user_id=user_id,
-            profile_id=PydanticObjectId(),
-            portfolio_id=PydanticObjectId(),
+            profile_id=RecordId(),
+            portfolio_id=RecordId(),
         )
         monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
 
@@ -61,9 +61,9 @@ class TestResumeService:
     @pytest.mark.asyncio
     async def test_get_resume_by_id_wrong_user(self, monkeypatch):
         resume = make_resume(
-            user_id=PydanticObjectId(),
-            profile_id=PydanticObjectId(),
-            portfolio_id=PydanticObjectId(),
+            user_id=RecordId(),
+            profile_id=RecordId(),
+            portfolio_id=RecordId(),
         )
         monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
 
@@ -72,7 +72,7 @@ class TestResumeService:
         with pytest.raises(NotFoundException, match="Resume not found"):
             await service.get_resume_by_id(
                 resume_id=resume.id,
-                user_id=PydanticObjectId(),
+                user_id=RecordId(),
             )
 
 
@@ -112,4 +112,4 @@ class TestCoverLetterGenerationService:
     ):
         monkeypatch.setattr(CoverLetter, "get", AsyncMock(return_value=None))
         with pytest.raises(ValueError, match="Cover letter with ID"):
-            await generation_service.get_cover_letter_data(PydanticObjectId())
+            await generation_service.get_cover_letter_data(RecordId())

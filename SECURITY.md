@@ -30,7 +30,7 @@ The following are in scope for this policy:
 
 Out of scope:
 
-- Third-party services (MongoDB Atlas, AWS, Resend, Google, Apple, LLM providers, Vercel)
+- Third-party services (Neon, AWS, Resend, Google, Apple, LLM providers, Vercel)
 - Social engineering or physical attacks
 - Denial-of-service testing against production without prior agreement
 

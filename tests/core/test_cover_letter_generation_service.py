@@ -3,8 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from beanie import PydanticObjectId
 
+from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
@@ -23,11 +23,11 @@ def generation_service():
 
 def _cover_letter_mock(**kwargs):
     cover_letter = MagicMock()
-    cover_letter.id = kwargs.get("id", PydanticObjectId())
-    cover_letter.user_id = kwargs.get("user_id", PydanticObjectId())
-    cover_letter.profile_id = kwargs.get("profile_id", PydanticObjectId())
-    cover_letter.portfolio_id = kwargs.get("portfolio_id", PydanticObjectId())
-    cover_letter.resume_id = kwargs.get("resume_id", PydanticObjectId())
+    cover_letter.id = kwargs.get("id", RecordId())
+    cover_letter.user_id = kwargs.get("user_id", RecordId())
+    cover_letter.profile_id = kwargs.get("profile_id", RecordId())
+    cover_letter.portfolio_id = kwargs.get("portfolio_id", RecordId())
+    cover_letter.resume_id = kwargs.get("resume_id", RecordId())
     cover_letter.content = kwargs.get("content", "Dear hiring manager,")
     cover_letter.save = AsyncMock()
     return cover_letter

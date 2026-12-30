@@ -3,7 +3,6 @@
 import re
 from typing import Annotated
 
-from beanie import PydanticObjectId
 from fastapi import (
     APIRouter,
     Body,
@@ -42,6 +41,7 @@ from api.schemas.cover_letter import (
 )
 from config.logging_config import get_logger
 from config.settings import settings
+from core.database.record import RecordId
 from core.services.cover_letter_generation_service import CoverLetterGenerationService
 from core.services.cover_letter_service import CoverLetterService
 from core.services.portfolio_service import PortfolioService
@@ -73,7 +73,7 @@ async def get_cover_letters(
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
     template_id: str | None = Query(None),
-    resume_id: PydanticObjectId | None = Query(None),
+    resume_id: RecordId | None = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     sort_by: str = Query("updated_desc"),
@@ -99,7 +99,7 @@ async def get_cover_letters(
 
 @router.get("/{cover_letter_id}", response_model=CoverLetterResponse)
 async def get_cover_letter(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ) -> CoverLetterResponse:
@@ -126,7 +126,7 @@ async def create_cover_letter(
     ),
 ) -> CoverLetterResponse:
     """Create a cover letter for an existing resume and generate its content."""
-    user_id = PydanticObjectId(current_user.id)
+    user_id = RecordId(current_user.id)
     try:
         profile = await profile_service.get_profile_by_user_id(user_id)
     except Exception as exc:
@@ -172,7 +172,7 @@ async def create_cover_letter(
 
 @router.patch("/{cover_letter_id}", response_model=CoverLetterResponse)
 async def update_cover_letter(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     cover_letter_data: Annotated[
         CoverLetterUpdate, Body(description="Cover letter update data")
     ],
@@ -190,7 +190,7 @@ async def update_cover_letter(
 
 @router.delete("/{cover_letter_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_cover_letter(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ) -> None:
@@ -206,21 +206,21 @@ async def delete_cover_letter(
     status_code=status.HTTP_201_CREATED,
 )
 async def duplicate_cover_letter(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ) -> CoverLetterResponse:
     """Duplicate an existing cover letter without copying its stored PDF."""
     duplicated = await cover_letter_service.duplicate_cover_letter(
         cover_letter_id=cover_letter_id,
-        user_id=PydanticObjectId(current_user.id),
+        user_id=RecordId(current_user.id),
     )
     return convert_cover_letter_to_response(duplicated)
 
 
 @router.post("/{cover_letter_id}/generate", response_model=CoverLetterResponse)
 async def generate_cover_letter(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
     generation_service: CoverLetterGenerationService = Depends(
@@ -242,7 +242,7 @@ async def generate_cover_letter(
 
 @router.post("/{cover_letter_id}/pdf", response_model=CoverLetterPDFResponse)
 async def generate_cover_letter_pdf(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     timeout: int = Query(30, ge=5, le=60),
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
@@ -281,7 +281,7 @@ async def generate_cover_letter_pdf(
     },
 )
 async def get_cover_letter_pdf(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ) -> CoverLetterPDFResponse:
@@ -301,7 +301,7 @@ async def get_cover_letter_pdf(
 
 @router.get("/{cover_letter_id}/pdf/download")
 async def download_cover_letter_pdf(
-    cover_letter_id: Annotated[PydanticObjectId, Path(description="Cover letter ID")],
+    cover_letter_id: Annotated[RecordId, Path(description="Cover letter ID")],
     current_user: CurrentUser,
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ) -> Response:
@@ -324,9 +324,7 @@ async def download_cover_letter_pdf(
 @router.post("/{cover_letter_id}/upload-pdf", response_model=CoverLetterPDFResponse)
 async def upload_cover_letter_pdf(
     current_user: CurrentActiveUser,
-    cover_letter_id: Annotated[
-        PydanticObjectId, Path(..., description="Cover Letter ID")
-    ],
+    cover_letter_id: Annotated[RecordId, Path(..., description="Cover Letter ID")],
     file: UploadFile = File(..., description="PDF file to upload"),
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ):
@@ -354,9 +352,7 @@ async def upload_cover_letter_pdf(
 @router.delete("/{cover_letter_id}/pdf", response_model=CoverLetterPDFResponse)
 async def delete_cover_letter_pdf(
     current_user: CurrentActiveUser,
-    cover_letter_id: Annotated[
-        PydanticObjectId, Path(..., description="Cover Letter ID")
-    ],
+    cover_letter_id: Annotated[RecordId, Path(..., description="Cover Letter ID")],
     cover_letter_service: CoverLetterService = Depends(get_cover_letter_service),
 ):
     """Delete the stored PDF file for a cover letter."""

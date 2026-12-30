@@ -2,8 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from beanie import PydanticObjectId, SortDirection
-
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.portfolio_chat_conversation import PortfolioChatConversation
 from core.models.portfolio_website import PortfolioWebsite
@@ -21,18 +20,20 @@ class PortfolioChatConversationService:
 
     async def list_conversations(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         *,
         limit: int = 50,
         offset: int = 0,
     ) -> PortfolioChatConversationListResponse:
-        website = await PortfolioWebsite.find_one(PortfolioWebsite.user_id == user_id)
+        website = await PortfolioWebsite.find_one(
+            PortfolioWebsite.table.c.user_id == user_id
+        )
         if not website:
             raise NotFoundException(message="Portfolio website not found")
 
         query = PortfolioChatConversation.find(
-            PortfolioChatConversation.user_id == user_id
-        ).sort([("last_message_at", SortDirection.DESCENDING)])
+            PortfolioChatConversation.table.c.user_id == user_id
+        ).sort([("last_message_at", -1)])
         total = await query.count()
         conversations = await query.skip(offset).limit(limit).to_list()
         stats = await self._build_stats(user_id)
@@ -47,12 +48,12 @@ class PortfolioChatConversationService:
 
     async def get_conversation(
         self,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         conversation_id: str,
     ) -> PortfolioChatConversationDetailResponse:
         conversation = await PortfolioChatConversation.find_one(
-            PortfolioChatConversation.user_id == user_id,
-            PortfolioChatConversation.conversation_id == conversation_id,
+            PortfolioChatConversation.table.c.user_id == user_id,
+            PortfolioChatConversation.table.c.conversation_id == conversation_id,
         )
         if not conversation:
             raise NotFoundException(message="Conversation not found")
@@ -77,10 +78,10 @@ class PortfolioChatConversationService:
             ],
         )
 
-    async def _build_stats(self, user_id: PydanticObjectId) -> PortfolioChatStats:
+    async def _build_stats(self, user_id: RecordId) -> PortfolioChatStats:
         week_ago = datetime.now(UTC) - timedelta(days=7)
         all_conversations = await PortfolioChatConversation.find(
-            PortfolioChatConversation.user_id == user_id
+            PortfolioChatConversation.table.c.user_id == user_id
         ).to_list()
 
         conversations_this_week = sum(

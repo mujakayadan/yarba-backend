@@ -4,8 +4,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from beanie import PydanticObjectId
-from bson import ObjectId
+from core.database.record import RecordId
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +21,7 @@ def convert_to_serializable(data: Any) -> Any:
     try:
         if data is None:
             return None
-        elif isinstance(data, PydanticObjectId | ObjectId):
+        elif isinstance(data, RecordId):
             return str(data)
         elif isinstance(data, datetime):
             return data.isoformat()

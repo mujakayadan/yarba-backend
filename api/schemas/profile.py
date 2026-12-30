@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from core.database.record import RecordId
 from core.schemas.application_preferences import ApplicationPreferences
 
 AppearanceMode = Literal["default", "light", "dark"]
@@ -115,8 +115,8 @@ class LifeStoryPatch(BaseModel):
 class ProfileResponse(BaseModel):
     """Response schema for a Profile (strips encrypted secrets and API keys)."""
 
-    id: PydanticObjectId
-    user_id: PydanticObjectId
+    id: RecordId
+    user_id: RecordId
     personal_information: PersonalInfoUpdate
     signature_key: str | None = None
     life_story: str | None = None

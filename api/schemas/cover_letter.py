@@ -2,16 +2,17 @@
 
 from datetime import datetime
 
-from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
+
+from core.database.record import RecordId
 
 
 class CoverLetterBase(BaseModel):
     """Base schema for cover letter data."""
 
-    profile_id: PydanticObjectId | None = None
-    portfolio_id: PydanticObjectId | None = None
-    resume_id: PydanticObjectId | None = None
+    profile_id: RecordId | None = None
+    portfolio_id: RecordId | None = None
+    resume_id: RecordId | None = None
     template_id: str | None = None
 
 
@@ -22,7 +23,7 @@ class CoverLetterCreate(BaseModel):
     template, etc. will be retrieved from the active user profile automatically.
     """
 
-    resume_id: PydanticObjectId = Field(
+    resume_id: RecordId = Field(
         ..., description="Resume ID that this cover letter is based on"
     )
     generate_pdf: bool = Field(
@@ -42,8 +43,8 @@ class CoverLetterUpdate(BaseModel):
 class CoverLetterResponse(CoverLetterBase):
     """Schema for cover letter response."""
 
-    id: PydanticObjectId = Field(..., description="Cover letter ID")
-    user_id: PydanticObjectId = Field(..., description="User ID")
+    id: RecordId = Field(..., description="Cover letter ID")
+    user_id: RecordId = Field(..., description="User ID")
     title: str | None = Field(default=None, description="Cover letter title")
     content: str | None = Field(default=None, description="Content data")
     has_pdf: bool = Field(default=False, description="Whether PDF is available")
@@ -73,7 +74,7 @@ class CoverLetterFilter(BaseModel):
     """
 
     template_id: str | None = Field(None, description="Filter by template ID")
-    resume_id: PydanticObjectId | None = Field(None, description="Filter by resume ID")
+    resume_id: RecordId | None = Field(None, description="Filter by resume ID")
     sort_by: str | None = Field(
         SortOptions.UPDATED_DESC,
         description="Sort field and direction (updated_desc, updated_asc, created_desc, created_asc, template_asc, template_desc)",

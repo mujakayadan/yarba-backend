@@ -18,8 +18,7 @@ def _configure_test_env() -> None:
     """Force safe test-env defaults before importing the FastAPI app."""
     os.environ["ENVIRONMENT"] = "test"
     os.environ["APP_ENV"] = "test"
-    os.environ.setdefault("MONGODB_URI", "mongodb://localhost:27017")
-    os.environ.setdefault("MONGODB_DATABASE", "test_db")
+    os.environ["DATABASE_URL"] = "postgresql://localhost/yarba_test"
     os.environ.setdefault("JWT_SECRET_KEY", "test_secret_key_for_jwt_signing_32chars")
     os.environ.setdefault("STORAGE_PROVIDER", "local")
 

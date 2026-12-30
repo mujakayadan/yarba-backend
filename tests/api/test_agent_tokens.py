@@ -23,7 +23,7 @@ def _jwt_for_user(user: User) -> str:
 
 @pytest.mark.asyncio
 async def test_create_and_use_agent_token(
-    beanie_db, async_client: AsyncClient, test_user
+    postgres_db, async_client: AsyncClient, test_user
 ):
     token = _jwt_for_user(test_user)
     create_resp = await async_client.post(
@@ -51,7 +51,7 @@ async def test_create_and_use_agent_token(
 
 
 @pytest.mark.asyncio
-async def test_pat_cannot_create_pat(beanie_db, async_client: AsyncClient, test_user):
+async def test_pat_cannot_create_pat(postgres_db, async_client: AsyncClient, test_user):
     raw = generate_token(AGENT_TOKEN_PREFIX)
     await AgentAccessToken(
         token_hash=hash_token(raw),
@@ -75,7 +75,7 @@ async def test_pat_cannot_create_pat(beanie_db, async_client: AsyncClient, test_
 
 
 @pytest.mark.asyncio
-async def test_revoked_pat_rejected(beanie_db, test_user):
+async def test_revoked_pat_rejected(postgres_db, test_user):
     raw = generate_token(AGENT_TOKEN_PREFIX)
     await AgentAccessToken(
         token_hash=hash_token(raw),

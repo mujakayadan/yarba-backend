@@ -13,29 +13,29 @@ from config.settings import (
 @pytest.mark.parametrize(
     ("url", "domain", "expected"),
     [
-        # Real Atlas / yarba.app hosts
-        ("mongodb://cluster0.abc.mongodb.net/yarba", "mongodb.net", True),
+        # Real Neon / yarba.app hosts
+        ("postgresql://cluster0.abc.neon.tech/yarba", "neon.tech", True),
         (
-            "mongodb://user:pass@cluster0.abc.mongodb.net:27017/yarba",
-            "mongodb.net",
+            "postgresql://user:pass@cluster0.abc.neon.tech:5432/yarba",
+            "neon.tech",
             True,
         ),
         (
-            "mongodb://localhost:27017,cluster0.abc.mongodb.net:27017/yarba",
-            "mongodb.net",
+            "postgresql://localhost:5432,cluster0.abc.neon.tech:5432/yarba",
+            "neon.tech",
             True,
         ),
-        ("mongodb+srv://CLUSTER0.ABC.MONGODB.NET./yarba", "mongodb.net", True),
-        ("mongodb://mongodb.net/yarba", "mongodb.net", True),
+        ("postgresql://CLUSTER0.ABC.NEON.TECH./yarba", "neon.tech", True),
+        ("postgresql://neon.tech/yarba", "neon.tech", True),
         ("https://yarba.app", "yarba.app", True),
         ("https://api.yarba.app/v1", "yarba.app", True),
         ("https://app.yarba.app:8443/login", "yarba.app", True),
         ("yarba.app", "yarba.app", True),
         # False-positive substrings in query, path, userinfo, or lookalike hosts
-        ("mongodb://evil.com/?q=.mongodb.net", "mongodb.net", False),
-        ("mongodb://user.mongodb.net:pass@localhost:27017/db", "mongodb.net", False),
-        ("mongodb://fake-mongodb.net/db", "mongodb.net", False),
-        ("mongodb://mongodb.net.evil.com/db", "mongodb.net", False),
+        ("postgresql://evil.com/?q=.neon.tech", "neon.tech", False),
+        ("postgresql://user.neon.tech:pass@localhost:5432/db", "neon.tech", False),
+        ("postgresql://fake-neon.tech/db", "neon.tech", False),
+        ("postgresql://neon.tech.evil.com/db", "neon.tech", False),
         ("https://evil.com/?q=yarba.app", "yarba.app", False),
         ("https://evil.com/yarba.app", "yarba.app", False),
         ("https://notyarba.app", "yarba.app", False),
@@ -52,20 +52,20 @@ def test_url_matches_domain(url: str, domain: str, expected: bool) -> None:
 @pytest.mark.parametrize(
     "db_url",
     [
-        "mongodb://evil.com/?q=.mongodb.net",
-        "mongodb://user.mongodb.net:pass@localhost:27017/local_db",
-        "mongodb://fake-mongodb.net:27017/local_db",
-        "mongodb://mongodb.net.evil.com:27017/local_db",
+        "postgresql://evil.com/?q=.neon.tech",
+        "postgresql://user.neon.tech:pass@localhost:5432/local_db",
+        "postgresql://fake-neon.tech:5432/local_db",
+        "postgresql://neon.tech.evil.com:5432/local_db",
     ],
 )
-def test_assert_safe_environment_allows_non_atlas_false_positives(
+def test_assert_safe_environment_allows_non_neon_false_positives(
     monkeypatch: pytest.MonkeyPatch, db_url: str
 ) -> None:
     monkeypatch.delenv("ALLOW_PROD_ACCESS", raising=False)
     safe = Settings(
         _env_file=None,
         app_env="local",
-        database=DatabaseSettings(_env_file=None, url=db_url, name="local_db"),
+        database=DatabaseSettings(_env_file=None, url=db_url),
         auth=AuthSettings(
             _env_file=None, api_base_url="https://evil.com/?next=https://yarba.app"
         ),
@@ -78,19 +78,19 @@ def test_assert_safe_environment_allows_non_atlas_false_positives(
     ("db_url", "api_base_url", "frontend_url", "expected_match"),
     [
         (
-            "mongodb://user:pass@localhost:27017,cluster0.abc.mongodb.net:27017/dev",
+            "postgresql://user:pass@localhost:5432,cluster0.abc.neon.tech:5432/dev",
             "http://localhost:8000",
             "http://localhost:3000",
-            "Atlas",
+            "Neon",
         ),
         (
-            "mongodb://localhost:27017",
+            "postgresql://localhost:5432",
             "https://api.yarba.app",
             "http://localhost:3000",
             "public_api_base_url targets yarba.app",
         ),
         (
-            "mongodb://localhost:27017",
+            "postgresql://localhost:5432",
             "http://localhost:8000",
             "https://yarba.app",
             "frontend_url targets yarba.app",
@@ -108,7 +108,7 @@ def test_assert_safe_environment_blocks_real_prod_hosts(
     unsafe = Settings(
         _env_file=None,
         app_env="staging",
-        database=DatabaseSettings(_env_file=None, url=db_url, name="staging_db"),
+        database=DatabaseSettings(_env_file=None, url=db_url),
         auth=AuthSettings(_env_file=None, api_base_url=api_base_url),
         frontend_url=frontend_url,
     )

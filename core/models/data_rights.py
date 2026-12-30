@@ -3,10 +3,11 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from beanie import Document, PydanticObjectId
 from pydantic import Field
 
-from core.models.document_config import BSON_DATETIME_ENCODERS, DOCUMENT_MODEL_CONFIG
+from core.database import tables
+from core.database.record import Record, RecordId
+from core.models.document_config import DOCUMENT_MODEL_CONFIG
 
 
 class ExportStatus(StrEnum):
@@ -17,8 +18,8 @@ class ExportStatus(StrEnum):
     EXPIRED = "expired"
 
 
-class AccountExportRequest(Document):
-    user_id: PydanticObjectId
+class AccountExportRequest(Record):
+    user_id: RecordId
     status: ExportStatus = ExportStatus.PENDING
     archive_key: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -28,11 +29,7 @@ class AccountExportRequest(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "account_export_requests"
-        use_state_management = True
-        indexes = ["user_id", "status", "expires_at"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.account_export_requests
 
 
 class DeletionStatus(StrEnum):
@@ -42,8 +39,8 @@ class DeletionStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
-class AccountDeletionRequest(Document):
-    user_id: PydanticObjectId
+class AccountDeletionRequest(Record):
+    user_id: RecordId
     status: DeletionStatus = DeletionStatus.PENDING
     requested_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     scheduled_for: datetime
@@ -53,8 +50,4 @@ class AccountDeletionRequest(Document):
 
     model_config = DOCUMENT_MODEL_CONFIG
 
-    class Settings:
-        name = "account_deletion_requests"
-        use_state_management = True
-        indexes = ["user_id", "status", "scheduled_for"]
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.account_deletion_requests

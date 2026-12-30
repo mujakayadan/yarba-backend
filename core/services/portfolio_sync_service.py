@@ -7,8 +7,6 @@ from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import urlparse
 
-from beanie import PydanticObjectId
-
 from api.schemas.portfolio_quality import (
     EntryAuditResult,
     GitHubImportCandidate,
@@ -18,6 +16,7 @@ from api.schemas.portfolio_quality import (
     UpsertPortfolioEntryResponse,
 )
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.exceptions.base import NotFoundException
 from core.models.portfolio import (
     Portfolio,
@@ -163,11 +162,11 @@ class PortfolioSyncService:
     async def upsert_entry(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         request: UpsertPortfolioEntryRequest,
     ) -> UpsertPortfolioEntryResponse:
         """Idempotently upsert an entry into the user's target portfolio section."""
-        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
+        portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if not portfolio:
             raise NotFoundException("Portfolio not found")
 
@@ -246,8 +245,8 @@ class PortfolioSyncService:
                     else existing.bullets,
                 }
             )
-            entries[match_idx] = updated_entry
-            final_entry = updated_entry
+            entries[match_idx] = SectionEntry.model_validate(updated_entry.model_dump())
+            final_entry = entries[match_idx]
             final_entry_idx = match_idx
             action = "updated"
         else:
@@ -265,6 +264,8 @@ class PortfolioSyncService:
             final_entry_idx = len(entries) - 1
             action = "created"
 
+        if final_entry.source_key:
+            final_entry.synced_at = datetime.now(UTC)
         sections[section_idx] = target_section.model_copy(update={"entries": entries})
         portfolio.sections = normalize_sections(sections)
         portfolio.updated_at = datetime.now(UTC)
@@ -297,11 +298,11 @@ class PortfolioSyncService:
     async def import_from_github(
         self,
         *,
-        user_id: PydanticObjectId,
+        user_id: RecordId,
         request: GitHubImportRequest,
     ) -> GitHubImportResponse:
         """Fetch public non-fork GitHub repos, draft Projects entries, and optionally upsert them."""
-        portfolio = await Portfolio.find_one(Portfolio.user_id == user_id)
+        portfolio = await Portfolio.find_one(Portfolio.table.c.user_id == user_id)
         if not portfolio:
             raise NotFoundException("Portfolio not found")
 

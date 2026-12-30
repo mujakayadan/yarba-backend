@@ -1,9 +1,8 @@
 """Pydantic schemas for resume filtering, selection, and LLM output."""
 
-from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.schemas.portfolio_llm_schemas import PortfolioSectionLLMSchema
+from core.database.record import RecordId
 
 
 class SortOptions(str):
@@ -38,7 +37,7 @@ class ResumeFilter(BaseModel):
 class ResumeSelectionItem(BaseModel):
     """Compact resume item for dropdown selection."""
 
-    id: PydanticObjectId = Field(..., description="Resume ID")
+    id: RecordId = Field(..., description="Resume ID")
     resume_name: str = Field(..., description="Formatted resume name for display")
 
     model_config = ConfigDict(from_attributes=True)
@@ -80,19 +79,71 @@ class MatchAnalysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ResumeOutputSchema(BaseModel):
-    """Structured LLM output for a tailored dynamic-section resume."""
+class EvidenceChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_id: str
+    bullet_ids: list[str]
 
-    personal_information: PersonalInformationSchema = Field(
-        ..., description="Candidate's personal contact information"
-    )
-    sections: list[PortfolioSectionLLMSchema] = Field(
-        default_factory=list,
-        description="Ordered, tailored resume sections selected from the candidate's portfolio",
-    )
-    match_analysis: MatchAnalysis | None = Field(
-        default=None,
-        description="ATS match score and missing-skills diff against the target job description",
-    )
+
+class SectionChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    section_id: str
+    entries: list[EvidenceChoice]
+
+
+class ResumeOutputSchema(BaseModel):
+    """LLM selection over the requesting user's enabled portfolio."""
 
     model_config = ConfigDict(extra="forbid")
+    summary: str
+    sections: list[SectionChoice]
+    match_analysis: MatchAnalysis | None = None
+
+    def resolve(self, portfolio: dict) -> dict:
+        available = {
+            s["id"]: s for s in portfolio.get("sections", []) if s.get("enabled", True)
+        }
+        sections = []
+        if self.summary.strip():
+            sections.append(
+                {
+                    "title": "Summary",
+                    "layout": "summary",
+                    "text": self.summary.strip(),
+                    "entries": [],
+                    "groups": [],
+                }
+            )
+        for choice in self.sections:
+            section = available.pop(choice.section_id, None)
+            if not section or section["layout"] == "summary":
+                raise ValueError("Unknown or repeated portfolio section")
+            candidates = {e["entry_id"]: e for e in section["entries"]}
+            selected = []
+            for pick in choice.entries:
+                entry = candidates.pop(pick.entry_id, None)
+                if not entry:
+                    raise ValueError("Unknown or repeated portfolio entry")
+                lines = dict(zip(entry["bullet_ids"], entry["bullets"], strict=True))
+                if len(set(pick.bullet_ids)) != len(
+                    pick.bullet_ids
+                ) or not lines.keys() >= set(pick.bullet_ids):
+                    raise ValueError("Unknown or repeated portfolio bullet")
+                selected.append(
+                    {
+                        **entry,
+                        "bullet_ids": pick.bullet_ids,
+                        "bullets": [lines[i] for i in pick.bullet_ids],
+                    }
+                )
+            if selected or section["layout"] == "grouped_tags":
+                sections.append({**section, "entries": selected})
+        if not sections:
+            raise ValueError("No evidence selected")
+        contact = portfolio.get("personal_information") or {}
+        return {
+            "sections": sections,
+            "personal_information": {
+                k: contact.get(k) for k in PersonalInformationSchema.model_fields
+            },
+        }

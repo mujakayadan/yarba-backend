@@ -1,10 +1,10 @@
 """Legal version validation and acceptance evidence tests."""
 
 import pytest
-from beanie import PydanticObjectId
 
 from api.schemas.legal import LegalAcceptanceRequest
 from core.constants.legal_documents import LEGAL_VERSION
+from core.database.record import RecordId
 from core.exceptions.base import ValidationException
 from core.models.legal import LegalAcceptance, LegalDocumentType
 from core.services.legal_service import LegalService
@@ -26,9 +26,9 @@ def _request(version: str = LEGAL_VERSION) -> LegalAcceptanceRequest:
 
 
 @pytest.mark.asyncio
-async def test_acceptance_is_versioned_and_idempotent(beanie_db: object) -> None:
+async def test_acceptance_is_versioned_and_idempotent(postgres_db: object) -> None:
     service = LegalService()
-    user_id = PydanticObjectId()
+    user_id = RecordId()
 
     first = await service.accept(user_id, _request())
     second = await service.accept(user_id, _request())
@@ -46,7 +46,7 @@ async def test_acceptance_is_versioned_and_idempotent(beanie_db: object) -> None
 
 
 @pytest.mark.asyncio
-async def test_stale_legal_version_is_rejected(beanie_db: object) -> None:
+async def test_stale_legal_version_is_rejected(postgres_db: object) -> None:
     service = LegalService()
 
     with pytest.raises(ValidationException):

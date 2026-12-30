@@ -41,6 +41,9 @@ async def test_create_portfolio_blocks_foreign_profile_and_allows_own(
     auth_headers: dict[str, str],
     test_profile: Profile,
 ) -> None:
+    existing = await Portfolio.find_one({"user_id": test_profile.user_id})
+    assert existing
+    await existing.delete()
     other = make_user(email="foreign@example.com", username="foreignuser")
     await other.insert()
     other_profile = make_profile(user_id=other.id)

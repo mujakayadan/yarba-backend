@@ -1,20 +1,18 @@
-"""Profile model for MongoDB using Beanie ODM."""
+"""Profile model."""
 
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from beanie import Document, Link, PydanticObjectId
 from pydantic import BaseModel, EmailStr, Field
 
 from config.settings import settings
+from core.database import tables
+from core.database.record import Record, RecordId
 from core.models.document_config import (
-    BSON_DATETIME_ENCODERS,
     DOCUMENT_MODEL_CONFIG,
     NESTED_MODEL_CONFIG,
 )
 from core.schemas.application_preferences import ApplicationPreferences
-
-from .user import User
 
 
 class LLMUsage(BaseModel):
@@ -251,11 +249,10 @@ class FlatPreference:
             return default
 
 
-class Profile(Document):
-    """Profile model for MongoDB using Beanie ODM."""
+class Profile(Record):
+    """Profile model."""
 
-    user_id: PydanticObjectId
-    user: Link[User] | None = None
+    user_id: RecordId
 
     # Personal information
     personal_information: PersonalInformation
@@ -324,9 +321,4 @@ class Profile(Document):
         """Pre-save hook to update timestamp."""
         self.updated_at = datetime.now(UTC)
 
-    class Settings:
-        """Beanie document settings."""
-
-        name = "profiles"
-        use_state_management = True
-        bson_encoders = BSON_DATETIME_ENCODERS
+    table = tables.profiles

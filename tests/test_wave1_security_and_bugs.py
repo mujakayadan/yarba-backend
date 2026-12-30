@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt
 import pytest
-from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
@@ -17,6 +16,7 @@ from api.main import app as fastapi_app
 from api.schemas.cover_letter import CoverLetterUpdate
 from api.schemas.resume import ResumeUpdate
 from config.settings import AuthSettings, DatabaseSettings, Settings, settings
+from core.database.record import RecordId
 from core.exceptions.base import DeploymentException
 from core.job_extractor.url_utils import validate_safe_external_url
 from core.models.cover_letter import CoverLetter
@@ -43,18 +43,18 @@ def test_resume_update_ignores_resume_pdf_key() -> None:
 
 @pytest.mark.asyncio
 async def test_resume_service_update_resume_enforces_allowlist(
-    beanie_db: object,
+    postgres_db: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     resume = Resume(
-        id=PydanticObjectId(),
-        user_id=PydanticObjectId(),
-        profile_id=PydanticObjectId(),
-        portfolio_id=PydanticObjectId(),
+        id=RecordId(),
+        user_id=RecordId(),
+        profile_id=RecordId(),
+        portfolio_id=RecordId(),
         title="Original",
         resume_pdf_key="resumes/original.pdf",
     )
-    monkeypatch.setattr(Resume, "save_changes", AsyncMock())
+    monkeypatch.setattr(Resume, "save", AsyncMock())
     monkeypatch.setattr(Resume, "get", AsyncMock(return_value=resume))
     service = ResumeService()
 
@@ -64,7 +64,7 @@ async def test_resume_service_update_resume_enforces_allowlist(
         update_data={
             "title": "New Title",
             "resume_pdf_key": "resumes/other-user.pdf",
-            "user_id": PydanticObjectId(),
+            "user_id": RecordId(),
         },
     )
 
@@ -73,7 +73,7 @@ async def test_resume_service_update_resume_enforces_allowlist(
 
 
 @pytest.mark.asyncio
-async def test_jwt_deactivated_user_rejected(beanie_db) -> None:
+async def test_jwt_deactivated_user_rejected(postgres_db) -> None:
     inactive_user = make_user(email="inactive@example.com")
     inactive_user.is_active = False
     await inactive_user.insert()
@@ -96,7 +96,7 @@ async def test_jwt_deactivated_user_rejected(beanie_db) -> None:
 
 
 @pytest.mark.asyncio
-async def test_purpose_scoped_jwt_rejected_for_bearer_auth(beanie_db) -> None:
+async def test_purpose_scoped_jwt_rejected_for_bearer_auth(postgres_db) -> None:
     active_user = make_user(email="active@example.com")
     await active_user.insert()
 
@@ -126,34 +126,31 @@ def test_assert_safe_environment_blocks_prod_targets_in_non_prod(
         _env_file=None,
         app_env="local",
         database=DatabaseSettings(
-            _env_file=None, url="mongodb://localhost:27017", name="rbt"
+            _env_file=None, url="postgresql://example.neon.tech/yarba"
         ),
         auth=AuthSettings(_env_file=None, api_base_url="http://localhost:8000"),
         frontend_url="http://localhost:3000",
     )
-    with pytest.raises(RuntimeError, match="rbt"):
+    with pytest.raises(RuntimeError, match="Neon"):
         unsafe_db.assert_safe_environment()
 
-    unsafe_atlas = Settings(
+    unsafe_neon = Settings(
         _env_file=None,
         app_env="staging",
         database=DatabaseSettings(
             _env_file=None,
-            url="mongodb+srv://user:pass@cluster0.example.mongodb.net/",
-            name="staging_db",
+            url="postgresql://user:pass@cluster0.example.neon.tech/",
         ),
         auth=AuthSettings(_env_file=None, api_base_url="http://localhost:8000"),
         frontend_url="http://localhost:3000",
     )
-    with pytest.raises(RuntimeError, match="Atlas"):
-        unsafe_atlas.assert_safe_environment()
+    with pytest.raises(RuntimeError, match="Neon"):
+        unsafe_neon.assert_safe_environment()
 
     unsafe_url = Settings(
         _env_file=None,
         app_env="local",
-        database=DatabaseSettings(
-            _env_file=None, url="mongodb://localhost:27017", name="local_db"
-        ),
+        database=DatabaseSettings(_env_file=None, url="postgresql://localhost:5432"),
         auth=AuthSettings(_env_file=None, api_base_url="https://api.yarba.app"),
         frontend_url="http://localhost:3000",
     )
@@ -170,7 +167,7 @@ def test_assert_safe_environment_blocks_unsafe_production_settings() -> None:
         app_env="production",
         debug=False,
         database=DatabaseSettings(
-            _env_file=None, url="mongodb://localhost:27017", name="rbt"
+            _env_file=None, url="postgresql://example.neon.tech/yarba"
         ),
         auth=AuthSettings(_env_file=None, jwt_secret_key=SecretStr("your-secret-key")),
     )
@@ -182,7 +179,7 @@ def test_assert_safe_environment_blocks_unsafe_production_settings() -> None:
         app_env="production",
         debug=True,
         database=DatabaseSettings(
-            _env_file=None, url="mongodb://localhost:27017", name="rbt"
+            _env_file=None, url="postgresql://example.neon.tech/yarba"
         ),
         auth=AuthSettings(
             _env_file=None,
@@ -232,9 +229,9 @@ def test_cover_letter_update_blocks_cross_user_relation_fields() -> None:
     schema = CoverLetterUpdate.model_validate(
         {
             "content": "Hello",
-            "profile_id": str(PydanticObjectId()),
-            "portfolio_id": str(PydanticObjectId()),
-            "resume_id": str(PydanticObjectId()),
+            "profile_id": str(RecordId()),
+            "portfolio_id": str(RecordId()),
+            "resume_id": str(RecordId()),
         }
     )
     dumped = schema.model_dump(exclude_unset=True)
@@ -377,9 +374,9 @@ async def test_sync_deploy_sets_failed_status_on_deployment_exception(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     website = MagicMock(spec=PortfolioWebsite)
-    website.id = PydanticObjectId()
-    website.portfolio_id = PydanticObjectId()
-    website.user_id = PydanticObjectId()
+    website.id = RecordId()
+    website.portfolio_id = RecordId()
+    website.user_id = RecordId()
     website.subdomain = "testsite"
     website.config = MagicMock()
     website.deployment = MagicMock(started_at=None)

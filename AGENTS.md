@@ -2,11 +2,11 @@
 
 ## Stack
 
-- Python 3.14, FastAPI, Beanie/MongoDB, uv 0.14.0, Ruff, ty, pytest
+- Python 3.14, FastAPI, SQLAlchemy/PostgreSQL, uv 0.14.0, Ruff, ty, pytest
 
 ## Local Services
 
-Start isolated local MongoDB 7 (`localhost:27017`) and Mailpit (`localhost:1025` SMTP, `http://localhost:8025` web UI):
+Start isolated local PostgreSQL 18 (`localhost:5432`) and Mailpit (`localhost:1025` SMTP, `http://localhost:8025` web UI):
 
 ```bash
 docker compose up -d

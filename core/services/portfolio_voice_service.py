@@ -108,7 +108,7 @@ class PortfolioVoiceService:
             )
 
         website = await PortfolioWebsite.find_one(
-            PortfolioWebsite.subdomain == normalized
+            PortfolioWebsite.table.c.subdomain == normalized
         )
         if (
             not website

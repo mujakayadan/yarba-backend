@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Python 3.14 ([uv](https://docs.astral.sh/uv/) recommended)
-- Docker (for isolated local MongoDB 7 + Mailpit via `docker-compose.yml`)
+- Docker (for isolated local PostgreSQL 18 + Mailpit via `docker-compose.yml`)
 
 ## Setup
 
@@ -52,7 +52,9 @@ uv run python scripts/run_migrations.py status
 uv run python scripts/run_migrations.py migrate
 ```
 
-See [core/database/migrations/README.md](core/database/migrations/README.md).
+For tests, run `docker compose exec postgres createdb -U postgres yarba_test` once. Set TEST_DATABASE_URL to `postgresql://postgres@localhost/yarba_test`. Each session uses a separate schema.
+
+For a PostgreSQL import, configure MONGODB_URI and MONGODB_DATABASE for the source and DATABASE_URL for an empty migrated target. Run `uv run python -m scripts.import_postgres` for a transactional rehearsal. Freeze writes, drain jobs and repeat with `--commit`. The importer checks each record, including unmodeled BSON in the private source_archive schema, and checks the source again before commit. Preserve the original database through verification. If writes resume, reconcile changes before switching databases.
 
 ## Community and security
 

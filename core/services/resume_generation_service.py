@@ -3,9 +3,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from beanie import PydanticObjectId
-
 from config.logging_config import get_logger
+from core.database.record import RecordId
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
 from core.models.resume import Resume
@@ -60,11 +59,11 @@ class ResumeGenerationService:
         self.job_service = job_service
         self.logger = logger
 
-    async def configure_for_user(self, user_id: PydanticObjectId) -> None:
+    async def configure_for_user(self, user_id: RecordId) -> None:
         await self.llm_service.configure_for_user(user_id)
 
     async def get_resume_data(
-        self, resume_id: PydanticObjectId
+        self, resume_id: RecordId
     ) -> tuple[Resume, Profile, Portfolio]:
         """Fetch Resume, Profile, and Portfolio once for a generation run."""
         resume = await Resume.get(resume_id)
@@ -154,7 +153,7 @@ class ResumeGenerationService:
             raise ValueError(f"Failed to compile PDF: {exc}") from exc
 
     async def generate_resume_textual_content(
-        self, resume_id: PydanticObjectId
+        self, resume_id: RecordId
     ) -> dict[str, Any]:
         """Generate tailored structured resume content and save it on the Resume."""
         resume, profile, portfolio = await self.get_resume_data(resume_id)
@@ -218,9 +217,7 @@ class ResumeGenerationService:
                 if resume.job_description and resume.job_description.strip()
                 else None
             )
-            generated_dict = parsed_output.model_dump(
-                mode="json", exclude={"match_analysis"}
-            )
+            generated_dict = parsed_output.resolve(portfolio_data)
             if not resume.content or not isinstance(resume.content, dict):
                 resume.content = {}
             resume.content.update(generated_dict)
@@ -229,7 +226,7 @@ class ResumeGenerationService:
 
             if not persist:
                 return resume.content
-            # Use partial $set update so usage stats persisted by LLMService._track_usage are preserved.
+            # Update only generated fields so usage stats persisted by LLMService._track_usage are preserved.
             await resume.set(
                 {
                     "content": resume.content,
@@ -253,7 +250,7 @@ class ResumeGenerationService:
 
     async def fit_resume_pages(
         self,
-        resume_id: PydanticObjectId,
+        resume_id: RecordId,
         target_pages: int,
     ) -> tuple[bytes, PageFitResult]:
         """Compile, measure, and iteratively adjust a resume to fit target_pages."""
