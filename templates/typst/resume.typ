@@ -4,10 +4,10 @@
 #set text(font: font, size: if sans { 10pt } else { 11pt }, fill: rgb("#202529"))
 #set par(leading: if tight { 3pt } else { 4.5pt }, spacing: if tight { 3pt } else { 5pt })
 #set block(spacing: if tight { 3pt } else { 5pt })
-#set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 1pt } else { 3pt })
+#set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 3pt } else { 4.75pt })
 
 #let section-title(title) = block(width: 100%, sticky: true, breakable: false,
-  above: if tight { 8pt } else { 13pt }, below: 5pt, inset: (bottom: 3pt),
+  above: if tight { 8pt } else { 14pt }, below: if tight { 5pt } else { 7pt }, inset: (bottom: 3pt),
   stroke: (bottom: (if style == "modern" { 1pt } else { 0.5pt }) + accent),
   text(size: 12pt, weight: "bold", fill: rgb(ink),
     if style == "classic" { smallcaps(title) } else { title }))
@@ -17,13 +17,14 @@
 
 #let entry(item, project, education) = {
   let title = strong(if item.url == "" { item.title } else { link(item.url, underline(item.title)) })
-  let extra = (item.subtitle, item.meta).filter(s => s != "").join(" · ")
+  let details = (item.subtitle, item.meta).filter(s => s != "")
+  let extra = if details.len() > 0 { details.join(" · ") } else { "" }
   let courses = education and item.bullets.len() > 0
   let bullets = if courses { () } else { item.bullets }
   block(breakable: false, sticky: item.description != "" or bullets.len() > 0,
-    above: if tight { 5pt } else { 8pt }, below: 3pt, {
-      set block(spacing: 2pt)
-      if project and extra != "" { title += [ — #emph(extra)] }
+    above: if tight { 6pt } else { 8pt }, below: if tight { 3pt } else { 5pt }, {
+      set block(spacing: if tight { 3pt } else { 4pt })
+      if project and extra != "" { title += [ · #emph(extra)] }
       entry-row(title, item.period)
       if (not project and extra != "") or item.location != "" {
         entry-row(if project { [] } else { emph(extra) }, item.location)
@@ -34,14 +35,22 @@
   if bullets.len() > 0 { list(..bullets) }
 }
 
+#show regex("[\u{2013}\u{2014}]"): "-"
 #masthead(data.header)
+#show regex("(?i)\\b(https?://[a-z0-9][a-z0-9._:/?#=&%+~-]*[a-z0-9/]|(doi: *)?10\\.[0-9]{4,9}/[a-z0-9._;:/+()-]*[a-z0-9])"): it => {
+  let web = lower(it.text).starts-with("http")
+  let id = it.text.replace(regex("(?i)^doi: *"), "")
+  let url = if web { id } else { "https://doi.org/" + id }
+  let label = link(url, underline(it))
+  if not web and it.text.len() <= 40 { box(label) } else { label }
+}
 #for section in data.sections {
   section-title(section.title)
   if section.layout == "summary" {
     block(section.text)
   } else if section.layout == "grouped_tags" {
     for group in section.groups {
-      block[#strong(group.label.trim(":")): #group.tags_text]
+      block(above: if tight { 4pt } else { 7pt })[#strong(group.label.trim(":")): #group.tags_text]
     }
   } else {
     let education = section.layout == "timeline" and lower(section.title).contains(regex("education|coursework|academic"))
