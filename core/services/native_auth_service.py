@@ -1,6 +1,5 @@
 """Backend-owned password authentication and account action lifecycle."""
 
-import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import escape
@@ -14,6 +13,7 @@ from config.settings import settings
 from core.auth.oauth import VerifiedProviderIdentity
 from core.auth.password import get_password_hash, verify_password
 from core.auth.types import AuthMigrationState, IdentityProvider
+from core.database.init import engine
 from core.database.record import RecordId
 from core.exceptions.base import (
     BadRequestException,
@@ -112,18 +112,12 @@ class NativeAuthService:
                 auth_migration_state=AuthMigrationState.NATIVE,
                 email_verified=False,
             )
-            await user.insert()
+            await self._register_identity(user, IdentityProvider.PASSWORD, str(user.id))
         except IntegrityError as exc:
             raise ConflictException(
                 "Registration is unavailable for these credentials"
             ) from exc
         user_id = require_object_id(user.id)
-        await AuthIdentity(
-            user_id=user_id,
-            provider=IdentityProvider.PASSWORD,
-            provider_subject=str(user_id),
-            provider_email=_canonicalize_email(user.email),
-        ).insert()
         if legal_acceptance is not None:
             await self.legal.accept(user_id, legal_acceptance)
         await self._send_verification_if_configured(user)
@@ -182,10 +176,7 @@ class NativeAuthService:
         await self.legal.validate(legal_acceptance)
         canonical_email = _canonicalize_email(verified.email)
         if await self._find_user_by_email_insensitive(canonical_email) is not None:
-            raise ConflictException(
-                "Account linking is required",
-                error_code="account_linking_required",
-            )
+            return await self._concurrent_login(verified)
 
         username_source = verified.display_name or canonical_email.split("@", 1)[0]
         username = await self._unique_username(username_source)
@@ -198,35 +189,10 @@ class NativeAuthService:
                 auth_migration_state=AuthMigrationState.NATIVE,
                 email_verified=True,
             )
-            await user.insert()
-        except IntegrityError as exc:
-            winner = await self._reload_provider_user(verified)
-            if winner is not None:
-                return await self._issue_auth_result(winner)
-            raise ConflictException(
-                "Account linking is required",
-                error_code="account_linking_required",
-            ) from exc
-
-        user_id = require_object_id(user.id)
-        try:
-            await AuthIdentity(
-                user_id=user_id,
-                provider=verified.provider,
-                provider_subject=verified.subject,
-                provider_email=canonical_email,
-            ).insert()
+            await self._register_identity(user, verified.provider, verified.subject)
         except IntegrityError:
-            await user.delete()
-            winner = await self._reload_provider_user(verified)
-            if winner is None:
-                raise ConflictException(
-                    "Provider sign-in could not be completed"
-                ) from None
-            return await self._issue_auth_result(winner)
-        except Exception:
-            await user.delete()
-            raise
+            return await self._concurrent_login(verified)
+        user_id = user.id
         await self.legal.accept(user_id, legal_acceptance)
         return await self._issue_auth_result(user)
 
@@ -464,20 +430,31 @@ class NativeAuthService:
                 provider_email=_canonicalize_email(user.email),
             ).insert()
 
-    async def _reload_provider_user(
-        self,
-        verified: VerifiedProviderIdentity,
-    ) -> User | None:
-        """Reload a concurrent winner after a provider/email unique-index race."""
-        for _ in range(4):
-            identity = await self._get_identity(
-                verified.provider,
-                verified.subject,
-            )
-            if identity is not None:
-                return await User.get(identity.user_id)
-            await asyncio.sleep(0.01)
-        return None
+    @staticmethod
+    async def _register_identity(
+        user: User, provider: IdentityProvider, subject: str
+    ) -> None:
+        identity = AuthIdentity(
+            user_id=user.id,
+            provider=provider,
+            provider_subject=subject,
+            provider_email=_canonicalize_email(user.email),
+        )
+        async with engine.begin() as conn:
+            await conn.execute(User.table.insert().values(user.values()))
+            await conn.execute(AuthIdentity.table.insert().values(identity.values()))
+
+    async def _concurrent_login(
+        self, verified: VerifiedProviderIdentity
+    ) -> NativeAuthResult:
+        identity = await self._get_identity(verified.provider, verified.subject)
+        if identity:
+            user = await User.get(identity.user_id)
+            if user and user.is_active:
+                return await self._issue_auth_result(user)
+        raise ConflictException(
+            "Account linking is required", error_code="account_linking_required"
+        )
 
     async def _unique_username(self, base: str) -> str:
         normalized = base.lower().replace(" ", "_")
