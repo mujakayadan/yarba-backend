@@ -6,7 +6,7 @@ import pytest
 
 from core.models.profile import PromptPreferences
 from core.schemas.resume_schemas import ResumeOutputSchema
-from core.services.resume_editorial import review_selection
+from core.services.resume_editorial import EvidenceReferences, review_selection
 
 
 def sample():
@@ -204,3 +204,34 @@ def test_keep_qualifications_and_source_links():
 
     source = "Built a pilot system for evaluating model quality. The study was not deployed and measured only experimental runs, documented in the evaluation report https://example.org/paper"
     assert _concise(source, "Built a system for evaluating model quality.") == source
+
+
+def test_prompt_references_follow_reordered_bullets_without_mutating_portfolio():
+    portfolio, output = sample()
+    original = deepcopy(portfolio)
+    refs = EvidenceReferences(portfolio)
+    prompt = refs.encode(portfolio)
+    role = next(
+        s
+        for s in prompt["sections"]
+        if s["layout"] == "timeline" and s["entries"][0]["title"] == "Engineer"
+    )
+    entry = role["entries"][0]
+    assert entry["bullet_ids"][1].startswith("b")
+    choice = output.sections[2]
+    output.sections = [choice]
+    choice.section_id = role["id"]
+    pick = choice.entries[0]
+    pick.entry_id = entry["entry_id"]
+    pick.bullet_ids = entry["bullet_ids"][::-1]
+    decoded = refs.decode(output)
+    assert decoded.sections[0].entries[0].bullet_ids == ["lead", "metric", "generic"]
+    current = decoded.resolve(portfolio)
+    assert (
+        refs.encode(current)["sections"][-1]["entries"][0]["bullet_ids"]
+        == pick.bullet_ids
+    )
+    assert portfolio == original
+    pick.bullet_ids = ["unknown"]
+    with pytest.raises(ValueError, match="Unknown evidence reference"):
+        refs.decode(output)
