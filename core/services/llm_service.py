@@ -11,9 +11,7 @@ from jinja2 import StrictUndefined, Template
 from litellm import (
     acompletion,
     completion_cost,
-    get_supported_openai_params,
     model_cost,
-    supports_response_schema,
 )
 from litellm.exceptions import (
     APIConnectionError,
@@ -25,7 +23,6 @@ from litellm.exceptions import (
 from litellm.exceptions import (
     Timeout as LiteLLMTimeout,
 )
-from litellm.utils import supports_prompt_caching
 from pydantic import BaseModel
 
 from config.logging_config import get_logger
@@ -34,6 +31,7 @@ from core.database.record import RecordId
 from core.models.cover_letter import CoverLetter
 from core.models.profile import Profile
 from core.models.resume import Resume
+from core.services.ai_gateway import gateway_options
 from core.utils.object_id import coerce_object_id
 
 logger = get_logger(__name__)
@@ -46,14 +44,6 @@ _TRANSIENT_ERRORS: tuple[type[Exception], ...] = (
     InternalServerError,
     TimeoutError,
 )
-
-_PROVIDER_KEY_ENV_MAP = {
-    "OPENAI_API_KEY": "openai",
-    "ANTHROPIC_API_KEY": "anthropic",
-    "GEMINI_API_KEY": "google",
-    "MISTRAL_API_KEY": "mistral",
-    "COHERE_API_KEY": "cohere",
-}
 
 LLMTier = Literal["default", "fast"]
 
@@ -126,7 +116,7 @@ def _apply_usage_stats(
 
 
 class LLMService:
-    """Unified stateless LiteLLM client with per-user keys, limits, and usage tracking."""
+    """Unified stateless LiteLLM client with per-user preferences, limits, and usage tracking."""
 
     def __init__(
         self,
@@ -140,14 +130,6 @@ class LLMService:
         self.max_tokens = settings.llm.max_tokens
         self.enable_json_validation = enable_json_validation
         self.logger = get_logger(self.__class__.__name__)
-        self._default_api_keys: dict[str, str | None] = {
-            "openai": settings.llm.openai_api_key,
-            "anthropic": settings.llm.anthropic_api_key,
-            "google": settings.llm.gemini_api_key,
-            "cohere": None,
-            "mistral": None,
-            "meta": None,
-        }
         self._setup_litellm()
         self.logger.info(f"LLM service initialized with model: {self.model}")
 
@@ -195,22 +177,21 @@ class LLMService:
         user_id: str | RecordId | None,
         *,
         tier: LLMTier = "default",
-    ) -> tuple[str, float, dict[str, str | None]]:
+    ) -> tuple[str, float]:
         model = self._tier_default_model(tier)
         temperature = self.temperature
-        keys = dict(self._default_api_keys)
         if not user_id:
-            return model, temperature, keys
+            return model, temperature
 
         try:
             lookup_id = coerce_object_id(user_id)
             profile = await Profile.find_one(Profile.table.c.user_id == lookup_id)
         except Exception as e:
             self.logger.error(f"Error resolving LLM config for user {user_id}: {e}")
-            return model, temperature, keys
+            return model, temperature
 
         if not profile:
-            return model, temperature, keys
+            return model, temperature
 
         llm_prefs = getattr(getattr(profile, "system_preferences", None), "llm", None)
         if isinstance(llm_prefs, dict):
@@ -236,36 +217,12 @@ class LLMService:
             if llm_prefs.get("temperature") is not None:
                 temperature = llm_prefs["temperature"]
 
-        user_keys = getattr(profile, "api_keys", None)
-        if isinstance(user_keys, dict):
-            for env_name, provider_name in _PROVIDER_KEY_ENV_MAP.items():
-                if user_keys.get(env_name):
-                    keys[provider_name] = user_keys[env_name]
-
-        return model, temperature, keys
+        return model, temperature
 
     async def configure_for_user(self, user_id: RecordId) -> dict[str, Any]:
         """Resolve per-user LLM configuration without mutating instance state."""
-        model, temperature, keys = await self._resolve_user_runtime_config(user_id)
-        return {"model": model, "temperature": temperature, "api_keys": keys}
-
-    def model_supports_json_mode(self, model: str | None = None) -> bool:
-        try:
-            params = get_supported_openai_params(model=model or self.model)
-            return params is not None and "response_format" in params
-        except Exception as e:
-            self.logger.warning(f"Error checking JSON mode support: {e}")
-            return False
-
-    def model_supports_json_schema(self, model: str | None = None) -> bool:
-        target = model or self.model
-        try:
-            return supports_response_schema(
-                model=target, custom_llm_provider=self._get_provider_from_model(target)
-            )
-        except Exception as e:
-            self.logger.warning(f"Error checking JSON schema support: {e}")
-            return False
+        model, temperature = await self._resolve_user_runtime_config(user_id)
+        return {"model": model, "temperature": temperature}
 
     async def check_usage_limits(self, user_id: str | None) -> dict[str, Any]:
         if not user_id or not settings.llm.enable_cost_tracking:
@@ -400,15 +357,17 @@ class LLMService:
         output_tokens = getattr(usage, "completion_tokens", 0)
         total_tokens = getattr(usage, "total_tokens", input_tokens + output_tokens)
 
-        cost = getattr(response, "cost", None)
+        cost = getattr(usage, "cost", None)
+        if not isinstance(cost, (int, float, str)):
+            cost = getattr(response, "cost", None)
         if cost is None and settings.llm.enable_cost_tracking:
             try:
                 cost = completion_cost(completion_response=response)
             except Exception as e:
                 self.logger.warning(f"Error calculating completion cost: {e}")
 
-        if not cost:
-            return
+        if cost is None:
+            cost = 0.0
 
         self.logger.info(
             f"Request cost: ${float(cost):.6f}, total tokens: {total_tokens} (in: {input_tokens}, out: {output_tokens})"
@@ -451,8 +410,7 @@ class LLMService:
         default_operation: str = "completion",
         resume_id: RecordId | None = None,
         cover_letter_id: RecordId | None = None,
-        cache_system_prompt: bool = False,
-    ) -> tuple[litellm.ModelResponse, str, dict[str, Any]]:
+    ) -> tuple[litellm.ModelResponse, str]:
         """Execute a LiteLLM call with limit checks, retries on transient errors, and usage tracking."""
         if user_id and settings.llm.enable_cost_tracking:
             limits = await self.check_usage_limits(user_id)
@@ -466,39 +424,23 @@ class LLMService:
                     f"LLM usage limit exceeded for user {user_id}: {reason}"
                 )
 
-        user_model, user_temp, api_keys = await self._resolve_user_runtime_config(
+        user_model, user_temp = await self._resolve_user_runtime_config(
             user_id, tier=tier
         )
         resolved_model = model or user_model
         resolved_temp = temperature if temperature is not None else user_temp
         resolved_max = max_tokens if max_tokens is not None else self.max_tokens
-        provider = self._get_provider_from_model(resolved_model)
-        effective_messages = (
-            self._apply_system_prompt_cache_control(messages, resolved_model)
-            if cache_system_prompt
-            else messages
-        )
-
         kwargs: dict[str, Any] = {
-            "model": resolved_model,
-            "messages": effective_messages,
+            **gateway_options(resolved_model, fast=tier == "fast"),
+            "messages": messages,
             "max_tokens": resolved_max,
             "timeout": 60,
-            "metadata": {
-                "tags": tags,
-                "user_id": str(user_id) if user_id else None,
-            },
         }
         # GPT-6 reasoning rejects custom temperatures. Leave sampling to the model.
         if not resolved_model.removeprefix("openai/").startswith("gpt-6"):
             kwargs["temperature"] = resolved_temp
         if response_format is not None:
             kwargs["response_format"] = response_format
-        if provider and api_keys.get(provider):
-            kwargs["api_key"] = api_keys[provider]
-        if user_id:
-            kwargs["user"] = user_id
-
         retry_delay = 2
         max_retries = 2
         for attempt in range(max_retries + 1):
@@ -506,7 +448,9 @@ class LLMService:
                 response = cast("litellm.ModelResponse", await acompletion(**kwargs))
                 await self._record_response_usage(
                     response=response,
-                    model=resolved_model,
+                    model=response.model
+                    if isinstance(response.model, str)
+                    else resolved_model,
                     user_id=user_id,
                     tags=tags,
                     default_operation=default_operation,
@@ -514,13 +458,12 @@ class LLMService:
                     cover_letter_id=cover_letter_id,
                 )
                 content = response.choices[0].message.content or ""
-                return response, content, kwargs
+                return response, content
             except litellm.JSONSchemaValidationError as exc:
                 self.logger.error(
-                    "LLM returned invalid/truncated JSON for model=%s max_tokens=%s: %s",
+                    "LLM returned invalid JSON for model=%s max_tokens=%s",
                     resolved_model,
                     resolved_max,
-                    exc,
                 )
                 raise ValueError(
                     "The AI response was incomplete or did not match the expected structure. "
@@ -529,7 +472,9 @@ class LLMService:
             except Exception as exc:
                 if attempt < max_retries and _is_transient_error(exc):
                     self.logger.warning(
-                        f"Transient LLM error on attempt {attempt + 1}: {exc}. Retrying in {retry_delay}s..."
+                        "Transient gateway error on attempt %d (%s)",
+                        attempt + 1,
+                        type(exc).__name__,
                     )
                     await asyncio.sleep(retry_delay)
                     retry_delay *= 2
@@ -552,7 +497,6 @@ class LLMService:
         json_response: bool = False,
         resume_id: RecordId | None = None,
         cover_letter_id: RecordId | None = None,
-        cache_system_prompt: bool = False,
     ) -> dict[str, str]:
         """Get a text or JSON-mode completion from the LLM."""
         substituted_prompt = prompt
@@ -572,12 +516,10 @@ class LLMService:
         messages.append({"role": "user", "content": substituted_prompt})
 
         response_format = None
-        if json_response and self.model_supports_json_mode(
-            model or self._tier_default_model(tier)
-        ):
+        if json_response:
             response_format = {"type": "json_object"}
 
-        _, content, _ = await self._complete(
+        _, content = await self._complete(
             messages=messages,
             model=model,
             tier=tier,
@@ -589,7 +531,6 @@ class LLMService:
             default_operation="completion",
             resume_id=resume_id,
             cover_letter_id=cover_letter_id,
-            cache_system_prompt=cache_system_prompt,
         )
         return {"substituted_prompt": substituted_prompt, "llm_output": content}
 
@@ -602,10 +543,9 @@ class LLMService:
         max_tokens: int | None = None,
         user_id: str | None = None,
         tags: list[str] | None = None,
-        cache_system_prompt: bool = False,
     ) -> dict[str, str]:
         """Get a multi-turn chat completion from the LLM."""
-        _, content, _ = await self._complete(
+        _, content = await self._complete(
             messages=messages,
             model=model,
             tier=tier,
@@ -614,7 +554,6 @@ class LLMService:
             user_id=user_id,
             tags=tags,
             default_operation="chat_completion",
-            cache_system_prompt=cache_system_prompt,
         )
         return {"llm_output": content}
 
@@ -623,17 +562,18 @@ class LLMService:
         *,
         message: Any,
         schema_model: type[BaseModel],
-        response_format: Any,
         fallback_to_text: bool,
     ) -> BaseModel | str:
         tool_calls = getattr(message, "tool_calls", None)
-        if response_format == schema_model and tool_calls:
+        if tool_calls:
             try:
                 fn = getattr(tool_calls[0], "function", None)
                 if fn is not None:
                     return schema_model.model_validate(json.loads(fn.arguments))
             except Exception as exc:
-                self.logger.warning(f"Failed parsing tool_call arguments: {exc}")
+                self.logger.warning(
+                    "Invalid structured tool arguments (%s)", type(exc).__name__
+                )
 
         raw = message.content
         if isinstance(raw, (dict, str)):
@@ -643,7 +583,7 @@ class LLMService:
             except Exception as exc:
                 if fallback_to_text:
                     return str(raw)
-                raise ValueError(f"Structured output validation failed: {exc}") from exc
+                raise ValueError("Structured output validation failed") from exc
 
         if fallback_to_text:
             return str(raw) if raw is not None else ""
@@ -661,24 +601,8 @@ class LLMService:
         fallback_to_text: bool = True,
         user_id: str | None = None,
         tags: list[str] | None = None,
-        cache_system_prompt: bool = False,
     ) -> tuple[BaseModel | str, litellm.ModelResponse | None]:
         """Get a structured Pydantic model completion using LiteLLM response_format."""
-        target_model = model or self._tier_default_model(tier)
-        supports_json = self.model_supports_json_mode(target_model)
-        if not supports_json and not fallback_to_text:
-            raise ValueError(
-                f"Model {target_model} does not support JSON output and fallback is disabled"
-            )
-
-        response_format: Any = None
-        if supports_json:
-            response_format = (
-                schema_model
-                if self.model_supports_json_schema(target_model)
-                else {"type": "json_object"}
-            )
-
         messages: list[dict[str, Any]] = [
             {
                 "role": "system",
@@ -688,7 +612,7 @@ class LLMService:
             {"role": "user", "content": prompt},
         ]
 
-        response, _, used_kwargs = await self._complete(
+        response, _ = await self._complete(
             messages=messages,
             model=model,
             tier=tier,
@@ -696,83 +620,12 @@ class LLMService:
             max_tokens=max_tokens,
             user_id=user_id,
             tags=tags,
-            response_format=response_format,
+            response_format=schema_model,
             default_operation="structured_completion",
-            cache_system_prompt=cache_system_prompt,
         )
         parsed = self._parse_structured_message(
             message=response.choices[0].message,
             schema_model=schema_model,
-            response_format=used_kwargs.get("response_format"),
             fallback_to_text=fallback_to_text,
         )
         return parsed, response
-
-    def _supports_prompt_caching(self, model: str) -> bool:
-        """Return True when the model supports ephemeral cache_control blocks."""
-        provider = self._get_provider_from_model(model)
-        if provider == "anthropic":
-            return True
-        if provider == "openai":
-            try:
-                return bool(
-                    supports_prompt_caching(model=model, custom_llm_provider=provider)
-                )
-            except Exception as exc:
-                self.logger.debug(
-                    f"Prompt caching support check failed for {model}: {exc}"
-                )
-                return False
-        return False
-
-    def _apply_system_prompt_cache_control(
-        self, messages: list[dict[str, Any]], model: str
-    ) -> list[dict[str, Any]]:
-        """Wrap system prompt strings with cache_control blocks on supported models."""
-        if not self._supports_prompt_caching(model):
-            return messages
-        formatted: list[dict[str, Any]] = []
-        for msg in messages:
-            if (
-                msg.get("role") == "system"
-                and isinstance(msg.get("content"), str)
-                and msg["content"]
-            ):
-                formatted.append(
-                    {
-                        **msg,
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": msg["content"],
-                                "cache_control": {"type": "ephemeral"},
-                            }
-                        ],
-                    }
-                )
-            else:
-                formatted.append(msg)
-        return formatted
-
-    def _get_provider_from_model(self, model: str) -> str | None:
-        model_lower = model.lower()
-        base_name = model_lower.split("/", 1)[-1]
-        if (
-            "gpt" in model_lower
-            or "text-embedding" in model_lower
-            or base_name.startswith(("o1", "o3", "o4"))
-        ):
-            return "openai"
-        if "claude" in model_lower:
-            return "anthropic"
-        if "gemini" in model_lower:
-            return "google"
-        if "command" in model_lower:
-            return "cohere"
-        if "llama" in model_lower:
-            return "meta"
-        if "mistral" in model_lower or "mixtral" in model_lower:
-            return "mistral"
-        if model_lower.startswith("azure/"):
-            return "azure"
-        return None

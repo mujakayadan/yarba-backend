@@ -332,7 +332,6 @@ async def fit_resume_to_pages(
                 f"iteration:{iteration}",
             ],
             fallback_to_text=False,
-            cache_system_prompt=True,
         )
         if not isinstance(parsed_output, ResumeOutputSchema):
             logger.warning(

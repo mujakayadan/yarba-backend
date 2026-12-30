@@ -58,7 +58,7 @@ You maintain a **portfolio** — your full career dataset: every role, project, 
 |------------|----------------|
 | **Truthful AI** | LLM constrained to portfolio + profile data via structured prompts and JSON schema validation |
 | **Layered architecture** | `api` routers → service layer → repositories → SQLAlchemy models, wired with FastAPI DI |
-| **Multi-provider LLM** | [LiteLLM](https://github.com/BerriAI/litellm) abstraction — OpenAI, Anthropic, Gemini, user-level API keys |
+| **Multi-provider LLM** | Vercel AI Gateway through LiteLLM with automatic model fallback |
 | **Typst pipeline** | Structured JSON and shared document styles for PDF resumes and cover letters |
 | **Job scraping** | Playwright + site-specific and generic extractors for career pages |
 | **Browser auto-apply** | CLI agent (`scripts/apply.py`) — scrape job → prepare autofill payload → Playwright form fill; human-in-the-loop for CAPTCHA/verification |
@@ -105,7 +105,7 @@ flowchart TB
     subgraph data [Data & integrations]
         Postgres[(PostgreSQL / SQLAlchemy)]
         S3[AWS S3 / CloudFront]
-        Providers[LLM providers]
+        Providers[Vercel AI Gateway]
     end
 
     Web --> Routers
@@ -223,6 +223,8 @@ Send an authenticated `POST /api/v1/resumes` with `job_description`, optional `t
 Regenerate with `POST /api/v1/resumes/{resume_id}/regenerate?generate_pdf=true`. HTTP 202 returns a separate job ID. Use the completed event’s `resume_id` to reload the original document. Content-only regeneration clears the outdated PDF.
 
 With MCP, call `create_resume` or `regenerate_resume` (with `resume_id` and optional `generate_pdf`) and then `get_resume_job` with the returned job ID. To stream a call, send `Accept: application/json, text/event-stream` and a string or integer `params._meta.progressToken`. The server emits `notifications/progress` until the result. Use `include_pdf_base64` on the call that retrieves the completed document.
+
+Set `AI_GATEWAY_API_KEY` on the server, separate workers and local apply CLI. Generation requires a Vercel team eligible for zero data retention. Keep `OPENAI_API_KEY` for safety moderation only. Never expose either key in the frontend. See [AI routing](docs/ARCHITECTURE.md#ai-routing).
 
 The API runs one worker per process by default. Set `RESUME_WORKERS` from 0 to 8. For separate workers, set it to 0 on the API and run `uv run python -m core.services.resume_worker` per worker with the same database, storage, and provider configuration. Use shared storage across hosts. Disable proxy buffering for event streams. See [job lifecycle](docs/ARCHITECTURE.md#job-lifecycle).
 

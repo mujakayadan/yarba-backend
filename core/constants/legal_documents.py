@@ -9,7 +9,7 @@ re-gate.
 import json
 from pathlib import Path
 
-LEGAL_VERSION = "2026-09-09"
+LEGAL_VERSION = "2026-12-30"
 _SEED_PATH = Path(__file__).with_name("legal_documents.json")
 
 

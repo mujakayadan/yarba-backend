@@ -14,7 +14,7 @@ YARBA inverts that model:
 
 1. The user maintains a **portfolio** — the complete, authoritative record of their career (roles, projects, skills, publications, etc.), with multiple bullet points per job.
 2. A **job description** provides context for tailoring (from a URL, pasted text, or parsed email).
-3. The **LLM selects and ranks** content from the portfolio according to user **preferences** (tone, emphasis, clearance rules, per-provider API keys).
+3. The **LLM selects and ranks** content from the portfolio according to user **preferences** (tone, emphasis, clearance rules, model preferences).
 4. The result is stored as structured resume content, then rendered to **Typst → PDF**.
 
 Every line in the output traces back to portfolio data. The model is constrained by prompts, portfolio injection, and a Pydantic output schema (`ResumeOutputSchema`).
@@ -59,7 +59,7 @@ flowchart TB
     CG --> PS & LLM & LS & REPO
     ES --> RG & JS & REPO
     REPO --> POSTGRES
-    LLM --> Providers[LiteLLM → OpenAI / Anthropic / Gemini]
+    LLM --> Providers[Vercel AI Gateway]
     LS --> PDF[typst → PDF bytes]
 ```
 
@@ -199,11 +199,17 @@ Cover letters use the same compiler through `CoverLetterGenerationService`.
 
 | Feature | Detail |
 |---------|--------|
-| Multi-provider | OpenAI, Anthropic, Gemini (extensible via LiteLLM) |
-| Per-user keys | Profile preferences override environment defaults |
+| Multi-provider | Vercel AI Gateway using OpenAI, Anthropic and Google models |
+| Preferences | A supported profile model selects the primary model. Credentials stay on the server. |
 | Structured output | `get_structured_completion()` with Pydantic schema validation |
 | Cost tracking | Token counts and estimated cost stored per resume/cover letter |
 | JSON repair | `json-repair` fallback when model output is malformed |
+
+### AI routing
+
+The API, workers and local apply agent use `AI_GATEWAY_API_KEY` for the Vercel Chat Completions API. Standard requests use `LLM_DEFAULT_MODEL` (GPT-6.2 Sol) with Claude Sonnet 5.5 and Gemini 3.8 Flash as alternatives. Fast requests use `LLM_FAST_MODEL` (GPT-6 Luna), then Gemini 3.1 Flash Lite and Claude Haiku 5.5. Yarba excludes the primary from the list of alternatives. All routes require zero data retention. Account-wide funding and eligibility errors can block every route.
+
+Creation and regeneration share the same worker. Model attempts stay within one job. Both the browser and MCP receive the job outcome. Usage records identify the serving model. The separate OpenAI moderation API uses `OPENAI_API_KEY`.
 
 Prompts are **not** embedded in the service. `PromptService` + `PromptLoader` keep templates in `prompts/` as versionable, testable files.
 
@@ -348,7 +354,7 @@ Production deploys use the slim `Dockerfile` with the pre-built GHCR base image.
 |----------|-----------|
 | Portfolio as source of truth | Prevents LLM hallucination; output is auditable against user data |
 | Structured LLM output (Pydantic schema) | Type-safe content pipeline; Typst templates consume known shapes |
-| LiteLLM abstraction | Swap providers without rewriting service code; per-user API keys |
+| LiteLLM abstraction | One gateway credential and provider-independent model fallback |
 | Typst over HTML templates | Professional typography; user-controlled templates |
 | Repository + service layers | Testable business logic; routers stay thin |
 | Typed settings singleton | One config source; env-driven without magic strings |

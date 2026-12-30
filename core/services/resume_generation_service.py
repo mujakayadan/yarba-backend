@@ -207,7 +207,6 @@ class ResumeGenerationService:
                 user_id=str(resume.user_id),
                 tags=["operation:generate_resume", f"resume_id:{resume_id}"],
                 fallback_to_text=False,
-                cache_system_prompt=True,
             )
             if not isinstance(parsed_output, ResumeOutputSchema):
                 raise ValueError("LLM output schema mismatch.")

@@ -342,13 +342,8 @@ async def test_local_storage_blocks_path_traversal() -> None:
 
 
 @pytest.mark.asyncio
-async def test_llm_service_provider_mapping_and_zero_temperature() -> None:
+async def test_llm_service_gateway_and_zero_temperature() -> None:
     llm = LLMService()
-    assert llm._get_provider_from_model("o3-mini") == "openai"
-    assert llm._get_provider_from_model("o1-preview") == "openai"
-    assert llm._get_provider_from_model("o4-mini") == "openai"
-    assert llm._get_provider_from_model("llama-3.3-70b") == "meta"
-
     mock_response = MagicMock()
     mock_response.choices = [MagicMock(message=MagicMock(content="ok"))]
     mock_response.usage = MagicMock(
@@ -365,6 +360,7 @@ async def test_llm_service_provider_mapping_and_zero_temperature() -> None:
         )
 
     call_kwargs = mock_acompletion.await_args.kwargs
+    assert call_kwargs["model"] == "openai/anthropic/claude-sonnet-5.5"
     assert call_kwargs["temperature"] == 0.0
     assert call_kwargs["timeout"] == 60
 

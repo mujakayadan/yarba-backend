@@ -366,7 +366,7 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
         name="create_resume",
         description=(
             "Create a tailored resume from the user's verified portfolio for a job description, "
-            "optionally fit it to 1 or 2 pages, compile the Typst PDF on the server, and return "
+            "use automatic AI Gateway model fallback, optionally fit it to 1 or 2 pages, compile the Typst PDF on the server, and return "
             "a job ID. Follow with get_resume_job or supply a progress token and accept SSE for the final result."
         ),
         required_scopes=("resumes:write",),
