@@ -89,6 +89,10 @@ class SectionChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     section_id: str
     entries: list[EvidenceChoice]
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Exact portfolio tags in priority order, only for grouped_tags",
+    )
 
 
 class ResumeOutputSchema(BaseModel):
@@ -136,7 +140,30 @@ class ResumeOutputSchema(BaseModel):
                         "bullets": [lines[i] for i in pick.bullet_ids],
                     }
                 )
-            if selected or section["layout"] == "grouped_tags":
+            if section["layout"] == "grouped_tags":
+                priorities = {
+                    tag.strip().casefold(): i
+                    for i, tag in reversed(list(enumerate(choice.tags)))
+                }
+                groups = []
+                for group in section.get("groups", []):
+                    tags = [
+                        tag
+                        for tag in group["tags"]
+                        if tag.strip().casefold() in priorities
+                    ]
+                    if tags:
+                        groups.append(
+                            {
+                                **group,
+                                "tags": sorted(
+                                    tags, key=lambda t: priorities[t.strip().casefold()]
+                                ),
+                            }
+                        )
+                if groups:
+                    sections.append({**section, "groups": groups, "entries": []})
+            elif selected:
                 sections.append({**section, "entries": selected})
         if not sections:
             raise ValueError("No evidence selected")

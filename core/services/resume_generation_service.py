@@ -14,6 +14,7 @@ from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
 from core.services.prompt_service import PromptService
+from core.services.resume_editorial import review_selection
 from core.services.resume_page_fit import (
     PageFitResult,
     build_length_guidance,
@@ -216,9 +217,17 @@ class ResumeGenerationService:
                 if resume.job_description and resume.job_description.strip()
                 else None
             )
-            generated_dict = parsed_output.resolve(portfolio_data)
+            generated_dict = review_selection(
+                parsed_output,
+                portfolio_data,
+                resume.job_description,
+                resume.target_pages,
+                profile.prompt_preferences,
+            )
+            resume.layout_density = "normal"
             if not resume.content or not isinstance(resume.content, dict):
                 resume.content = {}
+            resume.content.pop("spacious", None)
             resume.content.update(generated_dict)
             resume.match_analysis = match_analysis
             resume.updated_at = datetime.now(UTC)
@@ -229,6 +238,7 @@ class ResumeGenerationService:
             await resume.set(
                 {
                     "content": resume.content,
+                    "layout_density": resume.layout_density,
                     "match_analysis": (
                         match_analysis.model_dump(mode="json")
                         if match_analysis is not None

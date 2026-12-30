@@ -2,7 +2,21 @@
 
 from .base_prompt import BasePrompt
 
-TEMPLATE = """Task: Create a tailored, ATS-friendly resume by selecting and ordering the most relevant sections and entries from the candidate's portfolio to match the target job description.
+EDITORIAL_RULES = """For grouped_tags return empty entries and list individual exact tags in tags, strongest first.
+For all other layouts return empty tags. Use only the portfolio's exact IDs and evidence.
+In dynamic mode aim for 20-35 directly relevant skills total, fewer for one page or limited evidence.
+Prioritize requirements demonstrated in selected work. Omit tangential tools and duplicate concepts.
+Lead with a specific summary connecting role, domain, scale, and a verified outcome.
+Rank each bullet by job relevance, measured outcomes, specificity and level of ownership.
+Prefer one or two lines per bullet. Avoid tool inventories, redundant tasks and generic claims.
+Give recent relevant roles more space. Cut secondary projects, coursework and older details first.
+Keep relevant quantified results and distinctive accomplishments during fitting and regeneration.
+Keep overlapping dates accurate. Never infer contract, part-time or other employment status.
+Before returning JSON, review the whole selection for factual support, omissions, repetition and readability.
+Flag unexplained employment overlaps in tailoring_notes for the candidate to clarify."""
+
+TEMPLATE = (
+    """Task: Create a tailored, ATS-friendly resume by selecting and ordering the most relevant sections and entries from the candidate's portfolio to match the target job description.
 
 CRITICAL INSTRUCTIONS:
 - Use ONLY the information provided in the portfolio and profile data.
@@ -24,11 +38,14 @@ CRITICAL INSTRUCTIONS:
 - `timeline`: Order entries reverse-chronologically (most recent first). Dynamically choose which work/experience and education entries to include and how many verbatim bullets or courses to allocate to each entry based purely on relevance to the target job description. Allocate more bullets to highly relevant recent roles, fewer to older or tangential roles, and omit entries that do not strengthen the application. Preserve exact titles, subtitles, locations, periods, meta, and verbatim bullets.
 - `bullets`: Dynamically select the strongest, most relevant items (projects, publications, awards, or custom sections) and their highest-impact verbatim bullets for the target role, omitting unrelated or low-signal items. Copy all factual details verbatim.
 {% endif %} Order sections by relevance.
+"""
+    + EDITORIAL_RULES
+    + """
 Skip summary sections. For each other selected section, copy its id to section_id.
 For timeline and bullets, select entries by entry_id. Select the most relevant bullet_ids
 from each entry, in display order. Each bullet_id corresponds to the bullet at the same
 index. Use empty bullet_ids for an entry without relevant bullets. For grouped_tags,
-return an empty entries array. Never invent or repeat IDs. Contact details, metadata,
+return an empty entries array and the selected tags. Never invent or repeat IDs. Contact details, metadata,
 and exact evidence text are supplied by the server.
 {% if length_guidance %}
 ### Target Page Length
@@ -48,6 +65,7 @@ Job Description:
 Portfolio Data:
 {{ portfolio_data }}
 """
+)
 
 
 class ResumePrompt(BasePrompt):
