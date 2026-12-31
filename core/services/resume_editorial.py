@@ -6,6 +6,7 @@ from typing import Any
 
 from core.models.profile import PromptPreferences
 from core.schemas.resume_schemas import ResumeOutputSchema
+from core.services.resume_summary import compose_summary, summary_opening
 from core.typst.renderer import fit_skill_rows
 
 Section = dict[str, Any]
@@ -379,6 +380,8 @@ async def prepare_selection(
     template_id: str | None,
     previous: dict | None = None,
 ) -> dict:
+    summary = compose_summary(summary_opening(portfolio), output.summary)
+    output = output.model_copy(update={"summary": summary})
     content = review_selection(
         output, portfolio, description, pages, preferences, previous
     )
