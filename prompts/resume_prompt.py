@@ -30,6 +30,9 @@ For paragraphs choose one self-contained achievement. Prefer impact over lists o
 Avoid repetitive evidence. Give each role a compact set of distinct bullets that fits on a single page.
 When filling spare space add different evidence instead of lengthening bullets.
 Projects are pre-ranked by the server. Use the first N projects in the supplied order.
+In dynamic mode cover the top three strong matches on two pages before adding secondary details.
+Use one to three bullets per project, strongest domain evidence first. Prefer core project methods
+over generic delivery or tooling. On one page prioritize the strongest project.
 Keep the strongest core-domain evidence. Cut from the bottom when space is tight.
 Do not add projects to cover tangential preferred qualifications or fill blank space.
 Use the best remaining project bullets or other relevant accomplishments when expanding.

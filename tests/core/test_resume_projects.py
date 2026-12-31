@@ -143,3 +143,28 @@ def test_recency_is_bounded():
     assert _recency("2022 - 2025", 2026) == 3
     assert _recency("2010", 2026) == 0
     assert _recency("unknown", 2026) == 0
+
+
+@pytest.mark.asyncio
+async def test_strong_projects_share_space_across_fitting_passes():
+    resume, portfolio, llm = fixture()
+    section = portfolio["sections"][0]
+    entries = section["entries"]
+    for entry in entries:
+        entry["title"] = "maps"
+        entry["bullets"] = [f"Detail {n}" for n in range(6)]
+        entry["bullet_ids"] = [f"{entry['entry_id']}-{n}" for n in range(6)]
+    ranking = await rank_projects(resume, portfolio, None, llm, 2)
+    for selected in ([entries[0]], []):
+        content = {"sections": [{**section, "entries": selected}]}
+        ranking.apply(content)
+        kept = content["sections"][0]["entries"]
+        assert [e["entry_id"] for e in kept] == ranking.shortlist[:3]
+        assert all(1 <= len(e["bullets"]) == len(e["bullet_ids"]) <= 3 for e in kept)
+    assert len(entries[0]["bullets"]) == 6
+    manual = PromptPreferences(selection_mode="manual", project={"max_projects": 1})
+    limited = await rank_projects(resume, portfolio, manual, llm, 2)
+    content = {"sections": [section]}
+    limited.apply(content)
+    assert len(content["sections"][0]["entries"]) == 1
+    assert len(content["sections"][0]["entries"][0]["bullets"]) == 6
