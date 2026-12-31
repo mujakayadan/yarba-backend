@@ -100,11 +100,12 @@ async def test_headings_stay_with_first_bullet(density):
         )
 
 
-def test_resume_prompt_requires_tailored_summary_with_truthful_role_title():
+def test_resume_prompt_reserves_title_and_tenure_for_server():
     from prompts.resume_prompt import TEMPLATE
 
     assert "DO NOT copy the default summary verbatim" in TEMPLATE
-    assert "closest truthful target role title" in TEMPLATE
+    assert "Return only the summary body" in TEMPLATE
+    assert "Never state total years, infer seniority" in TEMPLATE
 
 
 def test_resume_prompt_dynamic_vs_manual_selection_mode():
