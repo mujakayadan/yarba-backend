@@ -85,12 +85,40 @@ async def list_jobs(user: JobUser) -> list[JobStatus]:
     async with engine.connect() as conn:
         result = await conn.execute(
             select(c.id, c.events, c.state)
-            .where(c.user_id == user.id)
+            .where(
+                c.user_id == user.id,
+                c.request["verification"].as_boolean().is_not(True),
+                c.events[-1]["dismissed"].as_boolean().is_not(True),
+            )
             .order_by(c.created.desc())
             .limit(30)
         )
         rows = [dict(row) for row in result.mappings()]
     return [status(row) for row in rows]
+
+
+@router.post("/{job_id}/dismiss", status_code=204)
+async def dismiss_job(job_id: RecordId, user: JobUser) -> None:
+    """Hide a failed job from the dashboard while retaining its retry link."""
+    from sqlalchemy import func, update
+
+    from core.database.init import engine
+
+    table = ResumeJob.table
+    c = table.c
+    async with engine.begin() as conn:
+        result = await conn.execute(
+            update(table)
+            .where(c.id == job_id, c.user_id == user.id, c.state == "failed")
+            .values(
+                events=func.jsonb_set(
+                    c.events, ["-1", "dismissed"], func.to_jsonb(True)
+                )
+            )
+            .returning(c.id)
+        )
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(404, "Failed job not found")
 
 
 @router.get("/{job_id}")

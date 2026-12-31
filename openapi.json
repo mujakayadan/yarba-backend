@@ -9082,6 +9082,52 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/dismiss": {
+      "post": {
+        "description": "Hide a failed job from the dashboard while retaining its retry link.",
+        "operationId": "dismiss_job_api_v1_jobs__job_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dismiss Job",
+        "tags": [
+          "jobs",
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/jobs/{job_id}/events": {
       "get": {
         "operationId": "stream_job_api_v1_jobs__job_id__events_get",
