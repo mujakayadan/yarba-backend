@@ -156,7 +156,8 @@ class CoverLetterGenerationService:
         # Get resume content
         resume_data = None
         if resume:
-            resume_data = resume.content if hasattr(resume, "content") else {}
+            resume_data = dict(getattr(resume, "content", None) or {})
+            resume_data.pop("project_ranking", None)
         else:
             # If no resume is available, build basic content from profile and portfolio
             resume_data = await self._build_basic_resume_content(profile, portfolio)

@@ -21,6 +21,7 @@ from core.services.resume_page_fit import (
     build_length_guidance,
     fit_resume_to_pages,
 )
+from core.services.resume_projects import rank_projects
 from core.services.typst_service import TypstService
 from core.utils.json_helper import convert_to_serializable
 
@@ -190,6 +191,14 @@ class ResumeGenerationService:
             portfolio_data = convert_to_serializable(
                 self._prepare_portfolio_data(profile, portfolio)
             )
+            ranking = await rank_projects(
+                resume,
+                portfolio_data,
+                profile.prompt_preferences,
+                self.llm_service,
+                resume.target_pages,
+            )
+            portfolio_data = ranking.portfolio
             references = EvidenceReferences(portfolio_data)
             resume_prompt_text = await self.prompt_service.format_prompt(
                 "resume",
@@ -233,6 +242,7 @@ class ResumeGenerationService:
                 resume.content = {}
             resume.content.pop("spacious", None)
             resume.content.update(generated_dict)
+            ranking.apply(resume.content)
             resume.match_analysis = match_analysis
             resume.updated_at = datetime.now(UTC)
 

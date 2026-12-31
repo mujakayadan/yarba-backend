@@ -14,6 +14,7 @@ from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
 from core.services.resume_editorial import EvidenceReferences, prepare_selection
+from core.services.resume_projects import rank_projects
 from core.services.typst_service import TypstService
 from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.utils.json_helper import convert_to_serializable
@@ -251,7 +252,13 @@ async def fit_resume_to_pages(
             content.pop("spacious")
         return pdf, metrics
 
+    preferences = getattr(profile, "prompt_preferences", None)
+    ranking = await rank_projects(
+        resume, portfolio_data, preferences, llm_service, target_pages
+    )
+    portfolio_data = ranking.portfolio
     initial_content = dict(resume.content)
+    ranking.apply(initial_content)
     initial_pdf, initial_metrics = await normal_layout(initial_content)
     if progress:
         await progress(initial_metrics, 0)
@@ -288,7 +295,7 @@ async def fit_resume_to_pages(
     ):
         compact_pdf, compact_metrics = await _compile_and_measure(
             resume=resume,
-            content=resume.content,
+            content=initial_content,
             profile=profile,
             typst_service=typst_service,
             layout_density="compact",
@@ -326,7 +333,6 @@ async def fit_resume_to_pages(
     system_prompt = await prompt_service.get_system_prompt()
     references = EvidenceReferences(portfolio_data)
     serialized_portfolio = convert_to_serializable(references.encode(portfolio_data))
-    preferences = getattr(profile, "prompt_preferences", None)
     iterations_run = 0
     current_content = dict(best.content)
     current_metrics = best.metrics
@@ -397,6 +403,7 @@ async def fit_resume_to_pages(
         ):
             logger.warning("Discarding fit with no supporting entries")
             break
+        ranking.apply(candidate_content)
         candidate_match = parsed_output.match_analysis or resume.match_analysis
 
         cand_pdf, cand_metrics = await normal_layout(candidate_content)

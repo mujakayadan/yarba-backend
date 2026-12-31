@@ -29,6 +29,10 @@ Keep successful short excerpts from the current resume when adjusting page count
 For paragraphs choose one self-contained achievement. Prefer impact over lists of tools.
 Avoid repetitive evidence. Give each role a compact set of distinct bullets that fits on a single page.
 When filling spare space add different evidence instead of lengthening bullets.
+Projects are pre-ranked by the server. Use the first N projects in the supplied order.
+Keep the strongest core-domain evidence. Cut from the bottom when space is tight.
+Do not add projects to cover tangential preferred qualifications or fill blank space.
+Use the best remaining project bullets or other relevant accomplishments when expanding.
 Give recent relevant roles more space. Cut secondary projects, coursework and older details first.
 Keep relevant quantified results and distinctive accomplishments during fitting and regeneration.
 Keep overlapping dates accurate. Never infer contract, part-time or other employment status.
