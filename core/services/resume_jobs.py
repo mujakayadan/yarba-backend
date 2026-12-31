@@ -34,7 +34,12 @@ def status(row: Row, sequence: int | None = None) -> JobStatus:
 
 
 async def regenerate(
-    owner: RecordId, resume: Resume, generate_pdf: bool, key: str | None
+    owner: RecordId,
+    resume: Resume,
+    generate_pdf: bool,
+    key: str | None,
+    *,
+    verification: bool = False,
 ) -> JobStatus:
     if resume.user_id != owner or not resume.job_description.strip():
         raise ValueError("A job description is required for regeneration.")
@@ -43,6 +48,7 @@ async def regenerate(
         {"resume_id": resume.id, "compile_pdf": generate_pdf},
         key,
         source_updated=resume.updated_at,
+        verification=verification,
     )
 
 
@@ -52,12 +58,15 @@ async def submit(
     key: str | None = None,
     *,
     source_updated: datetime | None = None,
+    verification: bool = False,
 ) -> JobStatus:
     if (
         source_updated is None
         and not 1 <= len(request["job_description"].strip()) <= 100000
     ):
         raise ValueError("Invalid job description length")
+    if verification:
+        request = {**request, "verification": True}
     identity = {"user_id": owner, "key": key or uuid4().hex}
     instant = now()
     row = {
@@ -131,8 +140,10 @@ async def transition(
     update: Row = {"state": state, **(fields or {})}
     if state in TERMINAL:
         update.update(available=None, lease=None, expires=now() + timedelta(days=7))
-        if state != "failed":
+        if state != "failed" and "draft" not in (fields or {}):
             update["draft"] = None
+        if state == "completed" and update.get("draft"):
+            update["expires"] = now() + timedelta(hours=1)
     update["events"] = ResumeJob.table.c.events + [
         {"state": state, "message": message, **(details or {})}
     ]

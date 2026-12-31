@@ -1,6 +1,7 @@
 """Bounded résumé generation with recoverable checkpoints and fenced publication."""
 
 import asyncio
+import base64
 from dataclasses import asdict
 
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,7 @@ from core.database.record import RecordId
 from core.models.resume import Resume
 from core.models.resume_job import ResumeJob, Stage
 from core.models.user import User
+from core.schemas.resume_schemas import InvalidEvidence
 from core.services.job_service import JobService
 from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
@@ -58,6 +60,7 @@ class SourceChanged(Exception):
 class Run:
     def __init__(self, row: Row):
         self.row = row
+        self.stage: Stage = "queued"
         self.match = {"id": row["id"], "lease": row["lease"]}
         self.owner = RecordId(row["user_id"])
         self.job_id = RecordId(row["id"])
@@ -84,6 +87,7 @@ class Run:
         fields: Row | None = None,
         details: Row | None = None,
     ) -> None:
+        self.stage = state
         if not await transition(
             self.match, state, message, fields=fields, details=details
         ):
@@ -100,6 +104,7 @@ class Run:
             )
             return
         request = dict(self.row["request"])
+        verification = request.pop("verification", False)
         compile_pdf = request.pop("compile_pdf", True)
 
         await self.emit("analyzing", "Checking job and portfolio")
@@ -183,6 +188,21 @@ class Run:
             "Saving résumé",
             fields={"draft": resume.model_dump(mode="json"), "fit": fit},
         )
+        if verification:
+            await self.emit(
+                "completed",
+                "Verification complete. No résumé saved.",
+                fields={
+                    "draft": {
+                        "pdf_base64": base64.b64encode(pdf).decode("ascii")
+                        if pdf
+                        else None,
+                        "size_bytes": len(pdf or b""),
+                    }
+                },
+                details={"page_fit": fit},
+            )
+            return
         if pdf:
             resume.resume_pdf_key = await get_storage_provider().save_resume_pdf(
                 pdf, str(self.job_id)
@@ -255,6 +275,26 @@ class Run:
                 raise
 
 
+def failure_message(exc: Exception, stage: Stage, retryable: bool) -> str:
+    if isinstance(exc, ClearanceRequiredException):
+        return exc.message
+    if isinstance(exc, InvalidEvidence):
+        cause = "The AI selected evidence that could not be verified against your portfolio."
+    else:
+        cause = {
+            "analyzing": "Could not read the job or portfolio. Check the job description and enabled portfolio entries.",
+            "tailoring": "The AI could not finish tailoring your résumé.",
+            "compiling": "The PDF could not be compiled. Check the template and content.",
+            "fitting": "The PDF could not be fitted. Try a different page target.",
+            "finalizing": "Could not finish saving the résumé.",
+        }.get(stage, "Could not start generation.")
+    return cause + (
+        " Retry this job."
+        if retryable
+        else " Start a new request or contact support with the job ID."
+    )
+
+
 async def run_one() -> bool:
     row = await claim()
     if not row:
@@ -287,11 +327,7 @@ async def run_one() -> bool:
         pass
     except Exception as exc:
         logger.warning("Generation job %s failed (%s)", run.job_id, type(exc).__name__)
-        message = (
-            exc.message
-            if isinstance(exc, ClearanceRequiredException)
-            else "Generation failed. Retry or review your settings."
-        )
+        message = failure_message(exc, run.stage, row["attempts"] < MAX_ATTEMPTS)
         # A lost acknowledgement after publication must not turn a published résumé into a failed job.
         if await run.published():
             return True
