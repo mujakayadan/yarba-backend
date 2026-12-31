@@ -65,7 +65,9 @@ class EvidenceReferences:
             sections.append(
                 {**source, "id": self._refs["s", source["id"]], "entries": entries}
             )
-        return {**data, "sections": sections}
+        encoded = {**data, "sections": sections}
+        encoded.pop("project_ranking", None)
+        return encoded
 
     def decode(self, output: ResumeOutputSchema) -> ResumeOutputSchema:
         result = output.model_copy(deep=True)
