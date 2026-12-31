@@ -6,6 +6,7 @@ from typing import Any
 
 from core.models.profile import PromptPreferences
 from core.schemas.resume_schemas import ResumeOutputSchema
+from core.services.resume_projects import is_project_section
 from core.services.resume_summary import compose_summary, summary_opening
 from core.typst.renderer import fit_skill_rows
 
@@ -313,7 +314,12 @@ def _review_entries(
         ids = []
         bullets = []
         used: set[str] = set()
-        for key in sorted(chosen, key=scores.__getitem__, reverse=True):
+        ordered = (
+            entry["bullet_ids"]
+            if is_project_section(section)
+            else sorted(chosen, key=scores.__getitem__, reverse=True)
+        )
+        for key in ordered:
             line = _concise(
                 lines[key].strip(), excerpts.get(key, "").strip(), previous.get(key, "")
             )
