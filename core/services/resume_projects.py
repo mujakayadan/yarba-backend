@@ -43,7 +43,7 @@ class Ratings(BaseModel):
     ratings: list[Rating]
 
 
-def _projects(section: dict) -> bool:
+def is_project_section(section: dict) -> bool:
     return section.get("layout") in {"timeline", "bullets"} and bool(
         re.search(r"\bprojects?\b", section.get("title", ""), re.I)
     )
@@ -91,41 +91,55 @@ class ProjectRanking:
     scores: dict[str, dict]
     fingerprint: str
     shortlist: list[str]
+    minimum: int = 0
+    bullet_limit: int | None = None
 
     def apply(self, content: dict) -> None:
-        """Keep the highest-ranked projects for the number of slots the writer used."""
+        """Reserve space for strong projects before adding secondary details."""
         content.pop("project_ranking", None)
         if not self.scores:
             return
         sections = content.get("sections", [])
         chosen = {
-            e["entry_id"]: e for s in sections if _projects(s) for e in s["entries"]
+            e["entry_id"]: e
+            for s in sections
+            if is_project_section(s)
+            for e in s["entries"]
         }
-        keep = self.shortlist[: len(chosen)]
+        keep = self.shortlist[: max(self.minimum, len(chosen))]
         lookup = {
             e["entry_id"]: (s, e)
             for s in self.portfolio["sections"]
-            if _projects(s)
+            if is_project_section(s)
             for e in s["entries"]
         }
         replacements: dict[str, dict] = {}
         for key in keep:
             source, entry = lookup[key]
             group = replacements.setdefault(source["id"], {**source, "entries": []})
-            if key in chosen:
-                group["entries"].append(chosen[key])
+            pick = chosen.get(key)
+            if not pick or not pick.get("bullets"):
+                pick = entry
+                limit = 1
             else:
-                group["entries"].append(
-                    {
-                        **entry,
-                        "bullets": entry["bullets"][:1],
-                        "bullet_ids": entry["bullet_ids"][:1],
-                    }
-                )
+                limit = self.bullet_limit
+            group["entries"].append(
+                {
+                    **pick,
+                    "bullets": pick["bullets"][:limit],
+                    "bullet_ids": pick["bullet_ids"][:limit],
+                }
+            )
         position = next(
-            (i for i, s in enumerate(sections) if _projects(s)), len(sections)
+            (
+                i
+                for i, s in enumerate(sections)
+                if is_project_section(s)
+                or re.search(r"education|degrees|academic", s.get("title", ""), re.I)
+            ),
+            len(sections),
         )
-        sections = [s for s in sections if not _projects(s)]
+        sections = [s for s in sections if not is_project_section(s)]
         sections[position:position] = replacements.values()
         content["sections"] = [{**s, "order": i} for i, s in enumerate(sections)]
         content["project_ranking"] = {
@@ -155,7 +169,12 @@ async def rank_projects(
     pages: int | None,
 ) -> ProjectRanking:
     sections = [s for s in portfolio.get("sections", []) if s.get("enabled", True)]
-    entries = {e["entry_id"]: e for s in sections if _projects(s) for e in s["entries"]}
+    entries = {
+        e["entry_id"]: e
+        for s in sections
+        if is_project_section(s)
+        for e in s["entries"]
+    }
     if not entries:
         return ProjectRanking(portfolio, {}, "", [])
     keys = sorted(entries)
@@ -208,8 +227,11 @@ async def rank_projects(
             "eligible": r.domain >= 3,
         }
     limit = 2 if pages == 1 else 4
-    if preferences and preferences.selection_mode == "manual":
-        cap = preferences.project.get(
+    manual = (
+        preferences if preferences and preferences.selection_mode == "manual" else None
+    )
+    if manual:
+        cap = manual.project.get(
             "max_projects", settings.preferences.project_max_projects
         )
         if type(cap) is int and cap >= 0:
@@ -224,10 +246,17 @@ async def rank_projects(
         )
     )
     shortlist = eligible[:limit]
+    minimum = 0
+    bullet_limit = None
+    if not manual:
+        strong = sum(scores[key]["score"] >= 75 for key in shortlist)
+        minimum = min(strong, 1 if pages == 1 else 3)
+        if minimum > 1:
+            bullet_limit = 3
     positions = {key: i for i, key in enumerate(shortlist)}
     filtered = []
     for section in sections:
-        if _projects(section):
+        if is_project_section(section):
             selected = [e for e in section["entries"] if e["entry_id"] in positions]
             if not selected:
                 continue
@@ -237,5 +266,10 @@ async def rank_projects(
             }
         filtered.append(section)
     return ProjectRanking(
-        {**portfolio, "sections": filtered}, scores, fingerprint, shortlist
+        {**portfolio, "sections": filtered},
+        scores,
+        fingerprint,
+        shortlist,
+        minimum,
+        bullet_limit,
     )
