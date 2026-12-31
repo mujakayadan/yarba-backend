@@ -6,18 +6,22 @@ EDITORIAL_RULES = """For grouped_tags return empty entries and ranked groups of 
 Use only the portfolio's exact IDs and evidence. Prioritize job matches demonstrated in selected work.
 In dynamic mode regroup related skills into short, accurate category labels. For two pages aim for 35 skills
 (30-40, maximum 45) in six rows (5-7). For one page aim for 18 (15-20, maximum 25) in 3-4 rows.
-List the most relevant groups first and the strongest exact skills first within each. Include additional
-relevant skills at the end of sparse groups where available. Aim to fill 85-95% of each line, typically
-5-8 short skills or 3-5 longer ones. The renderer measures which fit on one line.
+These limits apply to the final PDF. Rank the strongest groups and exact skills first.
+For each dynamic group supply up to 12 relevant candidates including 2-3 alternatives beyond the target
+when evidence permits. Typst keeps only those that fit. Aim for 85-95% of each row. For groups with
+short names, include more candidates or combine related groups under an accurate broader label.
+Maintain this candidate pool during fitting. Do not trim tags to save vertical space within one row.
 Merge narrow related categories before cutting achievements. Avoid catch-all labels, duplicate concepts,
 vendor aliases, and generic soft skills. Demonstrate leadership in work bullets. Never pad sparse portfolios.
 Lead with a specific summary connecting role, domain, scale, and a verified outcome.
 Rank each bullet by job relevance, measured outcomes, specificity and level of ownership.
 For each entry provide excerpts aligned one-to-one with bullet_ids in the same order.
 Use an empty string for each short bullet or course. For every work or project bullet over 150 characters,
-write a complete 90-145 character sentence by DELETING words and optional clauses only.
+write a complete 90-135 character sentence by DELETING words and optional clauses only.
 Keep the original opening verb, source word order, relevant methods, qualifiers, and measured outcome with units.
 You may adjust punctuation. Never add words, change responsibility, round numbers or merge facts.
+For migrations keep the product and measured scale together. Drop optional stack lists and migration steps.
+Keep successful short excerpts from the current resume when adjusting page count.
 For paragraphs choose one self-contained achievement. Prefer impact over lists of tools.
 Avoid repetitive evidence. Give each role a compact set of distinct bullets that fits on a single page.
 When filling spare space add different evidence instead of lengthening bullets.

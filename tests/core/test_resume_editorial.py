@@ -108,12 +108,20 @@ def sample():
 
 
 @pytest.mark.parametrize(("pages", "count"), [(None, 45), (2, 45), (1, 25)])
-def test_review_preserves_source_and_limits_evidence(pages, count):
+@pytest.mark.asyncio
+async def test_review_preserves_source_and_limits_evidence(pages, count):
     portfolio, output = sample()
     original = deepcopy(portfolio)
-    result = review_selection(output, portfolio, "Python inference", pages, None)[
-        "sections"
+    group = output.sections[0].groups[0]
+    output.sections[0].groups = [
+        group.model_copy(update={"label": f"Area {i}", "tags": group.tags[i::6]})
+        for i in range(6)
     ]
+    result = (
+        await prepare_selection(
+            output, portfolio, "Python inference", pages, None, "classic"
+        )
+    )["sections"]
     assert [s["title"] for s in result] == [
         "Summary",
         "Work",
@@ -290,3 +298,65 @@ def test_skill_row_limits_prioritize_job_matches_and_demonstrated_depth(pages, r
     assert len(groups) == rows
     assert groups[-1]["tags"] == ["Python"]
     assert groups[-2]["tags"] == ["Tool9"]
+
+
+def test_migration_keeps_scale_without_stack_or_losing_qualifiers():
+    from core.services.resume_editorial import _concise
+
+    subject = "Led the redesign of a large reporting platform"
+    stack = " from a monolithic application into a distributed backend (Python, SQL) and a separate web application"
+    outcome = ", serving 8,200+ accounts, 6,000+ teams, and 73 partner organizations"
+    source = subject + stack + outcome + " on a 150-table relational schema."
+    assert _concise(source) == subject + outcome + "."
+    qualified = source.replace("distributed", "pilot distributed")
+    assert _concise(qualified) == qualified
+
+
+def test_reuse_only_verified_excerpts_for_the_same_bullet():
+    portfolio, output = sample()
+    source = portfolio["sections"][2]["entries"][0]
+    short = "Reduced Python inference latency by 45% across production services."
+    source["bullets"][1] = (
+        short[:-1]
+        + " through careful profiling and extensive service coordination across three independent teams during the rollout."
+    )
+    prior = {
+        "sections": [{"entries": [{"bullet_ids": ["metric"], "bullets": [short]}]}]
+    }
+    reviewed = review_selection(output, portfolio, "Python", 2, None, prior)
+    assert reviewed["sections"][1]["entries"][0]["bullets"][0] == short
+    source["bullets"][1] = source["bullets"][1].replace("45%", "12%")
+    reviewed = review_selection(output, portfolio, "Python", 2, None, prior)
+    assert "12%" in reviewed["sections"][1]["entries"][0]["bullets"][0]
+
+
+@pytest.mark.asyncio
+async def test_skill_budget_keeps_a_short_row_when_a_full_row_can_spare_a_tag():
+    from core.typst.renderer import fit_skill_rows
+
+    groups = [
+        {
+            "label": "Storage",
+            "tags": ["Relational databases", "Data warehousing", "SQL"],
+        },
+        {"label": "APIs", "tags": ["REST", "RPC", "HTTP"]},
+    ]
+    await fit_skill_rows(groups, "classic", limit=5)
+    assert groups[0]["tags"] == ["Relational databases", "Data warehousing"]
+    assert groups[1]["tags"] == ["REST", "RPC", "HTTP"]
+
+
+@pytest.mark.asyncio
+async def test_measured_alternative_can_fill_a_short_row_without_replacing_anchor():
+    from core.typst.renderer import fit_skill_rows
+
+    anchors = ["Development and design", "Continuous integration"]
+    groups = [
+        {"label": "Engineering", "tags": [*anchors, "SQL", "X" * size]}
+        for size in range(12, 44)
+    ]
+    await fit_skill_rows(groups, "classic", limit=128)
+    assert all(group["tags"][:2] == anchors for group in groups)
+    assert any(
+        len(group["tags"]) == 3 and "SQL" not in group["tags"] for group in groups
+    )

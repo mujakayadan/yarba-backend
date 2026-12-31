@@ -380,6 +380,7 @@ async def fit_resume_to_pages(
                     target_pages,
                     preferences,
                     resume.template_id,
+                    previous=current_content,
                 )
             )
         except ValueError:

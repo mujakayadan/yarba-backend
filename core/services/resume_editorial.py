@@ -140,11 +140,12 @@ def _supported(source: str, excerpt: str) -> bool:
     )
 
 
-def _concise(text: str, suggestion: str = "") -> str:
+def _concise(text: str, suggestion: str = "", prior: str = "") -> str:
     if len(text) <= 150 and "\n" not in text:
         return text
-    if suggestion and len(suggestion) < len(text) and _supported(text, suggestion):
-        return suggestion.rstrip(".") + "."
+    for excerpt in (suggestion, prior):
+        if excerpt and len(excerpt) < len(text) and _supported(text, excerpt):
+            return excerpt.rstrip(".") + "."
     clean = " ".join(text.split())
     simple = re.sub(r" \([^()]*\)", "", clean)
     head = re.split(
@@ -160,7 +161,19 @@ def _concise(text: str, suggestion: str = "") -> str:
         simple,
         count=1,
     )
-    for candidate in (simple, result, head):
+    # A migration's implementation details can separate its subject from its impact.
+    impact = re.sub(
+        r" (?:from [^.;]+? (?:into|to)|using|with|involving) [^.;]+?(?=, (?:serving|supporting|handling|processing|lifting|reducing|increasing|improving|saving)\b)",
+        "",
+        simple,
+        count=1,
+    )
+    scale = re.sub(
+        r" (?:on|using|via) [^,;.]+(?:schema|stack|infrastructure|backend|platform)\.?$",
+        "",
+        impact,
+    )
+    for candidate in (scale, impact, simple, result, head):
         if len(candidate) < len(clean) and _supported(clean, candidate):
             return candidate.rstrip(".") + "."
     return clean
@@ -199,7 +212,6 @@ def _review_skills(
     sections: list[Section], job: set[str], manual: dict | None, pages: int | None
 ) -> None:
     groups = [g for s in sections if s["layout"] == "grouped_tags" for g in s["groups"]]
-    limit = 25 if pages == 1 else 45
     depth = Counter(
         term
         for section in sections
@@ -226,7 +238,7 @@ def _review_skills(
         if manual is not None
         else (4 if pages == 1 else 7)
     )
-    per_group = cap("max_per_category", len(ranked))
+    per_group = cap("max_per_category", len(ranked)) if manual is not None else 12
     for i, tag in ranked:
         key = tag.strip().casefold()
         if manual is None:
@@ -239,8 +251,6 @@ def _review_skills(
             continue
         if len(kept.get(i, [])) >= per_group:
             continue
-        if manual is None and len(seen) >= limit:
-            break
         kept.setdefault(i, []).append(tag)
         seen.add(key)
     for i, group in enumerate(groups):
@@ -254,6 +264,7 @@ def _review_entries(
     section: Section,
     source: Section,
     excerpts: dict[str, str],
+    previous: dict[str, str],
     job: set[str],
     manual: PromptPreferences | None,
     pages: int | None,
@@ -300,7 +311,9 @@ def _review_entries(
         bullets = []
         used: set[str] = set()
         for key in sorted(chosen, key=scores.__getitem__, reverse=True):
-            line = _concise(lines[key].strip(), excerpts.get(key, "").strip())
+            line = _concise(
+                lines[key].strip(), excerpts.get(key, "").strip(), previous.get(key, "")
+            )
             if line and line.casefold() not in used:
                 ids.append(key)
                 bullets.append(line)
@@ -314,6 +327,7 @@ def review_selection(
     description: str,
     pages: int | None,
     preferences: PromptPreferences | None,
+    previous: dict | None = None,
 ) -> dict:
     job = _terms(description)
     manual = (
@@ -321,6 +335,15 @@ def review_selection(
     )
     content = output.resolve(portfolio, manual=manual is not None)
     sections = content["sections"]
+    prior = {
+        key: text
+        for section in (previous or {}).get("sections", [])
+        for entry in section.get("entries", [])
+        for key, text in zip(
+            entry.get("bullet_ids", []), entry.get("bullets", []), strict=False
+        )
+        if isinstance(text, str) and len(text) <= 165
+    }
     excerpts = {
         key: value
         for choice in output.sections
@@ -334,7 +357,7 @@ def review_selection(
     for section in sections:
         if _section_order(section) in (1, 3):
             _review_entries(
-                section, available[section["id"]], excerpts, job, manual, pages
+                section, available[section["id"]], excerpts, prior, job, manual, pages
             )
     _review_skills(sections, job, manual.skills if manual else None, pages)
     sections[:] = [s for s in sections if s["layout"] != "grouped_tags" or s["groups"]]
@@ -354,8 +377,11 @@ async def prepare_selection(
     pages: int | None,
     preferences: PromptPreferences | None,
     template_id: str | None,
+    previous: dict | None = None,
 ) -> dict:
-    content = review_selection(output, portfolio, description, pages, preferences)
+    content = review_selection(
+        output, portfolio, description, pages, preferences, previous
+    )
     if not preferences or preferences.selection_mode != "manual":
         groups = [
             group
@@ -363,5 +389,5 @@ async def prepare_selection(
             if section["layout"] == "grouped_tags"
             for group in section["groups"]
         ]
-        await fit_skill_rows(groups, template_id)
+        await fit_skill_rows(groups, template_id, limit=25 if pages == 1 else 45)
     return content
