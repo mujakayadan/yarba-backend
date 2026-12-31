@@ -293,13 +293,13 @@ def render_cover_letter_input(
     )
 
 
-async def compile_document(document: str) -> bytes:
+async def _run_typst(document: str, *args: str) -> bytes:
     """Keep the compiler off the event loop and terminate runaway builds."""
     worker = Path(__file__).with_name("compile_pdf.py")
     try:
         result = await asyncio.to_thread(
             subprocess.run,
-            [sys.executable, "-I", str(worker)],
+            [sys.executable, "-I", str(worker), *args],
             input=document.encode(),
             capture_output=True,
             timeout=60,
@@ -307,10 +307,26 @@ async def compile_document(document: str) -> bytes:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("Typst compiler unavailable or timed out") from exc
-    if (
-        result.returncode
-        or not isinstance(result.stdout, bytes)
-        or not result.stdout.startswith(b"%PDF-")
-    ):
+    if result.returncode or not isinstance(result.stdout, bytes) or not result.stdout:
         raise RuntimeError("Typst compilation failed")
     return result.stdout
+
+
+async def compile_document(document: str) -> bytes:
+    pdf = await _run_typst(document)
+    if not pdf.startswith(b"%PDF-"):
+        raise RuntimeError("Typst compilation failed")
+    return pdf
+
+
+async def fit_skill_rows(groups: list[dict[str, Any]], template_id: str | None) -> None:
+    """Measure all ranked rows in one isolated pass before freezing the selected tags."""
+    if not groups:
+        return
+    style = (
+        template_id if template_id in RESUME_TEMPLATES else DEFAULT_RESUME_TEMPLATE_ID
+    )
+    document = json.dumps({"style": style, "groups": groups})
+    rows = json.loads(await _run_typst(document, "--skills"))
+    for group, indices in zip(groups, rows, strict=True):
+        group["tags"] = [group["tags"][i] for i in indices]

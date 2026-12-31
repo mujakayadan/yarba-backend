@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.database.record import RecordId
+from core.schemas.portfolio_llm_schemas import TagGroupLLMSchema
 
 
 class SortOptions(str):
@@ -93,10 +94,7 @@ class SectionChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     section_id: str
     entries: list[EvidenceChoice]
-    tags: list[str] = Field(
-        default_factory=list,
-        description="Exact portfolio tags in priority order, only for grouped_tags",
-    )
+    groups: list[TagGroupLLMSchema] = Field(default_factory=list)
 
 
 class ResumeOutputSchema(BaseModel):
@@ -107,7 +105,7 @@ class ResumeOutputSchema(BaseModel):
     sections: list[SectionChoice]
     match_analysis: MatchAnalysis | None = None
 
-    def resolve(self, portfolio: dict) -> dict:
+    def resolve(self, portfolio: dict, *, manual: bool = False) -> dict:
         available = {
             s["id"]: s for s in portfolio.get("sections", []) if s.get("enabled", True)
         }
@@ -145,26 +143,40 @@ class ResumeOutputSchema(BaseModel):
                     }
                 )
             if section["layout"] == "grouped_tags":
-                priorities = {
-                    tag.strip().casefold(): i
-                    for i, tag in reversed(list(enumerate(choice.tags)))
+                sources = section.get("groups", [])
+                verified = {
+                    tag.strip().casefold(): tag
+                    for group in reversed(sources)
+                    for tag in reversed(group["tags"])
                 }
                 groups = []
-                for group in section.get("groups", []):
-                    tags = [
-                        tag
-                        for tag in group["tags"]
-                        if tag.strip().casefold() in priorities
+                if manual:
+                    selected_tags = {
+                        tag.strip().casefold()
+                        for group in choice.groups
+                        for tag in group.tags
+                    }
+                    for group in sources:
+                        tags = [
+                            tag
+                            for tag in group["tags"]
+                            if tag.strip().casefold() in selected_tags
+                        ]
+                        if tags:
+                            groups.append({**group, "tags": tags})
+                else:
+                    labels: dict[str, list[str]] = {}
+                    for proposed in choice.groups:
+                        label = proposed.label.strip().strip(":")
+                        if not label or len(label) > 48 or not label.isprintable():
+                            continue
+                        for tag in proposed.tags:
+                            exact = verified.get(tag.strip().casefold())
+                            if exact:
+                                labels.setdefault(label, []).append(exact)
+                    groups = [
+                        {"label": label, "tags": tags} for label, tags in labels.items()
                     ]
-                    if tags:
-                        groups.append(
-                            {
-                                **group,
-                                "tags": sorted(
-                                    tags, key=lambda t: priorities[t.strip().casefold()]
-                                ),
-                            }
-                        )
                 if groups:
                     sections.append({**section, "groups": groups, "entries": []})
             elif selected:

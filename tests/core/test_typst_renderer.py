@@ -254,3 +254,23 @@ async def test_contact_icons_project_separators_and_body_links(style):
     assert "https://example.org/paper?q=1&v=2" in links
     assert "https://github.com/jane/engine" in links
     assert not any(link.startswith("javascript:") for link in links)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("style", RESUME_TEMPLATES)
+async def test_adjacent_short_skill_categories_share_a_line(style):
+    content = {
+        "sections": [
+            {
+                "layout": "grouped_tags",
+                "title": "Skills",
+                "groups": [
+                    {"label": "Languages", "tags": ["Python", "SQL"]},
+                    {"label": "Cloud", "tags": ["AWS", "Docker"]},
+                ],
+            }
+        ]
+    }
+    pdf = await compile_document(render_resume_input(content, style))
+    text = extract_text(BytesIO(pdf))
+    assert any("Python" in line and "Docker" in line for line in text.splitlines())

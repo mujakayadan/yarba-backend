@@ -13,7 +13,7 @@ from core.models.resume import Resume
 from core.schemas.resume_schemas import MatchAnalysis, ResumeOutputSchema
 from core.services.llm_service import LLMService
 from core.services.prompt_service import PromptService
-from core.services.resume_editorial import EvidenceReferences, review_selection
+from core.services.resume_editorial import EvidenceReferences, prepare_selection
 from core.services.typst_service import TypstService
 from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.utils.json_helper import convert_to_serializable
@@ -104,7 +104,7 @@ def _build_adjustment_prompt(
         direction = (
             f"The compiled PDF is currently {metrics.page_count} page(s) "
             f"(the last page is ~{fill_pct}% full), which EXCEEDS the {target_pages}-page target.\n"
-            f"Action: Shorten the summary and remove the lowest-relevance "
+            f"Action: Consolidate sparse skill groups first, then shorten the summary and remove the lowest-relevance "
             f"bullets or secondary entries so the resume fits cleanly on {target_pages} page(s) "
             f"while preserving the strongest evidence for the target role."
         )
@@ -373,12 +373,13 @@ async def fit_resume_to_pages(
         candidate_content = dict(current_content)
         try:
             candidate_content.update(
-                review_selection(
+                await prepare_selection(
                     references.decode(parsed_output),
                     portfolio_data,
                     resume.job_description or "",
                     target_pages,
                     preferences,
+                    resume.template_id,
                 )
             )
         except ValueError:
