@@ -12,6 +12,7 @@ from core.typst.renderer import (
     COVER_LETTER_TEMPLATES,
     RESUME_TEMPLATES,
     compile_document,
+    fit_skill_rows,
     render_cover_letter_input,
     render_resume_input,
 )
@@ -274,3 +275,35 @@ async def test_adjacent_short_skill_categories_share_a_line(style):
     pdf = await compile_document(render_resume_input(content, style))
     text = extract_text(BytesIO(pdf))
     assert any("Python" in line and "Docker" in line for line in text.splitlines())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("style", RESUME_TEMPLATES)
+async def test_spacious_layout_keeps_measured_skills_on_one_line(style):
+    group = {
+        "label": "Systems",
+        "tags": [
+            "Distributed computing",
+            "Cloud infrastructure",
+            "Data storage",
+            "Containers",
+            "Python",
+            "SQL",
+            "C",
+            "Go",
+            "R",
+            "AI",
+            "ML",
+            "UI",
+        ],
+    }
+    await fit_skill_rows([group], style, limit=12)
+    content = {
+        "spacious": True,
+        "sections": [{"title": "Skills", "layout": "grouped_tags", "groups": [group]}],
+    }
+    text = extract_text(
+        BytesIO(await compile_document(render_resume_input(content, style)))
+    )
+    row = next(line for line in text.splitlines() if "Systems:" in line)
+    assert ", ".join(group["tags"]) in row
