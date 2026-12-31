@@ -2,10 +2,15 @@
 
 from .base_prompt import BasePrompt
 
-EDITORIAL_RULES = """For grouped_tags return empty entries and list individual exact tags in tags, strongest first.
-For all other layouts return empty tags. Use only the portfolio's exact IDs and evidence.
-In dynamic mode aim for 20-35 directly relevant skills total, fewer for one page or limited evidence.
-Prioritize requirements demonstrated in selected work. Omit tangential tools and duplicate concepts.
+EDITORIAL_RULES = """For grouped_tags return empty entries and ranked groups of exact portfolio tags. Other layouts return empty groups.
+Use only the portfolio's exact IDs and evidence. Prioritize job matches demonstrated in selected work.
+In dynamic mode regroup related skills into short, accurate category labels. For two pages aim for 35 skills
+(30-40, maximum 45) in six rows (5-7). For one page aim for 18 (15-20, maximum 25) in 3-4 rows.
+List the most relevant groups first and the strongest exact skills first within each. Include additional
+relevant skills at the end of sparse groups where available. Aim to fill 85-95% of each line, typically
+5-8 short skills or 3-5 longer ones. The renderer measures which fit on one line.
+Merge narrow related categories before cutting achievements. Avoid catch-all labels, duplicate concepts,
+vendor aliases, and generic soft skills. Demonstrate leadership in work bullets. Never pad sparse portfolios.
 Lead with a specific summary connecting role, domain, scale, and a verified outcome.
 Rank each bullet by job relevance, measured outcomes, specificity and level of ownership.
 For each entry provide excerpts aligned one-to-one with bullet_ids in the same order.
@@ -28,7 +33,7 @@ TEMPLATE = (
 CRITICAL INSTRUCTIONS:
 - Use ONLY the information provided in the portfolio and profile data.
 - DO NOT invent, assume, or add any details, roles, degrees, dates, or skills not explicitly given.
-- Preserve the candidate's actual profession, domain, section titles, and skill category names verbatim. Never rewrite non-technical roles or skills into IT/software terminology.
+- Preserve the candidate's actual profession, domain and section titles verbatim. Never rewrite non-technical roles or skills into IT/software terminology.
 - Copy factual details in `timeline`, `bullets`, and `grouped_tags` (job titles, organizations, dates, degrees, skill names) VERBATIM from the portfolio. Select the most relevant items rather than fabricating or paraphrasing facts. The `summary` section is the one section you MUST actively tailor to the target job description (never copy the default summary verbatim).
 - Use ordinary hyphens for ranges. Avoid em and en dashes. Preserve DOI identifiers and source URLs exactly. Leave optional metadata empty when unavailable.
 - Return ONLY a single valid JSON object matching the target schema (no markdown fences, no commentary).
@@ -41,7 +46,7 @@ CRITICAL INSTRUCTIONS:
 - `bullets`: Select the most relevant items (up to {{ preferences.project.max_projects }} for project-like sections, {{ preferences.awards.max_awards }} for awards, {{ preferences.publications.max_publications }} for publications) and copy their details verbatim.
 {% else %}
 - `summary`: Actively tailor a concise professional summary (roughly 40-70 words) specifically for the target job description. DO NOT copy the default summary verbatim. Open with the closest truthful target role title supported by the candidate's verified portfolio (aligning to the target role title when grounded in real experience) and synthesize the 3-4 strongest matching pillars from their verified experience, projects, and skills without fabricating any facts.
-- `grouped_tags`: Dynamically select the most relevant skill groups and tags for the target role, keeping the section focused and scannable and omitting unrelated groups or tags. Preserve exact group `label` names and verbatim `tags`.
+- `grouped_tags`: Dynamically select the most relevant skill groups and tags for the target role, keeping the section focused and scannable and omitting unrelated groups or tags. Preserve verbatim `tags`.
 - `timeline`: Order entries reverse-chronologically (most recent first). Dynamically choose which work/experience and education entries to include and how many source bullets or courses to allocate to each entry based purely on relevance to the target job description. Allocate more bullets to highly relevant recent roles, fewer to older or tangential roles, and omit entries that do not strengthen the application. Preserve exact titles, subtitles, locations, periods, meta, and source bullet IDs.
 - `bullets`: Dynamically select the strongest, most relevant items (projects, publications, awards, or custom sections) and their highest-impact source bullets for the target role, omitting unrelated or low-signal items. Copy all factual details verbatim.
 {% endif %} Order sections by relevance.
@@ -52,7 +57,7 @@ Skip summary sections. For each other selected section, copy its id to section_i
 For timeline and bullets, select entries by entry_id. Select the most relevant bullet_ids
 from each entry, in display order. Each bullet_id corresponds to the bullet at the same
 index. Use empty bullet_ids for an entry without relevant bullets. For grouped_tags,
-return an empty entries array and the selected tags. Never invent or repeat IDs. Contact details, metadata,
+return an empty entries array and the selected groups. Never invent or repeat IDs. Contact details, metadata,
 and source text are supplied by the server.
 {% if length_guidance %}
 ### Target Page Length

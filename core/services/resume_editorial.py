@@ -1,10 +1,12 @@
 """Review resolved evidence without changing the underlying Career Graph."""
 
 import re
+from collections import Counter
 from typing import Any
 
 from core.models.profile import PromptPreferences
 from core.schemas.resume_schemas import ResumeOutputSchema
+from core.typst.renderer import fit_skill_rows
 
 Section = dict[str, Any]
 _RESULT = re.compile(
@@ -176,13 +178,42 @@ def _section_order(section: Section) -> int:
             return 3
 
 
+_SOFT_SKILLS = {
+    "leadership",
+    "team leadership",
+    "teamwork",
+    "communication",
+    "stakeholder management",
+    "problem solving",
+    "time management",
+}
+_SKILL_KEYS = {
+    "ci/cd pipelines": "ci/cd",
+    "amazon sagemaker": "sagemaker",
+    "amazon web services": "aws",
+    "amazon s3": "aws s3",
+}
+
+
 def _review_skills(
     sections: list[Section], job: set[str], manual: dict | None, pages: int | None
 ) -> None:
     groups = [g for s in sections if s["layout"] == "grouped_tags" for g in s["groups"]]
-    limit = 20 if pages == 1 else 35
+    limit = 25 if pages == 1 else 45
+    depth = Counter(
+        term
+        for section in sections
+        for entry in section.get("entries", [])
+        for bullet in entry["bullets"]
+        for term in _terms(bullet)
+    )
+
+    def priority(pair: tuple[int, str]) -> tuple[int, int]:
+        terms = _terms(pair[1])
+        return len(terms & job), min((depth[t] for t in terms), default=0)
+
     ranked = [(i, tag) for i, group in enumerate(groups) for tag in group["tags"]]
-    ranked.sort(key=lambda pair: len(_terms(pair[1]) & job), reverse=True)
+    ranked.sort(key=priority, reverse=True)
     seen: set[str] = set()
     kept: dict[int, list[str]] = {}
 
@@ -190,18 +221,25 @@ def _review_skills(
         value = manual.get(field) if manual else None
         return value if type(value) is int and value >= 0 else fallback
 
-    max_groups = cap("max_categories", len(groups))
+    max_groups = (
+        cap("max_categories", len(groups))
+        if manual is not None
+        else (4 if pages == 1 else 7)
+    )
     per_group = cap("max_per_category", len(ranked))
     for i, tag in ranked:
         key = tag.strip().casefold()
+        if manual is None:
+            if key in _SOFT_SKILLS and not _terms(key) & job:
+                continue
+            key = _SKILL_KEYS.get(key, key)
         if not key or key in seen:
             continue
-        if manual is not None:
-            if i not in kept and len(kept) >= max_groups:
-                continue
-            if len(kept.get(i, [])) >= per_group:
-                continue
-        elif len(seen) >= limit:
+        if i not in kept and len(kept) >= max_groups:
+            continue
+        if len(kept.get(i, [])) >= per_group:
+            continue
+        if manual is None and len(seen) >= limit:
             break
         kept.setdefault(i, []).append(tag)
         seen.add(key)
@@ -277,13 +315,12 @@ def review_selection(
     pages: int | None,
     preferences: PromptPreferences | None,
 ) -> dict:
-    content = output.resolve(portfolio)
-    sections = content["sections"]
     job = _terms(description)
     manual = (
         preferences if preferences and preferences.selection_mode == "manual" else None
     )
-    _review_skills(sections, job, manual.skills if manual else None, pages)
+    content = output.resolve(portfolio, manual=manual is not None)
+    sections = content["sections"]
     excerpts = {
         key: value
         for choice in output.sections
@@ -299,6 +336,7 @@ def review_selection(
             _review_entries(
                 section, available[section["id"]], excerpts, job, manual, pages
             )
+    _review_skills(sections, job, manual.skills if manual else None, pages)
     sections[:] = [s for s in sections if s["layout"] != "grouped_tags" or s["groups"]]
     if not sections:
         raise ValueError("No verified evidence selected")
@@ -306,4 +344,24 @@ def review_selection(
         sections.sort(key=_section_order)
     for index, section in enumerate(sections):
         section["order"] = index
+    return content
+
+
+async def prepare_selection(
+    output: ResumeOutputSchema,
+    portfolio: dict,
+    description: str,
+    pages: int | None,
+    preferences: PromptPreferences | None,
+    template_id: str | None,
+) -> dict:
+    content = review_selection(output, portfolio, description, pages, preferences)
+    if not preferences or preferences.selection_mode != "manual":
+        groups = [
+            group
+            for section in content["sections"]
+            if section["layout"] == "grouped_tags"
+            for group in section["groups"]
+        ]
+        await fit_skill_rows(groups, template_id)
     return content

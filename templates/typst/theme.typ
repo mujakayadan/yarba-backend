@@ -31,3 +31,7 @@
     if item.url == "" { label } else { link(item.url, label) }
   }).join([#h(7pt) ])) }
 ]
+
+#let resume-size = if sans { 10pt } else { 11pt }
+#let resume-width = 612pt - 80pt
+#let skill-row(label, tags) = [#strong(label.trim(":")): #tags]
