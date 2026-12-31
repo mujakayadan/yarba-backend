@@ -15,7 +15,7 @@ from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
 from core.services.profile_service import ProfileService
 from core.services.prompt_service import PromptService
-from core.services.resume_editorial import EvidenceReferences, review_selection
+from core.services.resume_editorial import EvidenceReferences, prepare_selection
 from core.services.resume_page_fit import (
     PageFitResult,
     build_length_guidance,
@@ -219,12 +219,13 @@ class ResumeGenerationService:
                 if resume.job_description and resume.job_description.strip()
                 else None
             )
-            generated_dict = review_selection(
+            generated_dict = await prepare_selection(
                 references.decode(parsed_output),
                 portfolio_data,
                 resume.job_description,
                 resume.target_pages,
                 profile.prompt_preferences,
+                resume.template_id,
             )
             resume.layout_density = "normal"
             if not resume.content or not isinstance(resume.content, dict):

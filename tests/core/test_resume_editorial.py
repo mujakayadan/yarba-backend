@@ -6,7 +6,11 @@ import pytest
 
 from core.models.profile import PromptPreferences
 from core.schemas.resume_schemas import ResumeOutputSchema
-from core.services.resume_editorial import EvidenceReferences, review_selection
+from core.services.resume_editorial import (
+    EvidenceReferences,
+    prepare_selection,
+    review_selection,
+)
 
 
 def sample():
@@ -78,7 +82,9 @@ def sample():
             "sections": [
                 {
                     "section_id": "skills",
-                    "tags": [*tags, "python", "Unverified"],
+                    "groups": [
+                        {"label": "Tools", "tags": [*tags, "python", "Unverified"]}
+                    ],
                     "entries": [],
                 },
                 {
@@ -101,7 +107,7 @@ def sample():
     return portfolio, output
 
 
-@pytest.mark.parametrize(("pages", "count"), [(None, 35), (2, 35), (1, 20)])
+@pytest.mark.parametrize(("pages", "count"), [(None, 45), (2, 45), (1, 25)])
 def test_review_preserves_source_and_limits_evidence(pages, count):
     portfolio, output = sample()
     original = deepcopy(portfolio)
@@ -235,3 +241,52 @@ def test_prompt_references_follow_reordered_bullets_without_mutating_portfolio()
     pick.bullet_ids = ["unknown"]
     with pytest.raises(ValueError, match="Unknown evidence reference"):
         refs.decode(output)
+
+
+@pytest.mark.asyncio
+async def test_dynamic_skills_regroup_verified_tags_and_fit_around_oversized_candidate():
+    portfolio, output = sample()
+    source = portfolio["sections"][0]["groups"]
+    tags = [
+        "Team Leadership",
+        "CI/CD Pipelines",
+        "CI/CD",
+        "SageMaker",
+        "Amazon SageMaker",
+        "Large " * 50 + "tool",
+        "SQL",
+    ]
+    source[0]["tags"] = tags
+    original = deepcopy(portfolio)
+    group = output.sections[0].groups[0]
+    group.label = "Engineering"
+    group.tags = [*tags, "python", "Unknown"]
+    result = await prepare_selection(
+        output, portfolio, "Python inference", 2, None, "classic"
+    )
+    assert result["sections"][2]["groups"] == [
+        {
+            "label": "Engineering",
+            "tags": ["Python", "CI/CD Pipelines", "SageMaker", "SQL"],
+        }
+    ]
+    assert portfolio == original
+
+
+@pytest.mark.parametrize(("pages", "rows"), [(1, 4), (2, 7)])
+def test_skill_row_limits_prioritize_job_matches_and_demonstrated_depth(pages, rows):
+    portfolio, output = sample()
+    group = output.sections[0].groups[0]
+    output.sections[0].groups = [
+        group.model_copy(update={"label": f"Group {i}", "tags": [f"Tool{i}"]})
+        for i in range(10)
+    ]
+    output.sections[0].groups.append(
+        group.model_copy(update={"label": "Languages", "tags": ["Python"]})
+    )
+    groups = review_selection(output, portfolio, "Tool9", pages, None)["sections"][2][
+        "groups"
+    ]
+    assert len(groups) == rows
+    assert groups[-1]["tags"] == ["Python"]
+    assert groups[-2]["tags"] == ["Tool9"]

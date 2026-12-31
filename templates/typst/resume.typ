@@ -1,9 +1,9 @@
-#import "theme.typ": data, style, font, sans, ink, accent, masthead
+#import "theme.typ": data, style, font, sans, ink, accent, masthead, resume-size, resume-width, skill-row
 #let tight = data.compact
 #let roomy = data.spacious
 #let margin-y = if tight { 32pt } else { 40pt }
 #set page(paper: "us-letter", margin: (x: 40pt, y: margin-y))
-#set text(font: font, size: (if sans { 10pt } else { 11pt }) + (if roomy { 0.75pt } else { 0pt }), fill: rgb("#202529"))
+#set text(font: font, size: resume-size + (if roomy { 0.75pt } else { 0pt }), fill: rgb("#202529"))
 #set par(leading: if tight { 3pt } else if roomy { 6pt } else { 5pt }, spacing: if tight { 3pt } else { 5pt })
 #set block(spacing: if tight { 3pt } else { 5pt })
 #set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 3pt } else if roomy { 7pt } else { 5pt })
@@ -57,15 +57,31 @@
   if section.layout == "summary" {
     block(section.text)
   } else if section.layout == "grouped_tags" {
-    for group in section.groups {
-      block(above: if tight { 4pt } else { 7pt })[#strong(group.label.trim(":")): #group.tags_text]
+    context {
+      let pending = none
+      let row(body) = block(above: if tight { 4pt } else { 7pt }, body)
+      for group in section.groups {
+        let item = skill-row(group.label, group.tags_text)
+        if pending == none {
+          pending = item
+        } else {
+          let combined = [#pending #h(12pt)#item]
+          if measure(combined).width <= resume-width * 0.97 {
+            pending = combined
+          } else {
+            row(pending)
+            pending = item
+          }
+        }
+      }
+      if pending != none { row(pending) }
     }
   } else {
     let education = section.layout == "timeline" and lower(section.title).contains(regex("education|coursework|academic"))
     for item in section.entries {
       let body = entry(item, section.layout == "bullets", education)
       context {
-        let height = measure(body, width: 612pt - 80pt).height
+        let height = measure(body, width: resume-width).height
         // An entry taller than a fresh US Letter page must flow across pages.
         block(breakable: height > 792pt - 2 * margin-y,
           above: if tight { 8pt } else if roomy { 16pt } else { 12pt }, body)
