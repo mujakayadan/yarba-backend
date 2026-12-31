@@ -97,6 +97,10 @@ class SectionChoice(BaseModel):
     groups: list[TagGroupLLMSchema] = Field(default_factory=list)
 
 
+class InvalidEvidence(ValueError):
+    """Model selections cannot be resolved against the supplied portfolio."""
+
+
 class ResumeOutputSchema(BaseModel):
     """LLM selection over the requesting user's enabled portfolio."""
 
@@ -123,18 +127,18 @@ class ResumeOutputSchema(BaseModel):
         for choice in self.sections:
             section = available.pop(choice.section_id, None)
             if not section or section["layout"] == "summary":
-                raise ValueError("Unknown or repeated portfolio section")
+                raise InvalidEvidence("Unknown or repeated portfolio section")
             candidates = {e["entry_id"]: e for e in section["entries"]}
             selected = []
             for pick in choice.entries:
                 entry = candidates.pop(pick.entry_id, None)
                 if not entry:
-                    raise ValueError("Unknown or repeated portfolio entry")
+                    raise InvalidEvidence("Unknown or repeated portfolio entry")
                 lines = dict(zip(entry["bullet_ids"], entry["bullets"], strict=True))
                 if len(set(pick.bullet_ids)) != len(
                     pick.bullet_ids
                 ) or not lines.keys() >= set(pick.bullet_ids):
-                    raise ValueError("Unknown or repeated portfolio bullet")
+                    raise InvalidEvidence("Unknown or repeated portfolio bullet")
                 selected.append(
                     {
                         **entry,
@@ -182,7 +186,7 @@ class ResumeOutputSchema(BaseModel):
             elif selected:
                 sections.append({**section, "entries": selected})
         if not sections:
-            raise ValueError("No evidence selected")
+            raise InvalidEvidence("No evidence selected")
         contact = portfolio.get("personal_information") or {}
         return {
             "sections": sections,

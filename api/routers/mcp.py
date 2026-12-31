@@ -31,7 +31,7 @@ from core.database.record import RecordId
 from core.exceptions.base import AppException
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
-from core.models.resume_job import TERMINAL, JobStatus
+from core.models.resume_job import TERMINAL, JobStatus, ResumeJob
 from core.schemas.portfolio_patch import (
     PortfolioPartialUpdate,
     apply_section_patches,
@@ -45,7 +45,7 @@ from core.services.portfolio_service import PortfolioService
 from core.services.portfolio_sync_service import PortfolioSyncService
 from core.services.profile_service import ProfileService
 from core.services.resume_generation_service import ResumeGenerationService
-from core.services.resume_jobs import history, owned, regenerate, submit
+from core.services.resume_jobs import history, now, owned, regenerate, submit
 from core.services.resume_jobs import status as job_status
 from core.services.resume_service import ResumeService
 from core.services.typst_service import TypstService
@@ -374,6 +374,11 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
             "type": "object",
             "properties": {
                 "job_description": {"type": "string", "minLength": 10},
+                "verification": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Run without publishing or modifying a résumé. Retrieve the PDF within one hour via get_resume_job.",
+                },
                 "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
                 "job_description_url": {"type": "string"},
                 "template_id": {
@@ -397,6 +402,11 @@ MCP_TOOLS: tuple[_McpToolSpec, ...] = (
             "properties": {
                 "resume_id": {"type": "string"},
                 "generate_pdf": {"type": "boolean", "default": True},
+                "verification": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Run without publishing or modifying a résumé. Retrieve the PDF within one hour via get_resume_job.",
+                },
                 "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
                 "include_pdf_base64": {"type": "boolean", "default": False},
             },
@@ -876,6 +886,9 @@ async def _resume_job_rpc(
     token = meta.get("progressToken") if isinstance(meta, dict) else None
     if token is not None and type(token) not in (int, str):
         raise ValueError("Invalid progress token")
+    verification = args.get("verification", False)
+    if not isinstance(verification, bool):
+        raise ValueError("Invalid verification flag")
     key = args.get("idempotency_key")
     if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 128):
         raise ValueError("Invalid idempotency key")
@@ -886,7 +899,9 @@ async def _resume_job_rpc(
         source = await resumes.get_resume_by_id(
             parse_object_id(str(args.get("resume_id", "")), "resume_id"), owner
         )
-        event = await regenerate(owner, source, generate_pdf, key)
+        event = await regenerate(
+            owner, source, generate_pdf, key, verification=verification
+        )
     elif name == "create_resume":
         try:
             data = ResumeCreate.model_validate(args, strict=True)
@@ -894,7 +909,7 @@ async def _resume_job_rpc(
             raise ValueError("Invalid résumé request") from None
         if len(data.job_description) < 10:
             raise ValueError("Job description is too short")
-        event = await submit(owner, data.model_dump(), key)
+        event = await submit(owner, data.model_dump(), key, verification=verification)
     else:
         row = await owned(owner, parse_object_id(str(args.get("job_id", "")), "job_id"))
         if not row:
@@ -903,6 +918,23 @@ async def _resume_job_rpc(
 
     async def result(item: JobStatus) -> dict[str, Any]:
         body = item.model_dump()
+        if item.state == "completed" and not item.resume_id:
+            job = await ResumeJob.find_one(
+                {"id": RecordId(item.job_id), "user_id": owner}
+            )
+            if (
+                job
+                and job.request.get("verification")
+                and job.draft
+                and job.expires
+                and job.expires > now()
+            ):
+                body["verification"] = True
+                if args.get("include_pdf_base64") is True:
+                    body.update(
+                        pdf_base64=job.draft.get("pdf_base64"),
+                        size_bytes=job.draft.get("size_bytes"),
+                    )
         if item.state == "completed" and item.resume_id:
             resume = await resumes.get_resume_by_id(RecordId(item.resume_id), owner)
             body["resume"] = _serialize_resume_summary(resume)

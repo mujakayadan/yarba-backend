@@ -303,3 +303,73 @@ async def test_regeneration_rejects_stale_edits(async_client, worker):
     await resume_worker.run_one()
     assert (await async_client.get(f"{ROOT}/{jid}")).json()["state"] == "failed"
     assert (await async_client.get(url)).json()["title"] == "Edited"
+
+
+async def test_dismiss_only_failed_jobs_and_allow_retry(async_client, worker):
+    worker[0].llm_service.get_structured_completion.side_effect = ValueError(
+        "private input"
+    )
+    jid = (await async_client.post("/api/v1/resumes", json=PAYLOAD)).json()["job_id"]
+    url = f"{ROOT}/{jid}"
+    assert (await async_client.post(url + "/dismiss")).status_code == 404
+    await resume_worker.run_one()
+    assert "tailoring" in (await async_client.get(url)).json()["message"]
+    assert (await async_client.post(url + "/dismiss")).status_code == 204
+    assert not (await async_client.get(ROOT)).json()
+    assert (await async_client.get(url)).json()["retryable"]
+    assert (await async_client.post(url + "/retry")).json()["state"] == "queued"
+    assert (await async_client.get(ROOT)).json()[0]["job_id"] == jid
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+async def test_unknown_evidence_retries_once(async_client, worker, corrected):
+    mock = worker[0].llm_service.get_structured_completion
+    invalid = (
+        ResumeOutputSchema.model_validate(
+            {
+                "summary": "Python",
+                "sections": [{"section_id": "unknown", "entries": []}],
+            }
+        ),
+        {},
+    )
+    mock.side_effect = [invalid, mock.return_value if corrected else invalid]
+    jid = (
+        await async_client.post(
+            "/api/v1/resumes", json={**PAYLOAD, "compile_pdf": False}
+        )
+    ).json()["job_id"]
+    await resume_worker.run_one()
+    result = (await async_client.get(f"{ROOT}/{jid}")).json()
+    assert mock.await_count == 2
+    assert "corrected selection" in mock.call_args.kwargs["prompt"]
+    assert result["state"] == ("completed" if corrected else "failed")
+    if not corrected:
+        assert "verified" in result["message"]
+        assert not await Resume.get(RecordId(jid))
+
+
+async def test_mcp_verification_is_private_and_transient(async_client, worker):
+    async def call(name, args):
+        response = await async_client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": args},
+            },
+        )
+        return json.loads(response.json()["result"]["content"][0]["text"])
+
+    job = await call("create_resume", {**PAYLOAD, "verification": True})
+    assert not (await async_client.get(ROOT)).json()
+    await resume_worker.run_one()
+    result = await call(
+        "get_resume_job", {"job_id": job["job_id"], "include_pdf_base64": True}
+    )
+    assert result["verification"] and result["pdf_base64"].startswith("JVBER")
+    assert result["resume_id"] is None
+    assert not await Resume.get(RecordId(job["job_id"]))
+    worker[1].save_resume_pdf.assert_not_awaited()
+    assert not (await async_client.get(ROOT)).json()

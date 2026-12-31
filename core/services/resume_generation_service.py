@@ -9,7 +9,7 @@ from core.database.record import RecordId
 from core.models.portfolio import Portfolio
 from core.models.profile import Profile
 from core.models.resume import Resume
-from core.schemas.resume_schemas import ResumeOutputSchema
+from core.schemas.resume_schemas import InvalidEvidence, ResumeOutputSchema
 from core.services.job_service import JobService
 from core.services.llm_service import LLMService
 from core.services.portfolio_service import PortfolioService
@@ -212,31 +212,44 @@ class ResumeGenerationService:
             if not resume_prompt_text:
                 raise ValueError("Could not format the resume prompt.")
 
-            parsed_output, _ = await self.llm_service.get_structured_completion(
-                prompt=resume_prompt_text,
-                schema_model=ResumeOutputSchema,
-                system_prompt=system_prompt,
-                user_id=str(resume.user_id),
-                tags=["operation:generate_resume", f"resume_id:{resume_id}"],
-                fallback_to_text=False,
-            )
-            if not isinstance(parsed_output, ResumeOutputSchema):
-                raise ValueError("LLM output schema mismatch.")
+            for attempt in range(2):
+                parsed_output, _ = await self.llm_service.get_structured_completion(
+                    prompt=resume_prompt_text,
+                    schema_model=ResumeOutputSchema,
+                    system_prompt=system_prompt,
+                    user_id=str(resume.user_id),
+                    tags=["operation:generate_resume", f"resume_id:{resume_id}"],
+                    fallback_to_text=False,
+                )
+                if not isinstance(parsed_output, ResumeOutputSchema):
+                    raise ValueError("LLM output schema mismatch.")
 
-            match_analysis = (
-                parsed_output.match_analysis
-                if resume.job_description and resume.job_description.strip()
-                else None
-            )
-            generated_dict = await prepare_selection(
-                references.decode(parsed_output),
-                portfolio_data,
-                resume.job_description,
-                resume.target_pages,
-                profile.prompt_preferences,
-                resume.template_id,
-                previous=resume.content if isinstance(resume.content, dict) else None,
-            )
+                match_analysis = (
+                    parsed_output.match_analysis
+                    if resume.job_description and resume.job_description.strip()
+                    else None
+                )
+                try:
+                    generated_dict = await prepare_selection(
+                        references.decode(parsed_output),
+                        portfolio_data,
+                        resume.job_description,
+                        resume.target_pages,
+                        profile.prompt_preferences,
+                        resume.template_id,
+                        previous=resume.content
+                        if isinstance(resume.content, dict)
+                        else None,
+                    )
+                    break
+                except InvalidEvidence:
+                    if attempt:
+                        raise
+                    resume_prompt_text += (
+                        "\nYour selection failed evidence validation. Return a complete corrected selection. "
+                        "Copy selected IDs exactly, at most once, from its parent in the supplied portfolio. "
+                        "Omit uncertain references. Only include a summary in the summary field."
+                    )
             resume.layout_density = "normal"
             if not resume.content or not isinstance(resume.content, dict):
                 resume.content = {}
@@ -263,7 +276,7 @@ class ResumeGenerationService:
                 }
             )
             return resume.content
-        except ClearanceRequiredException:
+        except ClearanceRequiredException, InvalidEvidence:
             raise
         except Exception as exc:
             frame = extract_tb(exc.__traceback__)[-1]

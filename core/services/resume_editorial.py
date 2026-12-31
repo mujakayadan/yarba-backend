@@ -5,7 +5,7 @@ from collections import Counter
 from typing import Any
 
 from core.models.profile import PromptPreferences
-from core.schemas.resume_schemas import ResumeOutputSchema
+from core.schemas.resume_schemas import InvalidEvidence, ResumeOutputSchema
 from core.services.resume_projects import is_project_section
 from core.services.resume_summary import compose_summary, summary_opening
 from core.typst.renderer import fit_skill_rows
@@ -79,7 +79,7 @@ class EvidenceReferences:
                     entry.entry_id = self._ids[entry.entry_id]
                     entry.bullet_ids = [self._ids[key] for key in entry.bullet_ids]
         except KeyError:
-            raise ValueError("Unknown evidence reference") from None
+            raise InvalidEvidence("Unknown evidence reference") from None
         return result
 
 
@@ -371,7 +371,7 @@ def review_selection(
     _review_skills(sections, job, manual.skills if manual else None, pages)
     sections[:] = [s for s in sections if s["layout"] != "grouped_tags" or s["groups"]]
     if not sections:
-        raise ValueError("No verified evidence selected")
+        raise InvalidEvidence("No verified evidence selected")
     if any(_section_order(s) == 1 and s["entries"] for s in sections):
         sections.sort(key=_section_order)
     for index, section in enumerate(sections):
