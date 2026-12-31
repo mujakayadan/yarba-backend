@@ -319,7 +319,9 @@ async def compile_document(document: str) -> bytes:
     return pdf
 
 
-async def fit_skill_rows(groups: list[dict[str, Any]], template_id: str | None) -> None:
+async def fit_skill_rows(
+    groups: list[dict[str, Any]], template_id: str | None, *, limit: int
+) -> None:
     """Measure all ranked rows in one isolated pass before freezing the selected tags."""
     if not groups:
         return
@@ -328,5 +330,9 @@ async def fit_skill_rows(groups: list[dict[str, Any]], template_id: str | None) 
     )
     document = json.dumps({"style": style, "groups": groups})
     rows = json.loads(await _run_typst(document, "--skills"))
-    for group, indices in zip(groups, rows, strict=True):
-        group["tags"] = [group["tags"][i] for i in indices]
+    # Remove the lowest-priority tail that leaves the fullest remaining row.
+    for _ in range(sum(map(len, rows)) - limit):
+        fullest = max((row for row in rows if len(row) > 1), key=lambda row: row[-2][1])
+        fullest.pop()
+    for group, row in zip(groups, rows, strict=True):
+        group["tags"] = [group["tags"][i] for i, _ in row]

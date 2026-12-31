@@ -226,6 +226,7 @@ class ResumeGenerationService:
                 resume.target_pages,
                 profile.prompt_preferences,
                 resume.template_id,
+                previous=resume.content if isinstance(resume.content, dict) else None,
             )
             resume.layout_density = "normal"
             if not resume.content or not isinstance(resume.content, dict):
