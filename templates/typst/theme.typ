@@ -34,4 +34,4 @@
 
 #let resume-size = if sans { 10pt } else { 11pt }
 #let resume-width = 612pt - 80pt
-#let skill-row(label, tags) = [#strong(label.trim(":")): #tags]
+#let skill-row(label, tags) = text(size: resume-size)[#strong(label.trim(":")): #tags]

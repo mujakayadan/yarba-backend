@@ -1,5 +1,5 @@
-#import "theme.typ": data, font, resume-size, resume-width, skill-row
-#set text(font: font, size: resume-size)
+#import "theme.typ": data, font, resume-width, skill-row
+#set text(font: font)
 #context {
   let rows = data.groups.map(group => {
     let kept = ()
