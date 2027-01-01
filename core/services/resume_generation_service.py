@@ -254,6 +254,8 @@ class ResumeGenerationService:
             if not resume.content or not isinstance(resume.content, dict):
                 resume.content = {}
             resume.content.pop("spacious", None)
+            resume.content.pop("compression", None)
+            resume.content.pop("relaxed_page", None)
             resume.content.update(generated_dict)
             ranking.apply(resume.content)
             resume.match_analysis = match_analysis

@@ -28,6 +28,7 @@ MIN_SINGLE_PAGE_FILL = 0.80
 MIN_MULTI_PAGE_LAST_FILL = 0.82
 IDEAL_LAST_PAGE_FILL = 0.90
 APPROX_LINES_PER_PAGE = 48
+MIN_FILL_IMBALANCE = 0.05
 
 FitStatus = Literal["already_fitted", "fitted_compact", "fitted", "best_effort"]
 
@@ -226,31 +227,97 @@ async def fit_resume_to_pages(
 
     min_fill = MIN_SINGLE_PAGE_FILL if target_pages == 1 else MIN_MULTI_PAGE_LAST_FILL
 
-    async def normal_layout(content: dict) -> tuple[bytes, PdfLayoutMetrics]:
-        async def render() -> tuple[bytes, PdfLayoutMetrics]:
-            return await _compile_and_measure(
-                resume=resume,
-                content=content,
-                profile=profile,
-                typst_service=typst_service,
-                layout_density="normal",
-            )
+    async def render(
+        snapshot: dict[str, Any],
+        density: Literal["normal", "compact"],
+        match: MatchAnalysis | None,
+    ) -> _Candidate:
+        pdf, metrics = await _compile_and_measure(
+            resume=resume,
+            content=snapshot,
+            profile=profile,
+            typst_service=typst_service,
+            layout_density=density,
+        )
+        return _Candidate(
+            score_page_fit(metrics, target_pages),
+            snapshot,
+            density,
+            pdf,
+            metrics,
+            match,
+        )
 
+    async def choose_layout(
+        content: dict[str, Any], match: MatchAnalysis | None
+    ) -> _Candidate:
         content.pop("spacious", None)
-        pdf, metrics = await render()
+        content.pop("compression", None)
+        content.pop("relaxed_page", None)
+        candidate = await render(content, "normal", match)
+        metrics = candidate.metrics
         if (
             metrics.page_count == target_pages
             and metrics.last_page_fill_ratio < min_fill
         ):
-            content["spacious"] = True
-            larger, expanded = await render()
-            if (
-                expanded.page_count == target_pages
-                and expanded.last_page_fill_ratio > metrics.last_page_fill_ratio
-            ):
-                return larger, expanded
-            content.pop("spacious")
-        return pdf, metrics
+            roomy = await render({**content, "spacious": True}, "normal", match)
+            return min(candidate, roomy, key=lambda layout: layout.score)
+
+        if (
+            metrics.page_count != target_pages + 1
+            or metrics.last_page_fill_ratio > MICRO_OVERFLOW_FILL_THRESHOLD
+        ):
+            return candidate
+
+        # Moving a whole role across the page break can skip the target fill.
+        # Probe the midpoint, then the quarter step on the side that needs it.
+        if target_pages == 2:
+            midpoint = await render({**content, "compression": 0.5}, "compact", match)
+            if is_good_page_fit(midpoint.metrics, target_pages):
+                return midpoint
+            fraction = 0.75 if midpoint.metrics.page_count > target_pages else 0.25
+            quarter = await render(
+                {**content, "compression": fraction}, "compact", match
+            )
+            candidate = min(
+                candidate, midpoint, quarter, key=lambda layout: layout.score
+            )
+            if candidate.metrics.page_count <= target_pages:
+                return candidate
+
+        compact = await render(content, "compact", match)
+        return min(candidate, compact, key=lambda layout: layout.score)
+
+    async def fit_layout(
+        content: dict[str, Any], match: MatchAnalysis | None
+    ) -> _Candidate:
+        candidate = await choose_layout(content, match)
+        first = candidate.metrics.first_page_fill_ratio
+        last = candidate.metrics.last_page_fill_ratio
+        if (
+            target_pages != 2
+            or candidate.metrics.page_count != 2
+            or first is None
+            or min(first, last) >= IDEAL_LAST_PAGE_FILL
+            or abs(first - last) < MIN_FILL_IMBALANCE
+        ):
+            return candidate
+
+        # Extra spacing can move an entire entry. Verify the resulting page break.
+        snapshot = {**candidate.content, "relaxed_page": 1 if first < last else 2}
+        balanced = await render(snapshot, candidate.layout_density, match)
+        metrics = balanced.metrics
+        new_first = metrics.first_page_fill_ratio
+        new_last = metrics.last_page_fill_ratio
+        if (
+            metrics.page_count != 2
+            or new_first is None
+            or min(new_first, new_last) <= min(first, last)
+            or abs(new_first - new_last) >= abs(first - last)
+            or new_last < min(last, MIN_MULTI_PAGE_LAST_FILL)
+        ):
+            return candidate
+        return balanced
 
     preferences = getattr(profile, "prompt_preferences", None)
     ranking = await rank_projects(
@@ -259,75 +326,31 @@ async def fit_resume_to_pages(
     portfolio_data = ranking.portfolio
     initial_content = dict(resume.content)
     ranking.apply(initial_content)
-    initial_pdf, initial_metrics = await normal_layout(initial_content)
+    best = await fit_layout(initial_content, resume.match_analysis)
     if progress:
-        await progress(initial_metrics, 0)
-    best = _Candidate(
-        score=score_page_fit(initial_metrics, target_pages),
-        content=initial_content,
-        layout_density="normal",
-        pdf_bytes=initial_pdf,
-        metrics=initial_metrics,
-        match_analysis=resume.match_analysis,
-    )
+        await progress(best.metrics, 0)
 
-    if is_good_page_fit(initial_metrics, target_pages):
+    if is_good_page_fit(best.metrics, target_pages):
         await _apply_fit(resume, best, target_pages, persist)
+        status: FitStatus = (
+            "fitted_compact" if best.layout_density == "compact" else "already_fitted"
+        )
         return best.pdf_bytes, PageFitResult(
             target_pages=target_pages,
             actual_pages=best.metrics.page_count,
             last_page_fill_ratio=best.metrics.last_page_fill_ratio,
-            layout_density="normal",
+            layout_density=best.layout_density,
             iterations=0,
-            status="already_fitted",
+            status=status,
             message=_format_fit_message(
-                status="already_fitted",
+                status=status,
                 target_pages=target_pages,
                 metrics=best.metrics,
                 iterations=0,
             ),
         )
 
-    # Step 2: Zero-LLM micro-overflow rescue using compact spacing
-    if (
-        initial_metrics.page_count == target_pages + 1
-        and initial_metrics.last_page_fill_ratio <= MICRO_OVERFLOW_FILL_THRESHOLD
-    ):
-        compact_pdf, compact_metrics = await _compile_and_measure(
-            resume=resume,
-            content=initial_content,
-            profile=profile,
-            typst_service=typst_service,
-            layout_density="compact",
-        )
-        compact_score = score_page_fit(compact_metrics, target_pages)
-        if compact_score < best.score:
-            best = _Candidate(
-                score=compact_score,
-                content=initial_content,
-                layout_density="compact",
-                pdf_bytes=compact_pdf,
-                metrics=compact_metrics,
-                match_analysis=resume.match_analysis,
-            )
-        if is_good_page_fit(compact_metrics, target_pages):
-            await _apply_fit(resume, best, target_pages, persist)
-            return best.pdf_bytes, PageFitResult(
-                target_pages=target_pages,
-                actual_pages=best.metrics.page_count,
-                last_page_fill_ratio=best.metrics.last_page_fill_ratio,
-                layout_density="compact",
-                iterations=0,
-                status="fitted_compact",
-                message=_format_fit_message(
-                    status="fitted_compact",
-                    target_pages=target_pages,
-                    metrics=best.metrics,
-                    iterations=0,
-                ),
-            )
-
-    # Step 3: Bounded LLM adjustment loop
+    # Bounded LLM adjustment loop
     await llm_service.configure_for_user(resume.user_id)
     prompt_service.set_user_id(resume.user_id)
     system_prompt = await prompt_service.get_system_prompt()
@@ -406,38 +429,10 @@ async def fit_resume_to_pages(
         ranking.apply(candidate_content)
         candidate_match = parsed_output.match_analysis or resume.match_analysis
 
-        cand_pdf, cand_metrics = await normal_layout(candidate_content)
-        cand_density: Literal["normal", "compact"] = "normal"
-
-        # If this pass is just barely overflowing, test compact density too
-        if (
-            cand_metrics.page_count == target_pages + 1
-            and cand_metrics.last_page_fill_ratio <= MICRO_OVERFLOW_FILL_THRESHOLD
-        ):
-            comp_pdf, comp_metrics = await _compile_and_measure(
-                resume=resume,
-                content=candidate_content,
-                profile=profile,
-                typst_service=typst_service,
-                layout_density="compact",
-            )
-            if score_page_fit(comp_metrics, target_pages) < score_page_fit(
-                cand_metrics, target_pages
-            ):
-                cand_pdf = comp_pdf
-                cand_metrics = comp_metrics
-                cand_density = "compact"
-
-        cand_score = score_page_fit(cand_metrics, target_pages)
-        if cand_score < best.score:
-            best = _Candidate(
-                score=cand_score,
-                content=candidate_content,
-                layout_density=cand_density,
-                pdf_bytes=cand_pdf,
-                metrics=cand_metrics,
-                match_analysis=candidate_match,
-            )
+        candidate = await fit_layout(candidate_content, candidate_match)
+        cand_metrics = candidate.metrics
+        if candidate.score < best.score:
+            best = candidate
 
         if is_good_page_fit(cand_metrics, target_pages):
             break
@@ -458,7 +453,7 @@ async def fit_resume_to_pages(
             )
             break
 
-        current_content = candidate_content
+        current_content = candidate.content
         current_metrics = cand_metrics
 
     await _apply_fit(resume, best, target_pages, persist)
