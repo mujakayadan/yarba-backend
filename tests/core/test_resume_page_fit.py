@@ -1,6 +1,5 @@
 """Tests for PDF layout metrics, compact density rendering, and resume page-fit loop."""
 
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,6 +10,7 @@ from core.services.resume_page_fit import (
     is_good_page_fit,
     score_page_fit,
 )
+from core.services.typst_service import TypstService
 from core.typst.pdf_metrics import PdfLayoutMetrics, inspect_pdf_layout
 from core.typst.renderer import RESUME_TEMPLATES, compile_document, render_resume_input
 
@@ -170,7 +170,7 @@ def test_score_and_good_fit_rules():
 @pytest.mark.asyncio
 async def test_fit_resume_already_fitted_makes_zero_llm_calls():
     resume = _mock_resume()
-    profile = SimpleNamespace()
+    profile = MagicMock(prompt_preferences=None)
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(return_value=b"%PDF-1")
@@ -204,7 +204,7 @@ async def test_fit_resume_already_fitted_makes_zero_llm_calls():
 @pytest.mark.asyncio
 async def test_fit_resume_micro_overflow_uses_compact_without_llm():
     resume = _mock_resume()
-    profile = SimpleNamespace()
+    profile = MagicMock(prompt_preferences=None)
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(
@@ -239,9 +239,126 @@ async def test_fit_resume_micro_overflow_uses_compact_without_llm():
 
 
 @pytest.mark.asyncio
+async def test_two_page_fit_keeps_whole_roles_without_overcompressing():
+    content = {
+        "personal_information": {"full_name": "Example"},
+        "sections": [
+            {
+                "title": "Experience",
+                "layout": "timeline",
+                "entries": [
+                    {
+                        "title": f"Engineer {i}",
+                        "subtitle": "Company",
+                        "bullets": ["Achievement"] * 5,
+                    }
+                    for i in range(15)
+                ],
+            }
+        ],
+    }
+    normal = await compile_document(render_resume_input(content, "classic"))
+    compact = await compile_document(render_resume_input(content, "classic", "compact"))
+    assert inspect_pdf_layout(normal).page_count == 3
+    assert inspect_pdf_layout(compact).last_page_fill_ratio < 0.82
+
+    resume = _mock_resume(content)
+    resume.template_id = "classic"
+    service = TypstService()
+    profile = MagicMock(prompt_preferences=None)
+    pdf, result = await fit_resume_to_pages(
+        resume=resume,
+        profile=profile,
+        target_pages=2,
+        typst_service=service,
+        llm_service=MagicMock(),
+        prompt_service=MagicMock(),
+        portfolio_data={},
+    )
+    assert result.status == "fitted_compact"
+    assert result.iterations == 0
+    assert is_good_page_fit(inspect_pdf_layout(pdf), 2)
+    saved = resume.set.await_args.args[0]
+    assert saved["content"]["compression"] == 0.5
+    assert saved["content"]["sections"] == content["sections"]
+    document = await service.generate_resume_typst(resume, profile)
+    assert inspect_pdf_layout(await compile_document(document)) == inspect_pdf_layout(
+        pdf
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("midpoint", "expected"),
+    [(PdfLayoutMetrics(2, 0.68), 0.25), (PdfLayoutMetrics(3, 0.06), 0.75)],
+)
+async def test_two_page_fit_refines_spacing_in_both_directions(midpoint, expected):
+    resume = _mock_resume()
+    typst = MagicMock()
+    typst.generate_resume_typst = AsyncMock(return_value="{}")
+    typst.compile_typst_to_pdf = AsyncMock(
+        side_effect=[b"normal", b"midpoint", b"refined"]
+    )
+    with patch(
+        "core.services.resume_page_fit.inspect_pdf_layout",
+        side_effect=[PdfLayoutMetrics(3, 0.11), midpoint, PdfLayoutMetrics(2, 0.91)],
+    ):
+        pdf, result = await fit_resume_to_pages(
+            resume=resume,
+            profile=MagicMock(prompt_preferences=None),
+            target_pages=2,
+            typst_service=typst,
+            llm_service=MagicMock(),
+            prompt_service=MagicMock(),
+            portfolio_data={},
+            persist=False,
+        )
+    assert pdf == b"refined"
+    assert result.iterations == 0
+    assert resume.content["compression"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("initial", "adjusted", "page"),
+    [
+        (PdfLayoutMetrics(2, 0.99, 0.84), PdfLayoutMetrics(2, 0.99, 0.93), 1),
+        (PdfLayoutMetrics(2, 0.83, 0.96), PdfLayoutMetrics(2, 0.92, 0.96), 2),
+        (PdfLayoutMetrics(2, 0.99, 0.84), PdfLayoutMetrics(3, 0.05), None),
+        (PdfLayoutMetrics(2, 0.83, 0.96), PdfLayoutMetrics(2, 0.99, 0.82), None),
+    ],
+)
+async def test_balance_only_keeps_improved_two_page_breaks(initial, adjusted, page):
+    resume = _mock_resume()
+    resume.content.update(compression=0.5, relaxed_page=2, spacious=True)
+    typst = MagicMock()
+    typst.generate_resume_typst = AsyncMock(return_value="{}")
+    typst.compile_typst_to_pdf = AsyncMock(side_effect=[b"normal", b"balanced"])
+    with patch(
+        "core.services.resume_page_fit.inspect_pdf_layout",
+        side_effect=[initial, adjusted],
+    ):
+        pdf, result = await fit_resume_to_pages(
+            resume=resume,
+            profile=MagicMock(prompt_preferences=None),
+            target_pages=2,
+            typst_service=typst,
+            llm_service=MagicMock(),
+            prompt_service=MagicMock(),
+            portfolio_data={},
+        )
+    assert pdf == (b"balanced" if page else b"normal")
+    assert result.actual_pages == 2
+    saved = resume.set.await_args.args[0]["content"]
+    assert saved.get("relaxed_page") == page
+    assert "compression" not in saved
+    assert "spacious" not in saved
+
+
+@pytest.mark.asyncio
 async def test_fit_resume_shrinks_with_bounded_llm_loop():
     resume = _mock_resume()
-    profile = SimpleNamespace()
+    profile = MagicMock(prompt_preferences=None)
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-2p", b"%PDF-1p"])
@@ -280,7 +397,7 @@ async def test_fit_resume_shrinks_with_bounded_llm_loop():
 @pytest.mark.asyncio
 async def test_fit_resume_stops_early_when_expansion_plateaus():
     resume = _mock_resume()
-    profile = SimpleNamespace()
+    profile = MagicMock(prompt_preferences=None)
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(side_effect=[b"%PDF-1a", b"%PDF-1b"])
@@ -318,7 +435,7 @@ async def test_fit_resume_stops_early_when_expansion_plateaus():
 @pytest.mark.asyncio
 async def test_fit_resume_expands_underfilled_two_page_resume():
     resume = _mock_resume()
-    profile = SimpleNamespace()
+    profile = MagicMock(prompt_preferences=None)
     typst_service = MagicMock()
     typst_service.generate_resume_typst = AsyncMock(return_value="{}")
     typst_service.compile_typst_to_pdf = AsyncMock(
@@ -372,7 +489,7 @@ async def test_more_readable_fit_before_adding_evidence():
     ):
         pdf, result = await fit_resume_to_pages(
             resume=resume,
-            profile=SimpleNamespace(),
+            profile=MagicMock(prompt_preferences=None),
             target_pages=2,
             typst_service=typst,
             llm_service=MagicMock(),
