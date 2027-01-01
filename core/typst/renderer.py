@@ -252,13 +252,18 @@ def render_resume_input(
     template_id: str | None = None,
     layout_density: str = "normal",
 ) -> str:
+    relaxed_page = resume_content.get("relaxed_page")
+    compression = resume_content.get("compression")
+    if compression not in (0.25, 0.5, 0.75):
+        compression = 1.0
     return json.dumps(
         {
             "kind": "resume",
             "style": template_id
             if template_id in RESUME_TEMPLATES
             else DEFAULT_RESUME_TEMPLATE_ID,
-            "compact": layout_density == "compact",
+            "relaxed_page": relaxed_page if relaxed_page in (1, 2) else 0,
+            "compression": compression if layout_density == "compact" else 0,
             "spacious": layout_density == "normal"
             and resume_content.get("spacious") is True,
             "header": _header(

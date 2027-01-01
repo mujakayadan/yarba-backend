@@ -1,15 +1,15 @@
 #import "theme.typ": data, style, font, sans, ink, accent, masthead, resume-size, resume-width, skill-row
-#let tight = data.compact
+#let gap(normal, tight) = normal - (normal - tight) * data.compression
 #let roomy = data.spacious
-#let margin-y = if tight { 32pt } else { 40pt }
+#let margin-y = gap(40pt, 32pt)
 #set page(paper: "us-letter", margin: (x: 40pt, y: margin-y))
 #set text(font: font, size: resume-size + (if roomy { 0.75pt } else { 0pt }), fill: rgb("#202529"))
-#set par(leading: if tight { 3pt } else if roomy { 6pt } else { 5pt }, spacing: if tight { 3pt } else { 5pt })
-#set block(spacing: if tight { 3pt } else { 5pt })
-#set list(indent: 4pt, body-indent: 5pt, spacing: if tight { 3pt } else if roomy { 7pt } else { 5pt })
+#set par(leading: if roomy { 6pt } else { gap(5pt, 3pt) }, spacing: gap(5pt, 3pt))
+#set block(spacing: gap(5pt, 3pt))
+#set list(indent: 4pt, body-indent: 5pt, spacing: if roomy { 7pt } else { gap(5pt, 3pt) })
 
 #let section-title(title) = block(width: 100%, sticky: true, breakable: false,
-  above: if tight { 8pt } else { 14pt }, below: if tight { 5pt } else { 7pt }, inset: (bottom: 3pt),
+  above: gap(14pt, 8pt), below: gap(7pt, 5pt), inset: (bottom: 3pt),
   stroke: (bottom: (if style == "modern" { 1pt } else { 0.5pt }) + accent),
   text(size: 12pt, weight: "bold", fill: rgb(ink),
     if style == "classic" { smallcaps(title) } else { title }))
@@ -24,8 +24,8 @@
   let courses = education and item.bullets.len() > 0
   let bullets = if courses { () } else { item.bullets }
   block(breakable: false, sticky: item.description != "" or bullets.len() > 0,
-    above: 0pt, below: if tight { 3pt } else { 5pt }, {
-      set block(spacing: if tight { 3pt } else { 4pt })
+    above: 0pt, below: gap(5pt, 3pt), {
+      set block(spacing: gap(4pt, 3pt))
       if project and extra != "" { title += [ · #emph(extra)] }
       entry-row(title, item.period)
       if (not project and extra != "") or item.location != "" {
@@ -59,7 +59,7 @@
   } else if section.layout == "grouped_tags" {
     context {
       let pending = none
-      let row(body) = block(above: if tight { 4pt } else { 7pt }, body)
+      let row(body) = block(above: gap(7pt, 4pt), body)
       for group in section.groups {
         let item = skill-row(group.label, group.tags_text)
         if pending == none {
@@ -81,10 +81,14 @@
     for item in section.entries {
       let body = entry(item, section.layout == "bullets", education)
       context {
+        let relax = data.relaxed_page != 0 and here().page() == data.relaxed_page
+        set par(leading: if roomy { 7pt } else { 5.5pt }, spacing: 6pt) if relax
+        set block(spacing: 6pt) if relax
+        set list(spacing: if roomy { 8pt } else { 6pt }) if relax
         let height = measure(body, width: resume-width).height
         // An entry taller than a fresh US Letter page must flow across pages.
         block(breakable: height > 792pt - 2 * margin-y,
-          above: if tight { 8pt } else if roomy { 16pt } else { 12pt }, body)
+          above: if roomy { 16pt } else { gap(12pt, 8pt) }, body)
       }
     }
   }

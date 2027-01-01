@@ -1,11 +1,11 @@
-"""Inspect compiled PDF bytes for page count and last-page vertical fill."""
+"""Inspect compiled PDF bytes for page count and vertical fill."""
 
 import io
 import re
 from dataclasses import dataclass
 
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LTTextContainer
+from pdfminer.layout import LTPage, LTTextContainer
 
 from config.logging_config import get_logger
 
@@ -17,10 +17,11 @@ _DEFAULT_MARGIN_PT = 36.0
 
 @dataclass(frozen=True)
 class PdfLayoutMetrics:
-    """Measured page count and vertical fill ratio of the last page."""
+    """Measure both pages for two-page layouts and the final page otherwise."""
 
     page_count: int
     last_page_fill_ratio: float
+    first_page_fill_ratio: float | None = None
 
 
 def _fallback_page_count(pdf_bytes: bytes) -> int:
@@ -29,7 +30,7 @@ def _fallback_page_count(pdf_bytes: bytes) -> int:
 
 
 def inspect_pdf_layout(pdf_bytes: bytes) -> PdfLayoutMetrics:
-    """Measure PDF page count and how much of the final page's vertical height is used."""
+    """Measure page count and vertical text coverage."""
     if not pdf_bytes:
         return PdfLayoutMetrics(page_count=0, last_page_fill_ratio=0.0)
 
@@ -48,24 +49,23 @@ def inspect_pdf_layout(pdf_bytes: bytes) -> PdfLayoutMetrics:
             last_page_fill_ratio=0.0,
         )
 
-    last_page = pages[-1]
-    page_height = float(getattr(last_page, "height", 792.0) or 792.0)
-    printable_height = max(page_height - (2.0 * _DEFAULT_MARGIN_PT), 1.0)
-    top_edge = page_height - _DEFAULT_MARGIN_PT
-
-    text_bottoms: list[float] = []
-    for element in last_page:
-        if isinstance(element, LTTextContainer) and element.get_text().strip():
-            text_bottoms.append(float(element.y0))
-
-    if not text_bottoms:
-        fill_ratio = 0.0
-    else:
-        lowest_y = min(text_bottoms)
-        occupied = max(0.0, top_edge - lowest_y)
-        fill_ratio = min(1.0, max(0.0, occupied / printable_height))
-
     return PdfLayoutMetrics(
         page_count=len(pages),
-        last_page_fill_ratio=round(fill_ratio, 3),
+        last_page_fill_ratio=_page_fill(pages[-1]),
+        first_page_fill_ratio=_page_fill(pages[0]) if len(pages) == 2 else None,
     )
+
+
+def _page_fill(page: LTPage) -> float:
+    height = float(page.height or 792.0)
+    printable = max(height - 2 * _DEFAULT_MARGIN_PT, 1.0)
+    bottom = min(
+        (
+            item.y0
+            for item in page
+            if isinstance(item, LTTextContainer) and item.get_text().strip()
+        ),
+        default=height,
+    )
+    occupied = height - _DEFAULT_MARGIN_PT - bottom
+    return round(min(1.0, max(0.0, occupied / printable)), 3)
